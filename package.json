@@ -15,7 +15,8 @@
     "test": "vitest run && cargo test --manifest-path src-tauri/Cargo.toml",
     "smoke": "npm run typecheck && playwright test NFR-PORT-01_TC-NFR-019",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "verify": "node test/e2e/verify.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
