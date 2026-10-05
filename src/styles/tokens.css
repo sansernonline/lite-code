@@ -1,0 +1,55 @@
+/* Source of truth: mockup tokens (light = :root, dark = graphite default). Never purple as primary. */
+:root{
+  --paper:#F7F7F8; --surface:#FFFFFF; --surface-2:#F2F2F4; --surface-3:#E7E7EA; --chrome:#F2F2F4;
+  --line:#E2E2E6; --line-soft:#EDEDF0;
+  --ink:#111113; --ink-2:#52525B; --ink-3:#5F5F68;
+  --accent:#2563EB; --accent-hi:#1D4ED8; --accent-ink:#1E40AF; --accent-wash:#EAF2FF; --on-accent:#fff; --on-accent-fill:#fff;
+  --warm:#B45309; --warm-hi:#92400E; --warm-wash:#FDF2E3; --on-warm:#3A1B04;
+  --signal:#DC2626; --signal-wash:#FEECEC;
+  --ok:#0F766E; --ok-wash:#DDF2F0;
+  --g1:#2563EB; --g2:#0EA5E9; --g3:#06B6D4;
+  --grad:linear-gradient(100deg,var(--g1),var(--g2) 52%,var(--g3));
+  --grad-warm:linear-gradient(100deg,#FBBF24,#F97316);
+  --grad-soft:linear-gradient(100deg,#EAF2FF,#E7F5FD 52%,#E3F7FB);
+  --glow:none;
+  --shadow:none;
+  --shadow-lg:0 2px 4px rgba(20,30,60,.06), 0 24px 60px -24px rgba(20,30,60,.28);
+  --glow-accent:none;
+  --signal-ink:#9F1239; --signal-ink-2:#7F1D1D; --signal-line:#F3C9C9;
+  --warm-line:#F0DCBC; --warm-line-2:#F3E4CC; --live-line:#BFD4FB;
+  --grad-hot:linear-gradient(100deg,#F87171,#DC2626);
+  --on-warm2:#fff; --btn-1:#2563EB; --btn-2:#2563EB; --knob:#FFFFFF;
+  --scrim:rgba(9,9,11,.34); --scrim-2:rgba(9,9,11,.46);
+  --inv-bg:#111113; --inv-fg:#FFFFFF; --inv-mute:#A1A1AA;
+  --knob-shadow:rgba(0,0,0,.18); --on-ok:#fff; --star:#C98A00;
+  --logo-1:#5B95FF; --logo-2:#2F6BF2; --logo-3:#1D45C8; --logo-hi:#fff; --logo-px:#9DBEFF; --logo-px-2:#FFFFFF;
+  color-scheme:light;
+  --r:8px; --r-lg:8px; --r-sm:4px; --pill:999px;
+  --fd:'Segoe UI Variable Display','Segoe UI','Leelawadee UI','Bai Jamjuree','IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,system-ui,sans-serif;
+  --fb:'Segoe UI Variable Text','Segoe UI','Leelawadee UI','IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,system-ui,-apple-system,sans-serif;
+  --fm:'IBM Plex Mono',Consolas,'Cascadia Mono',ui-monospace,monospace;
+}
+/* Dark = mockup default palette graphite (head.html PAL, r8-palettes.css graphite merged over comp.css dark) */
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --paper:#121212; --chrome:#181817; --surface:#1C1C1C; --surface-2:#232323; --surface-3:#2D2D2D;
+  --line:#2D2D2D; --line-soft:#222222;
+  --ink:#E4E4E4; --ink-2:#B4B4B4; --ink-3:#9A9A9A;
+  --accent:#97BEFF; --accent-hi:#B8D2FF; --accent-ink:#97BEFF; --accent-wash:#1A263C; --on-accent:#FFFFFF; --on-accent-fill:#121212;
+  --warm:#E3B667; --warm-hi:#EDCB8F; --warm-wash:#32240A; --on-warm:#3A1B04;
+  --signal:#FDA0A3; --signal-wash:#3A1D1E;
+  --ok:#89D298; --ok-wash:#152D1A;
+  --g1:#2F6BF2; --g2:#5B95FF; --g3:#97BEFF;
+  --grad-soft:linear-gradient(100deg,#1A263C,#1A263C);
+  --glow:none;
+  --shadow:none;
+  --shadow-lg:0 2px 4px rgba(0,0,0,.4), 0 24px 60px -24px rgba(0,0,0,.8);
+  --glow-accent:none;
+  --signal-ink:#FDA0A3; --signal-ink-2:#FEC7C8; --signal-line:#5E3134;
+  --warm-line:#5A4420; --warm-line-2:#45351A; --live-line:#2E4670;
+  --scrim:rgba(0,0,0,.62); --scrim-2:rgba(0,0,0,.72);
+  --on-warm2:#121212; --inv-bg:#F3F3F3; --inv-fg:#1A1A1A; --inv-mute:#5D5D5D;
+  --btn-1:#2F6BF2; --btn-2:#1D45C8;
+  --star:#FFC83D; --glow1:rgba(47,107,242,.12); --glow2:rgba(91,149,255,.06); --glow3:transparent;
+  --nav-bar-1:#7EB0FF; --nav-bar-2:#3366FF; --glow-pri-hover:0 0 0 1px rgba(126,176,255,.35),0 6px 20px -6px rgba(51,102,255,.7);
+}

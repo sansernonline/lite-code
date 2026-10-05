@@ -1,0 +1,43 @@
+{
+  "name": "agent-desk",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tauri dev",
+    "dev:web": "vite",
+    "build": "tauri build",
+    "lint:colors": "node scripts/check-hardcoded-colors.mjs",
+    "test:unit": "vitest run",
+    "test:e2e": "playwright test",
+    "build:web": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && cargo test --manifest-path src-tauri/Cargo.toml",
+    "smoke": "npm run typecheck && playwright test NFR-PORT-01_TC-NFR-019",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0",
+    "@tauri-apps/cli": "^2.12.1",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "autoprefixer": "^10.6.1",
+    "postcss": "^8.5.29",
+    "prettier": "^3.9.9",
+    "tailwindcss": "^3.4.19",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.2",
+    "vitest": "^5.0.3",
+    "yaml": "^2.9.1"
+  },
+  "dependencies": {
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

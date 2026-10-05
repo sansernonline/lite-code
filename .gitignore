@@ -1,0 +1,14 @@
+node_modules
+target
+dist
+test-results
+playwright-report
+.env*
+src-tauri/gen
+*.key
+*.pem
+*.p12
+*.pfx
+*.db
+*.sqlite*
+*.log

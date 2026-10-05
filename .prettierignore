@@ -1,0 +1,8 @@
+dist
+node_modules
+src-tauri
+src/styles/tokens.css
+scripts/fixtures
+test-results
+playwright-report
+package-lock.json

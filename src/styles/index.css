@@ -1,0 +1,10 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-paper font-body text-ink antialiased;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
