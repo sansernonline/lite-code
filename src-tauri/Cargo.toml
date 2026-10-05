@@ -15,6 +15,10 @@ tauri = { version = "2", features = [] }
 keyring = "4"
 serde = { version = "1", features = ["derive"] }
 zeroize = "1"
+# SQLCipher (AES-256) with OpenSSL built in, so no system crypto library is needed on any OS (NFR-SEC-03).
+rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+uuid = { version = "1", features = ["v7"] }
+getrandom = "0.3"
 
 [dev-dependencies]
 serde_json = "1"

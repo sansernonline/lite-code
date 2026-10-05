@@ -1,4 +1,5 @@
 pub mod keychain;
+pub mod store;
 
 pub fn run() {
     tauri::Builder::default()

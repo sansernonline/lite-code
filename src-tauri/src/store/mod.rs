@@ -1,0 +1,79 @@
+//! Encrypted local store (NFR-SEC-03, FR-DATA-01): SQLCipher, key only in the OS keychain.
+//! Opens no socket and makes no network call (FR-DATA-05, FR-OBS-05).
+mod autosave;
+mod error;
+mod key;
+mod migrations;
+mod raw_log;
+mod working_context;
+
+pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
+pub use error::StoreError;
+pub use raw_log::{Message, NewMessage};
+pub use working_context::ContextItem;
+
+use crate::keychain::SecretStore;
+use rusqlite::Connection;
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// One handle per database: `rotate_key` re-keys only this connection, so a second handle would be locked out.
+pub struct Store {
+    conn: Connection,
+}
+
+impl Store {
+    pub fn open(path: &Path, secrets: &dyn SecretStore) -> Result<Self> {
+        // Two first-time opens would each create a key and the second would overwrite the first.
+        let _guard = open_lock(path)?;
+        let key = key::load_or_create(secrets, path.exists())?;
+        let mut conn = Connection::open(path)?;
+        match key::unlock(&conn, &key) {
+            Err(StoreError::KeyMismatch) => key::unlock_with_pending_rotation(&conn, secrets)?,
+            other => other?,
+        }
+        // DATA-DICTIONARY 1.2: FULL sync so nothing already saved is lost on power cut (NFR-REL-01).
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; \
+             PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
+        )?;
+        migrations::migrate(&mut conn, path, migrations::MIGRATIONS, now_ms())?;
+        Ok(Self { conn })
+    }
+
+    /// TC-NFR-023. The new key is in the keychain before `rekey`, so a crash at any step still opens.
+    pub fn rotate_key(&self, secrets: &dyn SecretStore) -> Result<()> {
+        let next = key::generate()?;
+        secrets.set(key::DB_KEY_NEXT, next.expose())?;
+        key::rekey(&self.conn, &next)?;
+        secrets.set(key::DB_KEY, next.expose())?;
+        secrets.delete(key::DB_KEY_NEXT)?;
+        Ok(())
+    }
+}
+
+/// Held only while opening; the OS releases it if the process dies. The empty `.lock` file stays.
+fn open_lock(db_path: &Path) -> Result<File> {
+    let mut name = db_path.as_os_str().to_owned();
+    name.push(".lock");
+    let file = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(PathBuf::from(name))?;
+    file.lock()?;
+    Ok(file)
+}
+
+/// Unix epoch milliseconds UTC for `*_at` columns (DATA-DICTIONARY 1.2); never used to time anything.
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+#[cfg(test)]
+mod tests;

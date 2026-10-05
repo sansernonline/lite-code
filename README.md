@@ -11,6 +11,14 @@ On Windows the repo pins the MSVC toolchain locally (does not change your global
 rustup override set stable-x86_64-pc-windows-msvc
 ```
 
+The encrypted store (SQLCipher) builds its own OpenSSL from source, which needs Perl. On Windows install Strawberry Perl (`winget install StrawberryPerl.StrawberryPerl`). Git Bash users must put it before `/usr/bin` in `PATH`, because Git's own Perl cannot build OpenSSL:
+
+```
+export PATH="/c/Strawberry/perl/bin:$PATH"
+```
+
+Do not set `OPENSSL_DIR` or `OPENSSL_NO_VENDOR`: the build must use the bundled OpenSSL that CI ships, not a system copy.
+
 ## Commands
 
 | Goal                          | Command                                                                           |
