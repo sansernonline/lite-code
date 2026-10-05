@@ -32,5 +32,11 @@ jobs:
       - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: npm run lint:colors
       - run: npm test
+      # The OS keychain tests are #[ignore]d on Linux (no Secret Service by default); run them here against a real one.
+      - name: Keychain tests against a real Secret Service (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y gnome-keyring dbus-x11
+          dbus-run-session -- sh -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets && cargo test --manifest-path src-tauri/Cargo.toml keychain -- --ignored'
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
