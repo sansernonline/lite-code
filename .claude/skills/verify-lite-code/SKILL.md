@@ -1,14 +1,14 @@
 ---
-name: verify-agent-desk
-description: Use when you must prove a feature works on the real Agent Desk app (Tauri window, not just the Vite page), reproduce a bug, or check a screen against the mockup before handing over.
+name: verify-lite-code
+description: Use when you must prove a feature works on the real Lite Code app (Tauri window, not just the Vite page), reproduce a bug, or check a screen against the mockup before handing over.
 ---
 
-# verify-agent-desk
+# verify-lite-code
 
 Opens the REAL Tauri window, runs the checks, saves screenshots, closes everything. One command, Windows 11:
 
 ```
-npm run verify          # from agent-desk/ ; first run compiles Rust (minutes), later ~30 s
+npm run verify          # from lite-code/ ; first run compiles Rust (minutes), later ~30 s
 ```
 
 - Exit 0 = every check PASS. Exit 1 = any FAIL, app not ready in 240 s (`VERIFY_READY_MS`), no `h1` in 30 s (`VERIFY_H1_MS`, measured 5-13 s), or zero checks ran.

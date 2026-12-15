@@ -1,7 +1,7 @@
 // Verify the REAL Agent Desk window (Tauri + WebView2) and save screenshots. Run: npm run verify
 // Windows: app started with a test-only CDP (Chrome DevTools Protocol) port on 127.0.0.1 via env var of the child
 // process only. Nothing is written to app config, so the shipped app opens no port (CLAUDE.md rule).
-// Other OS: see .claude/skills/verify-agent-desk/SKILL.md (fallback = dev:web in Chromium, untested).
+// Other OS: see .claude/skills/verify-lite-code/SKILL.md (fallback = dev:web in Chromium, untested).
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
