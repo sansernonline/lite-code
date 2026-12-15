@@ -1,4 +1,4 @@
-# Agent Desk
+# Lite Code
 
 Desktop app (Tauri 2 + React + TypeScript + Vite + Tailwind) for working with multiple AI agents. Requirements and plan: ../docs/README.md (อยู่นอก repo นี้ ในโฟลเดอร์โปรเจกต์).
 

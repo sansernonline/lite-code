@@ -7,5 +7,5 @@ pub fn run() {
             keychain::connection::connection_set_secret
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run Agent Desk");
+        .expect("failed to run Lite Code");
 }

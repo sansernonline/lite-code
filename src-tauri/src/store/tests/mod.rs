@@ -46,13 +46,13 @@ impl TempDir {
             .unwrap()
             .as_nanos();
         let dir =
-            std::env::temp_dir().join(format!("agent-desk-{name}-{}-{nanos}", std::process::id()));
+            std::env::temp_dir().join(format!("lite-code-{name}-{}-{nanos}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
 
     pub fn db(&self) -> PathBuf {
-        self.0.join("agent-desk.db")
+        self.0.join("lite-code.db")
     }
 
     /// Every byte the store left on disk: the database, its WAL and any backup.

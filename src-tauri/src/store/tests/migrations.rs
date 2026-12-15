@@ -70,7 +70,7 @@ fn nfr_rel_01_existing_database_is_backed_up_encrypted_before_new_migrations_and
     let result = migrate(&mut conn, &dir.db(), &broken, 0);
     drop(conn);
 
-    let backup = dir.0.join("agent-desk.db.bak-v2");
+    let backup = dir.0.join("lite-code.db.bak-v2");
     assert!(result.is_err());
     assert!(backup.is_file());
     assert!(read_schema_with(&backup, None).is_err());
