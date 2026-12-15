@@ -1,5 +1,6 @@
 //! Encrypted local store (NFR-SEC-03, FR-DATA-01): SQLCipher, key only in the OS keychain.
 //! Opens no socket and makes no network call (FR-DATA-05, FR-OBS-05).
+mod audit_log;
 mod autosave;
 mod error;
 mod key;
@@ -7,12 +8,15 @@ mod migrations;
 mod raw_log;
 mod working_context;
 
+#[cfg(test)]
+pub(crate) use audit_log::hmac_sha256;
+pub use audit_log::{AuditEntry, AuditRow, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
 pub use error::StoreError;
 pub use raw_log::{Message, NewMessage};
 pub use working_context::ContextItem;
 
-use crate::keychain::SecretStore;
+use crate::keychain::{Secret, SecretStore};
 use rusqlite::Connection;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -23,6 +27,8 @@ pub type Result<T> = std::result::Result<T, StoreError>;
 /// One handle per database: `rotate_key` re-keys only this connection, so a second handle would be locked out.
 pub struct Store {
     conn: Connection,
+    /// HMAC key of the audit chain; lives in the keychain, never in the database.
+    audit_key: Secret,
 }
 
 impl Store {
@@ -41,7 +47,14 @@ impl Store {
              PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;",
         )?;
         migrations::migrate(&mut conn, path, migrations::MIGRATIONS, now_ms())?;
-        Ok(Self { conn })
+        let audit_key = key::load_or_create_audit(secrets)?;
+        Ok(Self { conn, audit_key })
+    }
+
+    /// Tests only: tampering with the file the way someone outside the app would.
+    #[cfg(test)]
+    pub(crate) fn conn(&self) -> &Connection {
+        &self.conn
     }
 
     /// TC-NFR-023. The new key is in the keychain before `rekey`, so a crash at any step still opens.
@@ -76,4 +89,4 @@ fn now_ms() -> i64 {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

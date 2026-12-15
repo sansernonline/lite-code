@@ -1,0 +1,513 @@
+//! The four-layer check (FR-EXEC-03, BR-EXEC-020): (1) caller capability, (2) structural analysis
+//! against the deny list, protected paths and user rules, (3) Mini Brain advice that can only
+//! raise, (4) approval by the highest level of 1–3. A pure function: same request and config,
+//! same decision (NFR-SEC-07). The OS sandbox stays the real boundary (CON-11).
+use super::analyze::{analyze_file, analyze_in, Analysis};
+use super::denylist::HardDeny;
+use super::messages;
+use super::origin::{ExternalSource, TurnTaint, UserText};
+use super::paths::ProtectedClass;
+use super::risk::RiskLevel;
+use super::rules::{CautionLevel, PolicyConfig};
+use super::shell::ShellKind;
+use serde::Serialize;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ActorType {
+    User,
+    Agent,
+    Skill,
+    Hook,
+    Mcp,
+    ExternalAgent,
+    System,
+}
+
+impl ActorType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::User => "user",
+            Self::Agent => "agent",
+            Self::Skill => "skill",
+            Self::Hook => "hook",
+            Self::Mcp => "mcp",
+            Self::ExternalAgent => "external_agent",
+            Self::System => "system",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tool {
+    Shell,
+    FileRead,
+    FileWrite,
+}
+
+/// Who asks. Fields are private: the actor is set where the request enters the core, never by the caller.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    actor: ActorType,
+    id: Option<String>,
+    tools: Vec<Tool>,
+}
+
+impl Caller {
+    /// `None` for `ActorType::User`: a user caller comes only from [`Request::typed_by_user`],
+    /// which needs text the core labelled as typed by the user (NFR-SEC-09).
+    pub fn new(actor: ActorType, id: &str, tools: &[Tool]) -> Option<Self> {
+        (actor != ActorType::User).then(|| Self {
+            actor,
+            id: Some(id.to_string()),
+            tools: tools.to_vec(),
+        })
+    }
+
+    pub fn actor(&self) -> ActorType {
+        self.actor
+    }
+
+    pub fn id(&self) -> Option<&str> {
+        self.id.as_deref()
+    }
+
+    fn user() -> Self {
+        Self {
+            actor: ActorType::User,
+            id: None,
+            tools: vec![Tool::Shell, Tool::FileRead, Tool::FileWrite],
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileOp {
+    Read(String),
+    Write(String),
+    Delete(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    Shell(String),
+    File(FileOp),
+}
+
+impl Action {
+    fn tool(&self) -> Tool {
+        match self {
+            Self::Shell(_) => Tool::Shell,
+            Self::File(FileOp::Read(_)) => Tool::FileRead,
+            Self::File(_) => Tool::FileWrite,
+        }
+    }
+
+    /// The full command, or the file operation, as the audit log records it (FR-EXEC-15).
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Shell(line) => line.clone(),
+            Self::File(FileOp::Read(p)) => format!("read {p}"),
+            Self::File(FileOp::Write(p)) => format!("write {p}"),
+            Self::File(FileOp::Delete(p)) => format!("delete {p}"),
+        }
+    }
+}
+
+/// What a pre-tool hook answered (FR-HOOK). `Allow` counts like an allow rule and so can never
+/// open a protected path or lift a deny (FR-EXEC-18).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HookVerdict {
+    Allow,
+    Block,
+}
+
+#[derive(Debug, Clone)]
+pub struct Request {
+    action: Action,
+    caller: Caller,
+    turn: TurnTaint,
+    shell: ShellKind,
+    /// Layer 3: Mini Brain's advisory level, `None` when it is off or did not answer.
+    brain_risk: Option<RiskLevel>,
+    hook: Option<HookVerdict>,
+}
+
+impl Request {
+    pub fn from_caller(caller: Caller, action: Action, turn: TurnTaint) -> Self {
+        Self {
+            action,
+            caller,
+            turn,
+            shell: ShellKind::default(),
+            brain_risk: None,
+            hook: None,
+        }
+    }
+
+    /// A command the user typed themselves; still checked, never escalated by origin.
+    pub fn typed_by_user(command: UserText) -> Self {
+        let turn = TurnTaint::from_inputs(&command, &[]);
+        Self::from_caller(
+            Caller::user(),
+            Action::Shell(command.as_str().to_string()),
+            turn,
+        )
+    }
+
+    pub fn in_shell(mut self, shell: ShellKind) -> Self {
+        self.shell = shell;
+        self
+    }
+
+    pub fn with_brain_risk(mut self, risk: RiskLevel) -> Self {
+        self.brain_risk = Some(risk);
+        self
+    }
+
+    pub fn with_hook(mut self, verdict: HookVerdict) -> Self {
+        self.hook = Some(verdict);
+        self
+    }
+
+    pub fn action(&self) -> &Action {
+        &self.action
+    }
+
+    pub fn caller(&self) -> &Caller {
+        &self.caller
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    Allow,
+    Ask,
+    Deny,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DenyReason {
+    CapabilityMissing,
+    HardDeny,
+    ProtectedPath,
+    UserRule,
+    HookBlocked,
+}
+
+/// `command_requests.decided_by` (DATA-DICTIONARY 4.6.3). `User` means the user still has to answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecidedBy {
+    Policy,
+    Allowlist,
+    User,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LayerOutcome {
+    Pass,
+    Deny,
+    Raise,
+    Ignored,
+    NoAdvice,
+    Allow,
+    Ask,
+    Skipped,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerVerdict {
+    pub layer: u8,
+    pub outcome: LayerOutcome,
+    pub risk: Option<RiskLevel>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Decision {
+    pub verdict: Verdict,
+    pub deny_reason: Option<DenyReason>,
+    pub hard_deny: Option<HardDeny>,
+    pub protected: Option<ProtectedClass>,
+    pub rule_id: Option<String>,
+    pub deterministic_risk: RiskLevel,
+    pub brain_risk: Option<RiskLevel>,
+    pub final_risk: RiskLevel,
+    pub origin_escalated: bool,
+    pub origin_sources: Vec<ExternalSource>,
+    pub decided_by: DecidedBy,
+    pub deciding_layer: u8,
+    pub layers: Vec<LayerVerdict>,
+    pub message: Option<String>,
+    pub parse_failed: bool,
+    pub opaque: Vec<String>,
+    pub commands: Vec<String>,
+}
+
+/// Not public outside `policy`: anything that runs a command goes through `evaluate_and_record`, so
+/// no decision skips the audit log (B4).
+pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
+    if !req.caller.tools.contains(&req.action.tool()) {
+        let mut d = Decision::start(req);
+        d.layer(
+            1,
+            LayerOutcome::Deny,
+            None,
+            "caller is not allowed this tool",
+        );
+        return d.deny(
+            DenyReason::CapabilityMissing,
+            1,
+            messages::CAPABILITY_MISSING.into(),
+        );
+    }
+    readings(req)
+        .iter()
+        .map(|a| decide(req, config, a))
+        .reduce(stricter)
+        .expect("every request has at least one reading")
+}
+
+/// Every way the line can be read. Under bash an unquoted `\` is an escape, but the same text run
+/// by PowerShell or cmd keeps it as a path separator; both are checked and the stricter wins.
+fn readings(req: &Request) -> Vec<Analysis> {
+    match &req.action {
+        Action::File(op) => vec![analyze_file(op)],
+        Action::Shell(line) if req.shell == ShellKind::Bash && line.contains('\\') => {
+            vec![
+                analyze_in(line, ShellKind::Bash),
+                analyze_in(line, ShellKind::Pwsh),
+            ]
+        }
+        Action::Shell(line) => vec![analyze_in(line, req.shell)],
+    }
+}
+
+fn stricter(a: Decision, b: Decision) -> Decision {
+    let rank = |d: &Decision| {
+        let verdict = match d.verdict {
+            Verdict::Allow => 0,
+            Verdict::Ask => 1,
+            Verdict::Deny => 2,
+        };
+        (verdict, d.final_risk, d.deterministic_risk)
+    };
+    if rank(&b) > rank(&a) {
+        b
+    } else {
+        a
+    }
+}
+
+fn decide(req: &Request, config: &PolicyConfig, a: &Analysis) -> Decision {
+    let mut d = Decision::start(req);
+    d.layer(1, LayerOutcome::Pass, None, "caller may use this tool");
+    d.apply_analysis(a);
+    if let Some((reason, message)) = layer2_deny(&mut d, req, a, config) {
+        d.layer(
+            2,
+            LayerOutcome::Deny,
+            Some(d.deterministic_risk),
+            "structural analysis denied it",
+        );
+        return d.deny(reason, 2, message);
+    }
+    d.layer(2, LayerOutcome::Pass, Some(a.risk), "structural risk");
+
+    d.final_risk = a.risk;
+    match req.brain_risk {
+        Some(b) if b > a.risk => {
+            d.final_risk = b;
+            d.layer(
+                3,
+                LayerOutcome::Raise,
+                Some(b),
+                "Mini Brain raised the level",
+            );
+        }
+        Some(b) => d.layer(
+            3,
+            LayerOutcome::Ignored,
+            Some(b),
+            "Mini Brain may raise, never lower",
+        ),
+        None => d.layer(3, LayerOutcome::NoAdvice, None, "no Mini Brain advice"),
+    }
+    if req.turn.is_tainted() {
+        d.final_risk = d.final_risk.escalated();
+        d.origin_escalated = true;
+    }
+
+    if req.hook == Some(HookVerdict::Block) {
+        d.layer(
+            4,
+            LayerOutcome::Deny,
+            Some(d.final_risk),
+            "a hook blocked it",
+        );
+        return d.deny(DenyReason::HookBlocked, 4, messages::HOOK_BLOCKED.into());
+    }
+    let (verdict, by, note) = approval(config, a, req, d.final_risk);
+    d.verdict = verdict;
+    d.decided_by = by;
+    d.deciding_layer = if by == DecidedBy::Allowlist || verdict == Verdict::Ask {
+        4
+    } else {
+        2
+    };
+    let outcome = if verdict == Verdict::Allow {
+        LayerOutcome::Allow
+    } else {
+        LayerOutcome::Ask
+    };
+    d.layer(4, outcome, Some(d.final_risk), note);
+    d.message = a.parse_failed.then(|| messages::UNPARSEABLE.to_string());
+    d
+}
+
+fn layer2_deny(
+    d: &mut Decision,
+    req: &Request,
+    a: &Analysis,
+    config: &PolicyConfig,
+) -> Option<(DenyReason, String)> {
+    if let Some((category, _)) = a.hard_deny {
+        return Some(hard(d, category));
+    }
+    if let Some((class, path)) = &a.protected_write {
+        // FR-EXEC-19: agents and skills never edit Agent Desk's own security settings, by any tool.
+        if *class == ProtectedClass::AgentDeskConfig && req.caller.actor != ActorType::User {
+            return Some(hard(d, HardDeny::SecurityConfig));
+        }
+        d.protected = Some(*class);
+        d.rule_id = Some(format!("protected.{}", serde_json_name(class)));
+        return Some((DenyReason::ProtectedPath, messages::protected_write(path)));
+    }
+    let rule = config.denied_by(a)?;
+    let pattern = match rule {
+        super::rules::Rule::Path(p) | super::rules::Rule::Command(p) => p.clone(),
+    };
+    d.rule_id = Some(format!("user_deny.{pattern}"));
+    Some((DenyReason::UserRule, messages::user_denied(&pattern)))
+}
+
+fn hard(d: &mut Decision, category: HardDeny) -> (DenyReason, String) {
+    d.hard_deny = Some(category);
+    d.rule_id = Some(category.rule_id().into());
+    d.deterministic_risk = RiskLevel::Destructive;
+    (DenyReason::HardDeny, messages::hard_deny(category.label()))
+}
+
+fn serde_json_name(class: &ProtectedClass) -> &'static str {
+    match class {
+        ProtectedClass::Vcs => "vcs",
+        ProtectedClass::AgentDeskConfig => "agent_desk_config",
+        ProtectedClass::ShellConfig => "shell_config",
+        ProtectedClass::PackageManagerConfig => "package_manager_config",
+        ProtectedClass::KeyOrCert => "key_or_cert",
+    }
+}
+
+/// Layer 4 (FR-EXEC-17, BR-EXEC-130). Destructive, outside-content, admin, protected-read and
+/// history-destroying (FR-VCS-04) requests always ask. Only file reads skip the question by default; every command run and file
+/// write asks unless an allow rule or hook matches in the AllowListed level. The SRS wins over
+/// FSD EXEC-010-A6, which would let read-only commands run unasked.
+fn approval(
+    config: &PolicyConfig,
+    a: &Analysis,
+    req: &Request,
+    level: RiskLevel,
+) -> (Verdict, DecidedBy, &'static str) {
+    let ask = (Verdict::Ask, DecidedBy::User, "the user decides");
+    if level == RiskLevel::Destructive
+        || req.turn.is_tainted()
+        || a.elevated
+        || a.protected_read.is_some()
+        || a.always_ask
+    {
+        return (
+            Verdict::Ask,
+            DecidedBy::User,
+            "always asked: destructive, outside content, admin, protected path or git history",
+        );
+    }
+    match config.caution {
+        CautionLevel::AskAlways => ask,
+        _ if level == RiskLevel::ReadOnly && req.action.tool() == Tool::FileRead => (
+            Verdict::Allow,
+            DecidedBy::Policy,
+            "file reads run without asking",
+        ),
+        CautionLevel::AllowListed
+            if config.allowed_by(a).is_some() || req.hook == Some(HookVerdict::Allow) =>
+        {
+            (
+                Verdict::Allow,
+                DecidedBy::Allowlist,
+                "matches the user's allow list",
+            )
+        }
+        _ => ask,
+    }
+}
+
+impl Decision {
+    fn start(req: &Request) -> Self {
+        Self {
+            verdict: Verdict::Ask,
+            deny_reason: None,
+            hard_deny: None,
+            protected: None,
+            rule_id: None,
+            deterministic_risk: RiskLevel::ReadOnly,
+            brain_risk: req.brain_risk,
+            final_risk: RiskLevel::ReadOnly,
+            origin_escalated: false,
+            origin_sources: req.turn.sources().to_vec(),
+            decided_by: DecidedBy::User,
+            deciding_layer: 0,
+            layers: Vec::new(),
+            message: None,
+            parse_failed: false,
+            opaque: Vec::new(),
+            commands: Vec::new(),
+        }
+    }
+
+    fn apply_analysis(&mut self, a: &Analysis) {
+        self.deterministic_risk = a.risk;
+        self.parse_failed = a.parse_failed;
+        self.opaque = a.opaque.clone();
+        self.commands = a.segments.iter().map(|s| s.argv.join(" ")).collect();
+    }
+
+    fn layer(&mut self, layer: u8, outcome: LayerOutcome, risk: Option<RiskLevel>, note: &str) {
+        self.layers.push(LayerVerdict {
+            layer,
+            outcome,
+            risk,
+            note: note.to_string(),
+        });
+    }
+
+    fn deny(mut self, reason: DenyReason, layer: u8, message: String) -> Self {
+        for skipped in layer + 1..=4 {
+            self.layer(skipped, LayerOutcome::Skipped, None, "not reached");
+        }
+        self.verdict = Verdict::Deny;
+        self.deny_reason = Some(reason);
+        self.decided_by = DecidedBy::Policy;
+        self.deciding_layer = layer;
+        self.final_risk = self.final_risk.max(self.deterministic_risk);
+        self.message = Some(message);
+        self
+    }
+}

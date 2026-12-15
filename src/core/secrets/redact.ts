@@ -8,12 +8,38 @@ export const KEY_SHAPES: readonly string[] = [
   String.raw`\bAIza[0-9A-Za-z_-]{35}`,
   String.raw`(?<=\bbearer\s{1,16})[A-Za-z0-9._~+/=-]{8,}`,
 ];
-const KEY_LIKE_NAME = String.raw`api[-_]?key|access[-_]?token|refresh[-_]?token|client[-_]?secret|key|token|secret|password|passwd|authorization|cookie`;
+const KEY_LIKE_NAME = String.raw`api[-_]?key|access[-_]?token|refresh[-_]?token|client[-_]?secret|key|token|secret|password|passwd|authorization|cookie|credentials?`;
+// `DB_PASSWORD`, `aws-secret`: up to 4 words joined by - or _ before the name.
+const NAME_PREFIX = String.raw`(?:[A-Za-z0-9]{1,32}[-_]){0,4}`;
 // Whitespace inside look-behinds is capped: an unbounded \s+ rescans a long run of spaces at every position (quadratic).
 // `name=value` / `name: value` in free text; an `Authorization: Bearer|Basic x` keeps its scheme word.
-const KEY_VALUE = String.raw`(?<=\b(?:${KEY_LIKE_NAME})["']?\s{0,16}[:=]\s{0,16}["']?)(?!(?:bearer|basic)\s)[^\s&"',;]+`;
+const KEY_VALUE = String.raw`(?<=\b${NAME_PREFIX}(?:${KEY_LIKE_NAME})["']?\s{0,16}[:=]\s{0,16}["']?)(?!(?:bearer|basic)\s)[^\s&"',;]+`;
 const BASIC = String.raw`(?<=\bauthorization["']?\s{0,16}[:=]\s{0,16}["']?basic\s{1,16})[A-Za-z0-9+/=]{8,}`;
-const TEXT_PATTERNS = [KEY_VALUE, ...KEY_SHAPES, BASIC].map((source) => new RegExp(source, "gi"));
+// Command lines (audit, agent output): `--password value`, `--token "several words"`, mysql `-pVALUE`.
+const OPTION_VALUE = String.raw`(?<=(?:^|\s)--?${NAME_PREFIX}(?:${KEY_LIKE_NAME})\s{1,16})(?:"[^"]*"|'[^']*'|[^\s"']+)`;
+const MYSQL_PASSWORD = String.raw`(?<=\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,200}?\s-p)\S+`;
+// scheme://user:password@host and scheme://long-token@host.
+const URL_PASSWORD = String.raw`(?<=\b[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s/:@]{1,256}:)[^\s/@]+(?=@)`;
+const URL_TOKEN = String.raw`(?<=\b[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/)[^\s/:@]{16,}(?=@)`;
+const PEM_BODY = String.raw`(?<=-----BEGIN [A-Z ]{0,32}PRIVATE KEY-----)[\s\S]+?(?=-----END)`;
+const TEXT_PATTERNS = [
+  PEM_BODY,
+  URL_PASSWORD,
+  URL_TOKEN,
+  KEY_VALUE,
+  OPTION_VALUE,
+  MYSQL_PASSWORD,
+  ...KEY_SHAPES,
+  BASIC,
+].map((source) => new RegExp(source, "gi"));
+// Case-sensitive token shapes (Stripe-style live keys, cloud access key ids, git hosts, Slack, JWT), kept out of
+// KEY_SHAPES so the repo scan stays as it is. Same list as src-tauri/src/keychain/redact.rs.
+const TOKEN_PATTERNS = [
+  String.raw`\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}`,
+  String.raw`\b(?:AKIA|ASIA)[0-9A-Z]{16}\b`,
+  String.raw`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[A-Za-z0-9_-]{20,}|xox[abpr]-[A-Za-z0-9-]{10,})\b`,
+  String.raw`\beyJ[A-Za-z0-9_-]{5,}\.eyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}`,
+].map((source) => new RegExp(source, "g"));
 
 const SENSITIVE_NAME = /(apikey|token|secret|password|passwd|authorization|cookie|credentials?)$|^key$/;
 const MAX_DEPTH = 12;
@@ -36,7 +62,7 @@ function redactString(text: string): string {
   for (const secret of [...registered].sort((a, b) => b.length - a.length)) {
     out = out.split(secret).join(maskSecret(secret));
   }
-  for (const pattern of TEXT_PATTERNS) out = out.replace(pattern, maskSecret);
+  for (const pattern of [...TEXT_PATTERNS, ...TOKEN_PATTERNS]) out = out.replace(pattern, maskSecret);
   return out;
 }
 

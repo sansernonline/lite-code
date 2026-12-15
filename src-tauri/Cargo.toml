@@ -19,6 +19,7 @@ zeroize = "1"
 rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
 uuid = { version = "1", features = ["v7"] }
 getrandom = "0.3"
-
-[dev-dependencies]
+# Audit hash chain (FR-EXEC-15), audit details and secret masking; all already in the tree via tauri.
+sha2 = "0.10"
 serde_json = "1"
+regex = "1"

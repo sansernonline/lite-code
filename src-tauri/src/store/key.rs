@@ -34,6 +34,17 @@ pub fn load_or_create(secrets: &dyn SecretStore, db_exists: bool) -> Result<Secr
     Ok(key)
 }
 
+/// The audit chain key (see audit_log.rs). A missing one is created: rows chained under a lost key
+/// then fail verification, which is the point.
+pub fn load_or_create_audit(secrets: &dyn SecretStore) -> Result<Secret> {
+    if let Some(key) = secrets.get(super::AUDIT_KEY)? {
+        return Ok(key);
+    }
+    let key = generate()?;
+    secrets.set(super::AUDIT_KEY, key.expose())?;
+    Ok(key)
+}
+
 // Pinned so a SQLCipher upgrade with new defaults still opens databases written today (v4: HMAC-SHA512, 4 KiB pages).
 const CIPHER_SETTINGS: &str = "PRAGMA cipher_compatibility = 4;";
 

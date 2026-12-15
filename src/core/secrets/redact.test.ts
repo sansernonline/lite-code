@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { clearRegisteredSecrets, redact, registerSecret } from "./redact";
 import {
@@ -193,5 +194,18 @@ describe("NFR-SEC-02_TC-NFR-007_redact_sensitive_names_and_odd_values", () => {
     for (let i = 0; i < 100_000; i++) node = { next: node };
 
     expect(() => JSON.stringify(redact(node))).not.toThrow();
+  });
+});
+
+// The same vectors drive the Rust audit masker (src-tauri/src/policy/tests/regression.rs), so the two cannot drift.
+const VECTORS: { input: string; secrets: string[]; keeps: string[] }[] = JSON.parse(
+  readFileSync(new URL("./redact-vectors.json", import.meta.url), "utf8"),
+);
+
+describe("NFR-SEC-02_TC-NFR-007_redact_shared_vectors_with_the_audit_masker", () => {
+  it.each(VECTORS)("masks $input", ({ input, secrets, keeps }) => {
+    const out = redact(input);
+    for (const secret of secrets) expect(out).not.toContain(secret);
+    for (const kept of keeps) expect(out).toContain(kept);
   });
 });

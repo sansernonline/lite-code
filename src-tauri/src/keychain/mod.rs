@@ -3,6 +3,7 @@
 pub mod connection;
 mod error;
 mod os;
+mod redact;
 
 pub use connection::{
     connection_set_secret, secret_hint, set_connection_secret, SecretSet, MAX_SECRET_CHARS,
@@ -10,6 +11,7 @@ pub use connection::{
 };
 pub use error::KeychainError;
 pub use os::OsKeychain;
+pub use redact::redact;
 use zeroize::Zeroizing;
 
 /// A secret value, wiped from memory on drop. `Debug` hides it so a stray `{:?}` or `dbg!` cannot leak it.

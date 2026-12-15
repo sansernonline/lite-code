@@ -69,7 +69,12 @@ impl From<rusqlite::Error> for StoreError {
         };
         match err.code {
             ErrorCode::NotADatabase => Self::KeyMismatch,
-            ErrorCode::ConstraintViolation if msg.as_deref() == Some("raw_log_append_only") => {
+            ErrorCode::ConstraintViolation
+                if matches!(
+                    msg.as_deref(),
+                    Some("raw_log_append_only" | "audit_append_only")
+                ) =>
+            {
                 Self::AppendOnly
             }
             ErrorCode::ConstraintViolation => Self::InvalidRecord,

@@ -28,13 +28,21 @@ pub const MIGRATIONS: &[Migration] = &[
     entity!(4, "turn"),
     entity!(5, "context-item"),
     entity!(6, "draft"),
+    Migration {
+        version: 7,
+        name: "audit-event",
+        sql: include_str!("../../../src/core/audit/audit-event.sql"),
+    },
 ];
 
-// FR-CTX-20 rests on these; a database missing one was tampered with.
-const REQUIRED_TRIGGERS: &[&str] = &[
-    "messages_append_only_insert",
-    "messages_append_only_update",
-    "messages_append_only_delete",
+// FR-CTX-20 and FR-EXEC-15 rest on these; a database missing one was tampered with.
+const REQUIRED_TRIGGERS: &[(&str, &str)] = &[
+    ("message", "messages_append_only_insert"),
+    ("message", "messages_append_only_update"),
+    ("message", "messages_append_only_delete"),
+    ("audit-event", "audit_events_append_only_insert"),
+    ("audit-event", "audit_events_append_only_update"),
+    ("audit-event", "audit_events_append_only_delete"),
 ];
 
 const BOOTSTRAP: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -92,10 +100,10 @@ fn apply(conn: &mut Connection, pending: &[&Migration], now_ms: i64) -> Result<(
 
 /// Only once the schema that defines the triggers is present (tests migrate partial lists).
 fn check_triggers(conn: &Connection, migrations: &[Migration]) -> Result<()> {
-    if !migrations.iter().any(|m| m.name == "message") {
-        return Ok(());
-    }
-    for name in REQUIRED_TRIGGERS {
+    for (entity, name) in REQUIRED_TRIGGERS {
+        if !migrations.iter().any(|m| m.name == *entity) {
+            continue;
+        }
         let found: i64 = conn.query_row(
             "SELECT count(*) FROM sqlite_master WHERE type = 'trigger' AND name = ?1",
             [name],
