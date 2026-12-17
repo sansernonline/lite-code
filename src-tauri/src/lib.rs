@@ -1,3 +1,4 @@
+pub mod fs;
 pub mod keychain;
 pub mod policy;
 pub mod proc;
