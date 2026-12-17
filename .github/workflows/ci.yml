@@ -1,16 +1,28 @@
 name: ci
-on: [push, pull_request]
+# Cost: private-repo minutes are counted Linux x1, Windows x2, macOS x10.
+# Every push runs Linux only; the full 3-OS matrix runs weekly and on demand (Actions tab > ci > Run workflow).
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 0" # Sunday 03:00 UTC
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         # macos-13 is retired on GitHub; macos-14 is the oldest available macOS runner (>= 13)
-        os: [windows-latest, macos-14, ubuntu-22.04]
+        os: ${{ fromJSON((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && '["windows-latest","macos-14","ubuntu-22.04"]' || '["ubuntu-22.04"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
