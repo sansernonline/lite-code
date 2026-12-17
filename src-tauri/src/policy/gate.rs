@@ -383,8 +383,8 @@ fn layer2_deny(
         return Some(hard(d, category));
     }
     if let Some((class, path)) = &a.protected_write {
-        // FR-EXEC-19: agents and skills never edit Agent Desk's own security settings, by any tool.
-        if *class == ProtectedClass::AgentDeskConfig && req.caller.actor != ActorType::User {
+        // FR-EXEC-19: agents and skills never edit Lite Code's own security settings, by any tool.
+        if *class == ProtectedClass::LiteCodeConfig && req.caller.actor != ActorType::User {
             return Some(hard(d, HardDeny::SecurityConfig));
         }
         d.protected = Some(*class);
@@ -409,7 +409,7 @@ fn hard(d: &mut Decision, category: HardDeny) -> (DenyReason, String) {
 fn serde_json_name(class: &ProtectedClass) -> &'static str {
     match class {
         ProtectedClass::Vcs => "vcs",
-        ProtectedClass::AgentDeskConfig => "agent_desk_config",
+        ProtectedClass::LiteCodeConfig => "lite_code_config",
         ProtectedClass::ShellConfig => "shell_config",
         ProtectedClass::PackageManagerConfig => "package_manager_config",
         ProtectedClass::KeyOrCert => "key_or_cert",

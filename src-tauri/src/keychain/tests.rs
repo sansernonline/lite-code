@@ -37,7 +37,7 @@ impl TestStore {
             .unwrap()
             .as_nanos();
         Self(OsKeychain::new(&format!(
-            "agent-desk-test-{name}-{}-{nanos}",
+            "lite-code-test-{name}-{}-{nanos}",
             std::process::id()
         )))
     }
@@ -231,4 +231,116 @@ fn nfr_sec_01_tc_nfr_006_os_keychain_stores_a_non_bmp_secret_at_the_size_limit()
     set_connection_secret(&*s, "c1", &secret).unwrap();
 
     assert_eq!(s.get(KEY).unwrap().unwrap().expose(), secret);
+}
+
+// ---- Migration from the old product name (agent-desk → lite-code, 2026-12-14) ----
+
+fn migrating() -> MigratingStore<MemoryStore, MemoryStore> {
+    MigratingStore::new(MemoryStore::default(), MemoryStore::default())
+}
+
+#[test]
+fn nfr_sec_01_migrate_reads_a_secret_saved_under_the_old_name_and_copies_it() {
+    let s = migrating();
+    s.legacy_for_test().set(KEY, SECRET).unwrap();
+
+    assert_eq!(s.get(KEY).unwrap().unwrap().expose(), SECRET);
+    assert_eq!(
+        s.current_for_test().get(KEY).unwrap().unwrap().expose(),
+        SECRET
+    );
+}
+
+#[test]
+fn nfr_sec_01_migrate_keeps_the_old_copy_after_reading() {
+    let s = migrating();
+    s.legacy_for_test().set(KEY, SECRET).unwrap();
+
+    s.get(KEY).unwrap();
+
+    assert_eq!(
+        s.legacy_for_test().get(KEY).unwrap().unwrap().expose(),
+        SECRET
+    );
+}
+
+#[test]
+fn nfr_sec_01_migrate_prefers_the_new_name_when_both_exist() {
+    let s = migrating();
+    s.legacy_for_test().set(KEY, "old-value-xxxxxxxx").unwrap();
+    s.set(KEY, SECRET).unwrap();
+
+    assert_eq!(s.get(KEY).unwrap().unwrap().expose(), SECRET);
+}
+
+#[test]
+fn nfr_sec_01_migrate_delete_removes_both_so_a_deleted_key_does_not_come_back() {
+    let s = migrating();
+    s.legacy_for_test().set(KEY, SECRET).unwrap();
+    s.get(KEY).unwrap();
+
+    s.delete(KEY).unwrap();
+
+    assert!(s.get(KEY).unwrap().is_none());
+    assert!(s.legacy_for_test().get(KEY).unwrap().is_none());
+}
+
+#[test]
+fn nfr_sec_01_migrate_missing_everywhere_returns_none() {
+    assert!(migrating().get(KEY).unwrap().is_none());
+}
+
+/// A store whose writes or deletes fail, to check the migration under partial failure.
+#[derive(Default)]
+struct FailingStore {
+    inner: MemoryStore,
+    fail_set: bool,
+    fail_delete: bool,
+}
+
+impl SecretStore for FailingStore {
+    fn set(&self, key: &str, secret: &str) -> Result<(), KeychainError> {
+        if self.fail_set {
+            return Err(KeychainError::Failed);
+        }
+        self.inner.set(key, secret)
+    }
+    fn get(&self, key: &str) -> Result<Option<Secret>, KeychainError> {
+        self.inner.get(key)
+    }
+    fn delete(&self, key: &str) -> Result<(), KeychainError> {
+        if self.fail_delete {
+            return Err(KeychainError::Failed);
+        }
+        self.inner.delete(key)
+    }
+}
+
+#[test]
+fn nfr_sec_01_migrate_returns_the_old_secret_even_if_copying_fails() {
+    let current = FailingStore {
+        fail_set: true,
+        ..Default::default()
+    };
+    let s = MigratingStore::new(current, MemoryStore::default());
+    s.legacy_for_test().set(KEY, SECRET).unwrap();
+
+    assert_eq!(s.get(KEY).unwrap().unwrap().expose(), SECRET);
+}
+
+#[test]
+fn nfr_sec_01_migrate_failed_legacy_delete_keeps_the_current_copy() {
+    let legacy = FailingStore {
+        fail_delete: true,
+        ..Default::default()
+    };
+    let s = MigratingStore::new(MemoryStore::default(), legacy);
+    s.legacy_for_test().inner.set(KEY, SECRET).unwrap();
+    s.get(KEY).unwrap();
+
+    assert!(s.delete(KEY).is_err());
+    assert_eq!(
+        s.current_for_test().get(KEY).unwrap().unwrap().expose(),
+        SECRET
+    );
 }

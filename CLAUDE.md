@@ -1,4 +1,4 @@
-# Agent Desk — project rules
+# Lite Code — project rules
 
 ```
 ขอบเขตความปลอดภัย (ห้ามละเมิดแม้ test จะผ่าน)
@@ -18,7 +18,7 @@
  · ตัวย่อรหัส FR/TC ใช้ตามชื่อกลุ่มใน SRS ตรง ๆ ห้ามเปลี่ยนเลข
  · บทสนทนาเก็บในรูปแบบกลาง (canonical format) แล้วแปลงเป็นของผู้ให้บริการตอนส่งเท่านั้น
  · ไฟล์ตั้งค่าเครื่องมือเข้ากันได้กับ mcp.json (CON-05)
- · สี ฟอนต์ ระยะ เอาจาก mockup/Agent-Desk-Mockup.html (../mockup/ — อยู่นอก repo นี้ ในโฟลเดอร์โปรเจกต์) อย่าคิดใหม่ · สถานะงานใช้สีและไอคอนตามหน้า Status Legend
+ · สี ฟอนต์ ระยะ เอาจาก mockup/Lite-Code-Mockup.html รอบ 23 (../mockup/ — อยู่นอก repo นี้ ในโฟลเดอร์โปรเจกต์) อย่าคิดใหม่ · สถานะงานใช้สีและไอคอนตามหน้า Status Legend
 ```
 
 Commands: `npm ci` install · `npm test` unit + cargo · `npm run test:e2e` · `npm run smoke` (typecheck + smoke e2e) · `npm run typecheck` · `npm run format:check` · `npm run dev` run app · `npm run lint:colors` (no colour literals outside `src/styles/tokens.css`).

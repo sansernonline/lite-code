@@ -10,5 +10,5 @@ pub fn run() {
             policy::command::command_simulate
         ])
         .run(tauri::generate_context!())
-        .expect("failed to run Agent Desk");
+        .expect("failed to run Lite Code");
 }

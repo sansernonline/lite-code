@@ -14,7 +14,7 @@ pub fn hard_deny(category: &str) -> String {
 
 /// EXEC-050-E1
 pub fn allow_rule_protected(path: &str) -> String {
-    format!("เพิ่มไม่ได้: {path} เป็นเส้นทางคุ้มครอง (ระบบควบคุมเวอร์ชัน · ตั้งค่า Agent Desk · กุญแจ) — รายการอนุญาตเปิดสิทธิ์ให้ไม่ได้")
+    format!("เพิ่มไม่ได้: {path} เป็นเส้นทางคุ้มครอง (ระบบควบคุมเวอร์ชัน · ตั้งค่า Lite Code · กุญแจ) — รายการอนุญาตเปิดสิทธิ์ให้ไม่ได้")
 }
 
 // The FSD gives no wording for the three below (proposal, reported as a spec gap).

@@ -1,4 +1,4 @@
-// Verify the REAL Agent Desk window (Tauri + WebView2) and save screenshots. Run: npm run verify
+// Verify the REAL Lite Code window (Tauri + WebView2) and save screenshots. Run: npm run verify
 // Windows: app started with a test-only CDP (Chrome DevTools Protocol) port on 127.0.0.1 via env var of the child
 // process only. Nothing is written to app config, so the shipped app opens no port (CLAUDE.md rule).
 // Other OS: see .claude/skills/verify-lite-code/SKILL.md (fallback = dev:web in Chromium, untested).
@@ -10,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const mockup = resolve(root, "..", "mockup", "Agent-Desk-Mockup.html");
+const mockup = resolve(root, "..", "mockup", "Lite-Code-Mockup.html");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const outDir = resolve(root, "..", "_to_delete", "verify-runs", stamp);
 const READY_MS = Number(process.env.VERIFY_READY_MS ?? 240000); // first cargo build can be slow
@@ -20,7 +20,7 @@ const SIZES = [
   { w: 1024, h: 768 },
 ];
 // Feature map: one line per check. Graphite = default dark palette from the mockup.
-const EXPECT_HEADING = process.env.VERIFY_EXPECT_HEADING ?? "Agent Desk";
+const EXPECT_HEADING = process.env.VERIFY_EXPECT_HEADING ?? "Lite Code";
 const EXPECT_TOKENS = { paper: "rgb(18, 18, 18)", ink: "rgb(228, 228, 228)", accent: "rgb(151, 190, 255)" };
 
 const results = [];
@@ -59,7 +59,7 @@ const killTree = (pid) => spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"
 function killProfileProcesses(profile) {
   const ps = `$m = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*${profile.replace(/'/g, "''")}*' -and $_.ProcessId -ne ${process.pid} })
 $ids = @($m | ForEach-Object { $_.ProcessId })
-$apps = $m | ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ParentProcessId)" } | Where-Object { $_ -and $_.Name -eq 'agent-desk.exe' } | ForEach-Object { $_.ProcessId }
+$apps = $m | ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$($_.ParentProcessId)" } | Where-Object { $_ -and $_.Name -eq 'lite-code.exe' } | ForEach-Object { $_.ProcessId }
 @($ids + $apps) | Sort-Object -Unique | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }`;
   spawnSync("powershell", ["-NoProfile", "-Command", ps], { stdio: "ignore" });
 }

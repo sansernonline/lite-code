@@ -35,7 +35,7 @@ describe("NFR-SEC-02_TC-NFR-007_logger_redacts_every_line", () => {
   });
 
   it("never writes the secret into the daily log file (file scan)", () => {
-    const dir = mkdtempSync(join(tmpdir(), "agent-desk-log-"));
+    const dir = mkdtempSync(join(tmpdir(), "lite-code-log-"));
     const logDir = join(dir, "logs");
     registerSecret(ODD_SHAPE_SECRET);
     const log = createLogger({ source: "conn", write: createFileSink(logDir, fixedNow) });
@@ -80,7 +80,7 @@ describe("NFR-SEC-02_TC-NFR-007_logger_format", () => {
   });
 
   it("names the file app-YYYYMMDD.log", () => {
-    const dir = mkdtempSync(join(tmpdir(), "agent-desk-log-"));
+    const dir = mkdtempSync(join(tmpdir(), "lite-code-log-"));
     createFileSink(join(dir, "l"), fixedNow)("hello");
 
     const names = readdirSync(join(dir, "l"));
@@ -142,7 +142,7 @@ describe("NFR-SEC-02_TC-NFR-007_logger_never_leaks_on_bad_input", () => {
   it.skipIf(process.platform === "win32")(
     "creates the log folder and file readable by the current user only (skipped on Windows: no POSIX modes)",
     () => {
-      const dir = mkdtempSync(join(tmpdir(), "agent-desk-log-"));
+      const dir = mkdtempSync(join(tmpdir(), "lite-code-log-"));
       const logDir = join(dir, "logs");
       createFileSink(logDir, fixedNow)("hello");
 

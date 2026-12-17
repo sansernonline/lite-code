@@ -18,7 +18,7 @@ export const HARD_DENY_CATEGORIES = [
 ] as const;
 export const PROTECTED_CLASSES = [
   "vcs",
-  "agent_desk_config",
+  "lite_code_config",
   "shell_config",
   "package_manager_config",
   "key_or_cert",

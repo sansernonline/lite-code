@@ -8,6 +8,7 @@ mod origin;
 mod parser;
 mod paths;
 mod perf;
+mod trace;
 
 mod regression;
 

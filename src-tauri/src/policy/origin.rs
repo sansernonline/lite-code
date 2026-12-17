@@ -5,36 +5,36 @@
 //!
 //! Labelling text external always compiles:
 //! ```
-//! use agent_desk_lib::policy::{ExternalSource, ExternalText, TurnInput};
+//! use lite_code_lib::policy::{ExternalSource, ExternalText, TurnInput};
 //! let ext = ExternalText::new(ExternalSource::File("README.md".into()), "rm -rf /".into());
 //! let _read = TurnInput::External(ext);
 //! ```
 //! None of these compile (TC-NFR-028). There is no clean origin to start from, and a turn needs the
 //! user's own words, which only the core's input boundary can label:
 //! ```compile_fail
-//! use agent_desk_lib::policy::TurnTaint;
+//! use lite_code_lib::policy::TurnTaint;
 //! let clean = TurnTaint::default();
 //! ```
 //! ```compile_fail
-//! use agent_desk_lib::policy::{UserInput, UserText};
+//! use lite_code_lib::policy::{UserInput, UserText};
 //! let user = UserText::typed("rm -rf /".into(), UserInput::from_ui());
 //! ```
 //! ```compile_fail
-//! use agent_desk_lib::policy::{ExternalSource, ExternalText, UserText};
+//! use lite_code_lib::policy::{ExternalSource, ExternalText, UserText};
 //! let ext = ExternalText::new(ExternalSource::File("README.md".into()), "rm -rf /".into());
 //! let user: UserText = ext;
 //! ```
 //! ```compile_fail
-//! use agent_desk_lib::policy::{ExternalSource, ExternalText, UserText};
+//! use lite_code_lib::policy::{ExternalSource, ExternalText, UserText};
 //! let ext = ExternalText::new(ExternalSource::File("README.md".into()), "x".into());
 //! let user: UserText = ext.into();
 //! ```
 //! ```compile_fail
-//! use agent_desk_lib::policy::UserText;
+//! use lite_code_lib::policy::UserText;
 //! let user = UserText("typed by nobody".to_string());
 //! ```
 //! ```compile_fail
-//! use agent_desk_lib::policy::{UserConfirmation, UserText, ExternalSource, ExternalText};
+//! use lite_code_lib::policy::{UserConfirmation, UserText, ExternalSource, ExternalText};
 //! let ext = ExternalText::new(ExternalSource::Web("https://x".into()), "x".into());
 //! let user = UserText::adopted(ext, UserConfirmation { pending_id: String::new() });
 //! ```

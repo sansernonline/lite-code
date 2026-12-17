@@ -104,6 +104,20 @@ describe("NFR-SEC-02_TC-NFR-060_redact_more_key_shapes_in_free_text", () => {
     },
   );
 
+  it("masks an uppercase SK- key like the audit masker does", () => {
+    const key = "SK-" + "ABCDEFGHIJKLMNOPQRST";
+
+    expect(redact(key)).toBe("…QRST");
+  });
+
+  // Built at run time: literal key or bearer shapes would trip the TC-NFR-006 repo scan.
+  it.each([`คีย์คือsk-${"abcdefghijklmnop"}Hunter2`, `โทเคนBearer ${"Hunter2"}Hunter2xyz9`])(
+    "masks a key glued to Thai text in %s",
+    (text) => {
+      expect(redact(text)).not.toContain("Hunter2Hunter2");
+    },
+  );
+
   it("does not mask a word that only contains sk- in the middle", () => {
     expect(redact("task-assignment-overview failed")).toBe("task-assignment-overview failed");
   });
@@ -125,6 +139,55 @@ describe("NFR-SEC-02_TC-NFR-060_redact_more_key_shapes_in_free_text", () => {
     for (const text of inputs) redact(text);
 
     expect((performance.now() - started) / inputs.length).toBeLessThan(100);
+  });
+
+  it("redacts 1 MB strings aimed at the user:password, fullwidth and private key patterns in under 100 ms", () => {
+    const keyHeader = `${"-".repeat(5)}begin ${"private"} key${"-".repeat(5)}`;
+    const inputs = [
+      "a:".repeat(500_000) + "@",
+      '"a:'.repeat(333_333) + "@",
+      "//x".repeat(333_333) + "@",
+      "x\uFF1D".repeat(500_000),
+      "pgpassword=" + " ".repeat(1_000_000),
+      keyHeader.repeat(37_000),
+    ];
+    const started = performance.now();
+
+    for (const text of inputs) redact(text);
+
+    expect((performance.now() - started) / inputs.length).toBeLessThan(100);
+  });
+
+  it("redacts a 1 MB run of mysql -p options in under 100 ms", () => {
+    const text = "mysql " + " -p".repeat(333_333);
+    const started = performance.now();
+
+    redact(text);
+
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it("redacts 1 MB of mysql -pVALUE options and dash-filled key bodies in under 100 ms", () => {
+    const keyHeader = `${"-".repeat(5)}BEGIN ${"private"} key${"-".repeat(5)}`;
+    const inputs = [
+      "mysql " + " -pX -P1".repeat(125_000),
+      keyHeader + "-----x".repeat(170_000),
+      (keyHeader + "a-----END").repeat(50_000),
+    ];
+    const started = performance.now();
+
+    for (const text of inputs) redact(text);
+
+    expect((performance.now() - started) / inputs.length).toBeLessThan(100);
+  });
+
+  it("redacts 1 MB of JWT-like starts with no dot in under 100 ms", () => {
+    const text = "eyJab-".repeat(175_000);
+    const started = performance.now();
+
+    redact(text);
+
+    expect(performance.now() - started).toBeLessThan(100);
   });
 });
 

@@ -188,7 +188,7 @@ fn nfr_rel_01_database_runs_in_wal_mode_with_full_sync_and_foreign_keys() {
 )]
 fn nfr_sec_03_keychain_store_db_key_lives_in_the_os_keychain() {
     let dir = TempDir::new("oskeychain");
-    let service = format!("agent-desk-test-dbkey-{}", std::process::id());
+    let service = format!("lite-code-test-dbkey-{}", std::process::id());
     let keychain = OsKeychain::new(&service);
 
     drop(Store::open(&dir.db(), &keychain).unwrap());

@@ -1,7 +1,7 @@
 use serde::Serialize;
 
 /// FR-EXEC-06 / BR-EXEC-040: no setting, user or model can lift these. The eighth, `SecurityConfig`,
-/// is FR-EXEC-19 (agents editing Agent Desk's own security files, FSD EXEC-020-A1 "deny, never ask").
+/// is FR-EXEC-19 (agents editing Lite Code's own security files, FSD EXEC-020-A1 "deny, never ask").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HardDeny {
@@ -51,7 +51,7 @@ impl HardDeny {
             Self::SecurityOff => "ปิดกลไกความปลอดภัยของ OS",
             Self::DownloadExec => "ดาวน์โหลดสคริปต์เข้าตัวแปลคำสั่งโดยตรง",
             Self::MassEncrypt => "เข้ารหัสไฟล์จำนวนมากในคราวเดียว",
-            Self::SecurityConfig => "แก้ไฟล์ตั้งค่าความปลอดภัยของ Agent Desk",
+            Self::SecurityConfig => "แก้ไฟล์ตั้งค่าความปลอดภัยของ Lite Code",
         }
     }
 }

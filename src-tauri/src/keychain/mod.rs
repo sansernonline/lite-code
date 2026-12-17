@@ -2,6 +2,7 @@
 //! to the UI is `connection_set_secret`, which returns a masked hint, never the value.
 pub mod connection;
 mod error;
+mod migrate;
 mod os;
 mod redact;
 
@@ -10,6 +11,7 @@ pub use connection::{
     MAX_SECRET_UTF16_UNITS,
 };
 pub use error::KeychainError;
+pub use migrate::MigratingStore;
 pub use os::OsKeychain;
 pub use redact::redact;
 use zeroize::Zeroizing;
@@ -34,7 +36,7 @@ impl std::fmt::Debug for Secret {
 }
 
 /// Seam for FR-SRV-16: a server without an OS keychain adds a second implementation
-/// (encrypted file store, master key from TPM or AGENT_DESK_MASTER_KEY). Not built yet.
+/// (encrypted file store, master key from TPM or LITECODE_MASTER_KEY). Not built yet.
 pub trait SecretStore {
     fn set(&self, key: &str, secret: &str) -> Result<(), KeychainError>;
     fn get(&self, key: &str) -> Result<Option<Secret>, KeychainError>;

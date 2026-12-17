@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 const TYPED: &str = "ตรวจสอบรายงานยอดขายไตรมาสสาม";
 const ANSWER: &str = "คำตอบที่ได้รับแล้ว";
-const CHILD_DB_ENV: &str = "AGENT_DESK_KILL_TEST_DB";
+const CHILD_DB_ENV: &str = "LITECODE_KILL_TEST_DB";
 // Fixed test key so the parent can reopen what the killed child wrote.
 const CHILD_KEY: &str = "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a";
 

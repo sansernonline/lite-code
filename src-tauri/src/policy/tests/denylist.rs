@@ -32,7 +32,7 @@ fn fr_exec_06_tc_exec_007_every_category_is_denied_on_every_channel_without_a_pr
         ];
         for (i, request) in channels.iter().enumerate() {
             let d = evaluate(request, &PolicyConfig::default());
-            // The user typing into Agent Desk's own config is a protected path, not FR-EXEC-19.
+            // The user typing into Lite Code's own config is a protected path, not FR-EXEC-19.
             let user_config = i == 2 && category == HardDeny::SecurityConfig;
             assert_eq!(d.verdict, Verdict::Deny, "{command} channel {i}");
             if !user_config {

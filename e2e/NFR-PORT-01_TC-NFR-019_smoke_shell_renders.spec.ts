@@ -6,7 +6,7 @@ const GRAPHITE = { paper: "rgb(18, 18, 18)", ink: "rgb(228, 228, 228)", accent: 
 test("NFR-PORT-01_TC-NFR-019_smoke_shell_renders", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page.getByRole("heading", { name: "Agent Desk" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Lite Code" })).toBeVisible();
   const resolved = await page.evaluate(() => {
     const colourOf = (token: string) => {
       const probe = document.createElement("i");

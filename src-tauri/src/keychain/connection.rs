@@ -6,8 +6,9 @@ use zeroize::Zeroizing;
 pub const MAX_SECRET_CHARS: usize = 1024;
 /// Windows Credential Manager caps a credential blob at 2560 bytes of UTF-16 (CRED_MAX_CREDENTIAL_BLOB_SIZE).
 pub const MAX_SECRET_UTF16_UNITS: usize = 1280;
-// Service name from DATA-DICTIONARY 9.1.
-const SERVICE: &str = "agent-desk";
+// Service names from DATA-DICTIONARY 9.1: secrets saved before the 2026-12-14 rename sit under the old name.
+const SERVICE: &str = "lite-code";
+const LEGACY_SERVICE: &str = "agent-desk";
 const MAX_ID_CHARS: usize = 64;
 const MIN_HINT_SECRET_CHARS: usize = 12;
 const HINT_CHARS: usize = 4;
@@ -50,6 +51,14 @@ pub fn set_connection_secret(
     })
 }
 
+/// The app's keychain: new name first, copies from the old name on first read.
+pub fn app_secret_store() -> super::MigratingStore<super::OsKeychain, super::OsKeychain> {
+    super::MigratingStore::new(
+        super::OsKeychain::new(SERVICE),
+        super::OsKeychain::new(LEGACY_SERVICE),
+    )
+}
+
 fn is_valid_secret(secret: &str) -> bool {
     !secret.is_empty()
         && secret.chars().count() <= MAX_SECRET_CHARS
@@ -69,5 +78,5 @@ pub fn connection_set_secret(
     secret: String,
 ) -> Result<SecretSet, KeychainError> {
     let secret = Zeroizing::new(secret);
-    set_connection_secret(&super::OsKeychain::new(SERVICE), &connection_id, &secret)
+    set_connection_secret(&app_secret_store(), &connection_id, &secret)
 }

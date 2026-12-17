@@ -1,10 +1,10 @@
 [package]
-name = "agent-desk"
+name = "lite-code"
 version = "0.1.0"
 edition = "2021"
 
 [lib]
-name = "agent_desk_lib"
+name = "lite_code_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
