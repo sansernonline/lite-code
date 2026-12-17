@@ -3,6 +3,7 @@ use super::*;
 
 mod audit;
 mod cpu_time;
+mod deny_forms;
 mod denylist;
 mod gate;
 mod origin;
