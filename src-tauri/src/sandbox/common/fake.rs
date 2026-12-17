@@ -1,10 +1,11 @@
 //! Test backend. It runs steps on the real file system, enforces the profile with the common layer
 //! the way an OS backend must, and records every spawn and every request that left the machine.
 use super::backend::{
-    run_until_deadline, Blocked, CommandSpec, Confinement, Mechanism, Run, SandboxBackend,
-    SandboxStatus, Step, WriteError,
+    Blocked, CommandSpec, Confinement, Mechanism, Run, SandboxBackend, SandboxStatus, Step,
+    WriteError,
 };
 use super::profile::{Outbound, Profile};
+use crate::proc::{run_tree, Stop};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process;
@@ -45,23 +46,15 @@ impl SandboxBackend for FakeBackend {
     }
 
     /// Runs the real program unconfined: the fake proves the layer around the backend, not the OS.
-    fn spawn_command(
+    fn spawn_stoppable(
         &self,
         command: &CommandSpec,
         profile: &Profile,
         confinement: Confinement,
+        stop: &Stop,
     ) -> io::Result<Run> {
         self.spawns.lock().unwrap().push(confinement);
-        let (program, args) = command
-            .argv
-            .split_first()
-            .ok_or(io::ErrorKind::InvalidInput)?;
-        let mut child = process::Command::new(program);
-        child
-            .args(args)
-            .current_dir(&command.cwd)
-            .envs(profile.sandbox_env());
-        run_until_deadline(child, command.deadline)
+        run_tree(unconfined(command, profile)?, command.deadline, stop)
     }
 
     fn write_file(&self, path: &Path, text: &str, profile: &Profile) -> Result<(), WriteError> {
@@ -123,6 +116,19 @@ impl SandboxBackend for FakeBackend {
         }
         Ok(run)
     }
+}
+
+fn unconfined(command: &CommandSpec, profile: &Profile) -> io::Result<process::Command> {
+    let (program, args) = command
+        .argv
+        .split_first()
+        .ok_or(io::ErrorKind::InvalidInput)?;
+    let mut child = process::Command::new(program);
+    child
+        .args(args)
+        .current_dir(&command.cwd)
+        .envs(profile.sandbox_env());
+    Ok(child)
 }
 
 fn writable(profile: &Profile, path: &Path, enforced: bool) -> Result<PathBuf, Blocked> {

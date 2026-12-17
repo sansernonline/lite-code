@@ -2,6 +2,7 @@ pub(super) use super::gate::evaluate;
 use super::*;
 
 mod audit;
+mod cpu_time;
 mod denylist;
 mod gate;
 mod origin;

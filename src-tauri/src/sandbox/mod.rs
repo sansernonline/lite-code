@@ -12,4 +12,4 @@ pub fn platform_backend() -> Box<dyn SandboxBackend> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

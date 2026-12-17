@@ -1,12 +1,12 @@
 //! The contract every OS backend meets (rows 6a–6c) and the fake meets in tests.
 use super::messages;
 use super::profile::Profile;
+use crate::proc::Stop;
 use serde::Serialize;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::process::{self, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// API-SPEC `sandbox:degraded { reason }` and `app_info_get.sandbox`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -39,7 +39,7 @@ pub struct CommandSpec {
 }
 
 /// One thing a probe child tries to do. Test probe only: the escape suite speaks in steps so the
-/// same case runs on every backend; production code starts programs with `spawn_command`.
+/// same case runs on every backend; production code starts programs with `spawn_stoppable`.
 #[derive(Debug, Clone)]
 pub enum Step {
     Write {
@@ -107,17 +107,20 @@ pub trait SandboxBackend: Send + Sync {
     fn mechanism(&self) -> Option<Mechanism>;
     /// Checked when the app starts and again before every run (UC-SBX-020 step 1).
     fn status(&self) -> SandboxStatus;
-    /// Starts `command` confined by `profile`, kills it at the deadline (`Run::timed_out`).
-    fn spawn_command(
+    /// Starts `command` confined by `profile` and ends its whole process tree at the deadline
+    /// (`Run::timed_out`) or as soon as `stop` fires (FR-EXEC-10 stop button, FR-EXEC-16 emergency
+    /// stop). Backends start it with `crate::proc::run_tree`.
+    fn spawn_stoppable(
         &self,
         command: &CommandSpec,
         profile: &Profile,
         confinement: Confinement,
+        stop: &Stop,
     ) -> io::Result<Run>;
     /// Lite Code's own file tool (FR-SBX-05): the path is checked with the full protected-path
     /// list (`WriteRoots::check_own_write`) on the file actually opened.
     fn write_file(&self, path: &Path, text: &str, profile: &Profile) -> Result<(), WriteError>;
-    /// Test probe: runs `steps` in a child under the same confinement as `spawn_command`.
+    /// Test probe: runs `steps` in a child under the same confinement as `spawn_stoppable`.
     fn probe(&self, steps: &[Step], profile: &Profile, confinement: Confinement)
         -> io::Result<Run>;
 }
@@ -141,7 +144,13 @@ impl SandboxBackend for NoBackend {
         }
     }
 
-    fn spawn_command(&self, _: &CommandSpec, _: &Profile, _: Confinement) -> io::Result<Run> {
+    fn spawn_stoppable(
+        &self,
+        _: &CommandSpec,
+        _: &Profile,
+        _: Confinement,
+        _: &Stop,
+    ) -> io::Result<Run> {
         Err(unsupported())
     }
 
@@ -155,51 +164,11 @@ impl SandboxBackend for NoBackend {
 }
 
 /// How long output may keep arriving after a kill, from a grandchild still holding the pipe.
-const AFTER_KILL: Duration = Duration::from_secs(1);
+pub(crate) const AFTER_KILL: Duration = Duration::from_secs(1);
 
-/// The timeout path every backend shares once it has wrapped the command in its sandbox: read the
-/// output, kill the process at the deadline. Killing the whole tree (job object, process group)
-/// is the backend's part of `process`.
-pub fn run_until_deadline(mut command: process::Command, deadline: Duration) -> io::Result<Run> {
-    let mut child = command
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()?;
-    let end = Instant::now() + deadline;
-    let stdout = read_in_background(child.stdout.take());
-    let stderr = read_in_background(child.stderr.take());
-    let mut out = stdout.recv_timeout(end.saturating_duration_since(Instant::now()));
-    let timed_out = out.is_err() || child_still_running(&mut child, end)?;
-    if timed_out {
-        child.kill()?;
-        out = out.or_else(|_| stdout.recv_timeout(AFTER_KILL));
-    }
-    let status = child.wait()?;
-    Ok(Run {
-        exit_code: if timed_out { None } else { status.code() },
-        stdout: out.unwrap_or_default(),
-        stderr: stderr.recv_timeout(AFTER_KILL).unwrap_or_default(),
-        timed_out,
-        blocked: Vec::new(),
-    })
-}
-
-/// stdout can close before the process ends; wait for the rest of the deadline in that case.
-fn child_still_running(child: &mut process::Child, end: Instant) -> io::Result<bool> {
-    loop {
-        if child.try_wait()?.is_some() {
-            return Ok(false);
-        }
-        if Instant::now() >= end {
-            return Ok(true);
-        }
-        // simple: short sleeps only in the rare case of a process that closed stdout and lives on.
-        std::thread::sleep(Duration::from_millis(20));
-    }
-}
-
-fn read_in_background(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<String> {
+pub(crate) fn read_in_background(
+    pipe: Option<impl Read + Send + 'static>,
+) -> mpsc::Receiver<String> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut bytes = Vec::new();

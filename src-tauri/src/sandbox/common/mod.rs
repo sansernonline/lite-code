@@ -10,9 +10,10 @@ mod switch;
 mod trust;
 mod vcs;
 
+pub(crate) use backend::{read_in_background, AFTER_KILL};
 pub use backend::{
-    run_until_deadline, BlockKind, Blocked, CommandSpec, Confinement, Mechanism, NoBackend, Run,
-    SandboxBackend, SandboxStatus, Step, WriteError,
+    BlockKind, Blocked, CommandSpec, Confinement, Mechanism, NoBackend, Run, SandboxBackend,
+    SandboxStatus, Step, WriteError,
 };
 #[cfg(test)]
 pub use fake::{FakeBackend, REMEDY};

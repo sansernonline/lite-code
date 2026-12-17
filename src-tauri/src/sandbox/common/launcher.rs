@@ -12,6 +12,7 @@ use crate::policy::{
     evaluate_and_record, Action, ActorType, FileOp, PolicyConfig, Request, UserConfirmation,
     Verdict,
 };
+use crate::proc::Stop;
 use crate::store::{AuditEntry, Store, StoreError};
 use serde_json::{json, Value};
 use std::io;
@@ -126,7 +127,24 @@ impl<'a> Launcher<'a> {
         })
     }
 
-    pub fn run(&mut self, job: &Job, work: &Work) -> Result<Run, Refusal> {
+    /// Tests only: production commands come through `proc::Runner`, which holds the stop button.
+    #[cfg(test)]
+    pub(crate) fn run(&mut self, job: &Job, work: &Work) -> Result<Run, Refusal> {
+        self.run_with(job, work, &Stop::new())
+    }
+
+    /// Firing `stop` ends the command's whole process tree (FR-EXEC-10, FR-EXEC-16). Only
+    /// `proc::Runner` calls this, after the emergency stop, rate limits and approval checks.
+    pub(crate) fn run_stoppable(
+        &mut self,
+        job: &Job,
+        command: &CommandSpec,
+        stop: &Stop,
+    ) -> Result<Run, Refusal> {
+        self.run_with(job, &Work::Command(command.clone()), stop)
+    }
+
+    fn run_with(&mut self, job: &Job, work: &Work, stop: &Stop) -> Result<Run, Refusal> {
         let confinement = self.switch.take(&job.pending_id);
         self.require_sandbox(messages::RUN_READ_ONLY)?;
         let id = self.recheck(job)?;
@@ -140,7 +158,7 @@ impl<'a> Launcher<'a> {
         let run = match work {
             Work::Command(command) => {
                 self.backend
-                    .spawn_command(command, &self.profile, confinement)
+                    .spawn_stoppable(command, &self.profile, confinement, stop)
             }
             Work::Probe(steps) => self.backend.probe(steps, &self.profile, confinement),
         }
@@ -152,8 +170,8 @@ impl<'a> Launcher<'a> {
     }
 
     /// Lite Code's own file tool, which runs outside the sandbox (FR-SBX-05); the backend opens
-    /// and checks the file.
-    pub fn write_file(&mut self, job: &Job, text: &str) -> Result<(), Refusal> {
+    /// and checks the file. Only `proc::Runner` calls this, after its own checks.
+    pub(crate) fn write_file(&mut self, job: &Job, text: &str) -> Result<(), Refusal> {
         self.require_sandbox(messages::WRITE_READ_ONLY)?;
         let Action::File(FileOp::Write(path)) = job.request.action() else {
             return Err(Refusal::NotAFileWrite);

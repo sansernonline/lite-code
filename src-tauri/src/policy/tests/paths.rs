@@ -1,3 +1,4 @@
+use super::cpu_time::thread_cpu_time;
 use super::*;
 use crate::policy::paths::short_name_of;
 
@@ -334,12 +335,12 @@ fn fr_exec_19_tc_exec_028_macos_caches_saved_state_and_lock_files_are_protected(
 fn nfr_perf_07_a_100kb_path_of_short_names_is_checked_within_200_ms() {
     let path = "a~1/".repeat(25_000);
 
-    // Best of 10: heavy tests running in parallel slow a single debug-build run several times over.
+    // CPU time, best of 10: tests running in parallel stretch wall time several times over.
     let fastest = (0..10)
         .map(|_| {
-            let started = std::time::Instant::now();
+            let started = thread_cpu_time();
             std::hint::black_box(protected_class(&path));
-            started.elapsed()
+            thread_cpu_time() - started
         })
         .min()
         .unwrap();
