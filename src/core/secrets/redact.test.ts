@@ -11,6 +11,13 @@ import {
   XAI_KEY,
 } from "./fixtures";
 
+// TC-NFR-060 bound (100 ms) measured as CPU time of this test process: it counts the masking work,
+// not time spent waiting while other test files or programs keep the machine busy.
+const cpuNow = (): number => {
+  const used = process.cpuUsage();
+  return (used.user + used.system) / 1000;
+};
+
 afterEach(clearRegisteredSecrets);
 
 describe("NFR-SEC-02_TC-NFR-060_redact_known_key_shapes", () => {
@@ -134,11 +141,11 @@ describe("NFR-SEC-02_TC-NFR-060_redact_more_key_shapes_in_free_text", () => {
       "a".repeat(1_000_000),
       "sk-".repeat(333_333),
     ];
-    const started = performance.now();
+    const started = cpuNow();
 
     for (const text of inputs) redact(text);
 
-    expect((performance.now() - started) / inputs.length).toBeLessThan(100);
+    expect((cpuNow() - started) / inputs.length).toBeLessThan(100);
   });
 
   it("redacts 1 MB strings aimed at the user:password, fullwidth and private key patterns in under 100 ms", () => {
@@ -151,20 +158,20 @@ describe("NFR-SEC-02_TC-NFR-060_redact_more_key_shapes_in_free_text", () => {
       "pgpassword=" + " ".repeat(1_000_000),
       keyHeader.repeat(37_000),
     ];
-    const started = performance.now();
+    const started = cpuNow();
 
     for (const text of inputs) redact(text);
 
-    expect((performance.now() - started) / inputs.length).toBeLessThan(100);
+    expect((cpuNow() - started) / inputs.length).toBeLessThan(100);
   });
 
   it("redacts a 1 MB run of mysql -p options in under 100 ms", () => {
     const text = "mysql " + " -p".repeat(333_333);
-    const started = performance.now();
+    const started = cpuNow();
 
     redact(text);
 
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(cpuNow() - started).toBeLessThan(100);
   });
 
   it("redacts 1 MB of mysql -pVALUE options and dash-filled key bodies in under 100 ms", () => {
@@ -174,20 +181,20 @@ describe("NFR-SEC-02_TC-NFR-060_redact_more_key_shapes_in_free_text", () => {
       keyHeader + "-----x".repeat(170_000),
       (keyHeader + "a-----END").repeat(50_000),
     ];
-    const started = performance.now();
+    const started = cpuNow();
 
     for (const text of inputs) redact(text);
 
-    expect((performance.now() - started) / inputs.length).toBeLessThan(100);
+    expect((cpuNow() - started) / inputs.length).toBeLessThan(100);
   });
 
   it("redacts 1 MB of JWT-like starts with no dot in under 100 ms", () => {
     const text = "eyJab-".repeat(175_000);
-    const started = performance.now();
+    const started = cpuNow();
 
     redact(text);
 
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(cpuNow() - started).toBeLessThan(100);
   });
 });
 
@@ -245,11 +252,11 @@ describe("NFR-SEC-02_TC-NFR-007_redact_sensitive_names_and_odd_values", () => {
   it("handles shared references in linear time", () => {
     let node: Record<string, unknown> = { v: OPENAI_KEY };
     for (let i = 0; i < 22; i++) node = { a: node, b: node };
-    const started = performance.now();
+    const started = cpuNow();
 
     redact(node);
 
-    expect(performance.now() - started).toBeLessThan(100);
+    expect(cpuNow() - started).toBeLessThan(100);
   });
 
   it("stops at a depth cap instead of overflowing the stack", () => {
