@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "ollama",
+  "displayName": "Ollama",
+  "dialect": "openai_compat",
+  "baseUrl": "http://localhost:11434/v1",
+  "auth": {
+    "scheme": "none"
+  },
+  "defaultDataRoute": "on_device",
+  "discovery": {
+    "path": "/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}

@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "openai",
+  "displayName": "OpenAI",
+  "dialect": "openai_compat",
+  "baseUrl": "https://api.openai.com/v1",
+  "auth": {
+    "scheme": "bearer"
+  },
+  "defaultDataRoute": "direct",
+  "discovery": {
+    "path": "/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}

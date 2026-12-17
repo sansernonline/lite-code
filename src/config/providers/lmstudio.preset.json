@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "lmstudio",
+  "displayName": "LM Studio",
+  "dialect": "openai_compat",
+  "baseUrl": "http://localhost:1234/v1",
+  "auth": {
+    "scheme": "none"
+  },
+  "defaultDataRoute": "on_device",
+  "discovery": {
+    "path": "/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}

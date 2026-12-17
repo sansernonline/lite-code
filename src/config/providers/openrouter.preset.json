@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "openrouter",
+  "displayName": "OpenRouter",
+  "dialect": "openai_compat",
+  "baseUrl": "https://openrouter.ai/api/v1",
+  "auth": {
+    "scheme": "bearer"
+  },
+  "defaultDataRoute": "third_party",
+  "discovery": {
+    "path": "/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}

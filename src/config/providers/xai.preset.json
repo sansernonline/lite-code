@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "xai",
+  "displayName": "xAI",
+  "dialect": "openai_compat",
+  "baseUrl": "https://api.x.ai/v1",
+  "auth": {
+    "scheme": "bearer"
+  },
+  "defaultDataRoute": "direct",
+  "discovery": {
+    "path": "/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}

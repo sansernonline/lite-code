@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "id": "deepseek",
+  "displayName": "DeepSeek",
+  "dialect": "openai_compat",
+  "baseUrl": "https://api.deepseek.com",
+  "auth": {
+    "scheme": "bearer"
+  },
+  "defaultDataRoute": "direct",
+  "discovery": {
+    "path": "/models"
+  },
+  "quirks": {
+    "reasoningField": "reasoning_content",
+    "includeUsageInStream": true,
+    "supportsJsonSchema": "probe",
+    "maxOutputTokensParam": "max_tokens"
+  },
+  "privacyParams": null,
+  "credit": null
+}

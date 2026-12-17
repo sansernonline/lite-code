@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "anthropic",
+  "displayName": "Anthropic",
+  "dialect": "anthropic",
+  "baseUrl": "https://api.anthropic.com",
+  "auth": {
+    "scheme": "x-api-key",
+    "headers": {
+      "anthropic-version": "2023-06-01"
+    }
+  },
+  "defaultDataRoute": "direct",
+  "discovery": {
+    "path": "/v1/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}

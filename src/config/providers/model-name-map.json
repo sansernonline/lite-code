@@ -1,0 +1,10 @@
+[
+  {
+    "pattern": "claude-sonnet-5",
+    "canonicalName": "Claude Sonnet 5"
+  },
+  {
+    "pattern": "anthropic/claude-sonnet-5",
+    "canonicalName": "Claude Sonnet 5"
+  }
+]

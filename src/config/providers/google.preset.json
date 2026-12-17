@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "google",
+  "displayName": "Google Gemini",
+  "dialect": "google",
+  "baseUrl": "https://generativelanguage.googleapis.com",
+  "auth": {
+    "scheme": "x-goog-api-key"
+  },
+  "defaultDataRoute": "direct",
+  "discovery": {
+    "path": "/v1beta/models"
+  },
+  "quirks": {},
+  "privacyParams": null,
+  "credit": null
+}
