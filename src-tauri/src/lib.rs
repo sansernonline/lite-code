@@ -1,5 +1,6 @@
 pub mod keychain;
 pub mod policy;
+pub mod sandbox;
 pub mod store;
 
 pub fn run() {
