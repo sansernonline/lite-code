@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { messageStats, type MessageStatus, type MessageUsage } from "./logic/message-stats";
 import type { MoneySetting } from "./logic/currency";
 
@@ -16,7 +17,7 @@ export type ChatMessage =
 
 type Props = { message: ChatMessage; money: MoneySetting; onRetry: (id: string) => void };
 
-export function Message({ message, money, onRetry }: Props) {
+function MessageView({ message, money, onRetry }: Props) {
   if (message.kind === "switch") {
     return (
       <div className="sw-mark" role="note">
@@ -38,7 +39,11 @@ export function Message({ message, money, onRetry }: Props) {
       <div className="who">
         {message.modelLabel} · {message.time}
       </div>
-      <div className="bub">{message.text}</div>
+      <div className="bub">
+        {message.text.split("\n\n").map((paragraph, i) => (
+          <p key={i}>{paragraph}</p>
+        ))}
+      </div>
       <div className="meta" aria-label="สถิติข้อความ">
         {stats.text}
       </div>
@@ -53,3 +58,7 @@ export function Message({ message, money, onRetry }: Props) {
     </div>
   );
 }
+
+// One <p> per paragraph: the browser re-lays out only the paragraph that grew while a reply streams.
+// memo: a streaming reply re-renders only its own bubble, not the whole thread.
+export const Message = memo(MessageView);

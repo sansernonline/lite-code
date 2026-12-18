@@ -4,6 +4,9 @@ import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS } from "./mock-data";
 import { ChatPage, CONVERSATION_CHAT_ID } from "../chat/ChatPage";
+import { useMoneySetting } from "../settings/money-setting";
+import { SettingsPage } from "../settings/SettingsPage";
+import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
 import { Rail } from "./Rail";
@@ -18,8 +21,10 @@ const detectOs = (): Os => {
 const ALL_CHATS = [...PROJECTS.flatMap((p) => p.chats), ...PINNED_AND_OTHER];
 const labelOf = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
 
-export function Shell() {
+export function Shell({ themeController }: { themeController: ThemeController }) {
   const os = detectOs();
+  const [theme, setThemeState] = useState(themeController.getTheme());
+  const [money, setMoney] = useMoneySetting();
   const [view, setView] = useState("home");
   const [chatId, setChatId] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>("none");
@@ -47,6 +52,10 @@ export function Shell() {
     return () => window.removeEventListener("keydown", onKey);
   }, [os]);
 
+  const setTheme = (next: Theme) => {
+    themeController.setTheme(next);
+    setThemeState(next);
+  };
   const go = (id: string) => {
     setView(id);
     setOverlay("none");
@@ -69,39 +78,45 @@ export function Shell() {
         onToggleRail={() => setIsRailMini((m) => !m)}
       />
       <div className="main">
-        <header className="hhead">
-          <div className="ht">
-            <b>{title}</b>
-          </div>
-          <button type="button" className="btn sm ghost r12-ws" aria-label={`โปรเจกต์ตอนนี้ ${OPEN_PROJECT.name}`}>
-            <span className="ag-pj" style={{ ["--pj" as string]: `var(${OPEN_PROJECT.tone})` }}>
-              {OPEN_PROJECT.initial}
-            </span>
-            <span>{OPEN_PROJECT.name}</span>
-            <Icon name="chev" />
-          </button>
-          <div className="zen-hb">
-            <button
-              type="button"
-              className="r6-ib"
-              title={`หยุดทุกงาน (${shortcutLabel("stop", os)})`}
-              aria-label="หยุดทุกงาน"
-            >
-              <Icon name="stop" />
+        {view !== "settings" && (
+          <header className="hhead">
+            <div className="ht">
+              <b>{title}</b>
+            </div>
+            <button type="button" className="btn sm ghost r12-ws" aria-label={`โปรเจกต์ตอนนี้ ${OPEN_PROJECT.name}`}>
+              <span className="ag-pj" style={{ ["--pj" as string]: `var(${OPEN_PROJECT.tone})` }}>
+                {OPEN_PROJECT.initial}
+              </span>
+              <span>{OPEN_PROJECT.name}</span>
+              <Icon name="chev" />
             </button>
-            <button
-              type="button"
-              className="r6-ib"
-              title={`แผงภาพรวม (${shortcutLabel("overview", os)})`}
-              aria-label="แผงภาพรวม"
-            >
-              <Icon name="panel" />
-            </button>
-          </div>
-        </header>
+            <div className="zen-hb">
+              <button
+                type="button"
+                className="r6-ib"
+                title={`หยุดทุกงาน (${shortcutLabel("stop", os)})`}
+                aria-label="หยุดทุกงาน"
+              >
+                <Icon name="stop" />
+              </button>
+              <button
+                type="button"
+                className="r6-ib"
+                title={`แผงภาพรวม (${shortcutLabel("overview", os)})`}
+                aria-label="แผงภาพรวม"
+              >
+                <Icon name="panel" />
+              </button>
+            </div>
+          </header>
+        )}
         {view === "home" ? (
           <main className="body chatbody" tabIndex={-1}>
-            <ChatPage key={chatId ?? "new"} hasConversation={chatId === CONVERSATION_CHAT_ID} />
+            <ChatPage key={chatId ?? "new"} hasConversation={chatId === CONVERSATION_CHAT_ID} money={money} />
+          </main>
+        ) : view === "settings" ? (
+          <main className="body" tabIndex={-1}>
+            <SettingsPage theme={theme} money={money} onTheme={setTheme} onMoney={setMoney} />
           </main>
         ) : (
           <main className="body" tabIndex={-1}>
@@ -110,7 +125,18 @@ export function Shell() {
           </main>
         )}
       </div>
-      {overlay === "more" && <MoreMenu os={os} current={view} onPick={go} onClose={closeOverlay} />}
+      {overlay === "more" && (
+        <MoreMenu
+          os={os}
+          current={view}
+          onPick={go}
+          onTheme={(next) => {
+            setTheme(next);
+            closeOverlay();
+          }}
+          onClose={closeOverlay}
+        />
+      )}
       {overlay === "keys" && <KeysDialog os={os} onClose={closeOverlay} />}
     </div>
   );

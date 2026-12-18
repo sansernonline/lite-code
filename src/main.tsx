@@ -4,7 +4,7 @@ import { Shell } from "./ui/shell/Shell";
 import "./styles/tokens.css";
 import "./styles/index.css";
 
-createThemeController({
+const themeController = createThemeController({
   storage: {
     get: (key) => localStorage.getItem(key),
     set: (key, value) => localStorage.setItem(key, value),
@@ -15,4 +15,4 @@ createThemeController({
   },
 });
 
-createRoot(document.getElementById("root")!).render(<Shell />);
+createRoot(document.getElementById("root")!).render(<Shell themeController={themeController} />);

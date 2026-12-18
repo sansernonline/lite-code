@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Composer, type ModelOption } from "./Composer";
 import { Message, type ChatMessage } from "./Message";
 import { ChatIcon } from "./chat-icons";
 import { newComposer, startLoop, type Mode } from "./logic/composer";
-import { DEFAULT_FX_RATE, type MoneySetting } from "./logic/currency";
+import type { MoneySetting } from "./logic/currency";
 import { sendMeter } from "./logic/send-meter";
+import { mockMessages, mockOptions, useMockStream } from "./mock-stream";
 
 // Mock data copied from the mockup round 23 (HSTART, chat c1); model prices and windows are made up for the meter.
-const MONEY: MoneySetting = { currency: "THB", fxRate: DEFAULT_FX_RATE };
 const MODELS: ModelOption[] = [
   { id: "sonnet5", name: "Claude Sonnet 5", contextTokens: 200_000, inputUsdMicrosPerM: 3_000_000 },
   { id: "gpt52", name: "GPT-5.2", contextTokens: 400_000, inputUsdMicrosPerM: 1_750_000 },
@@ -74,8 +74,13 @@ const REPLY: Record<Mode, string> = {
   loop: "ตั้งเป็นงานวนซ้ำแล้ว — วนจนเงื่อนไขเป็นจริง ดูผลที่ “งานที่กำลังทำ”",
 };
 
-export function ChatPage({ hasConversation }: { hasConversation: boolean }) {
-  const [messages, setMessages] = useState<ChatMessage[]>(hasConversation ? MOCK_CONVERSATION : []);
+const MOCK = mockOptions();
+
+export function ChatPage({ hasConversation, money }: { hasConversation: boolean; money: MoneySetting }) {
+  const [messages, setMessages] = useState<ChatMessage[]>(
+    MOCK ? mockMessages(MOCK) : hasConversation ? MOCK_CONVERSATION : [],
+  );
+  useMockStream(MOCK, setMessages);
   const [composer, setComposer] = useState(newComposer);
   const [draft, setDraft] = useState("");
   const [modelId, setModelId] = useState(MODELS[0].id);
@@ -117,14 +122,17 @@ export function ChatPage({ hasConversation }: { hasConversation: boolean }) {
     setNotice("");
   };
 
-  const retry = (id: string) =>
-    setMessages((all) =>
-      all.map((m) =>
-        m.id === id && m.kind === "ai"
-          ? { ...m, status: "complete", usage: { ...usage(1000, 160, 5000, 4_000), estimated: false } }
-          : m,
+  const retry = useCallback(
+    (id: string) =>
+      setMessages((all) =>
+        all.map((m) =>
+          m.id === id && m.kind === "ai"
+            ? { ...m, status: "complete", usage: { ...usage(1000, 160, 5000, 4_000), estimated: false } }
+            : m,
+        ),
       ),
-    );
+    [],
+  );
 
   const useStarter = (s: (typeof STARTERS)[number]) => {
     setDraft(s.prompt);
@@ -158,7 +166,7 @@ export function ChatPage({ hasConversation }: { hasConversation: boolean }) {
       ) : (
         <div className="thread" tabIndex={0} aria-label="ข้อความในแชต" ref={threadRef}>
           {messages.map((m) => (
-            <Message key={m.id} message={m} money={MONEY} onRetry={retry} />
+            <Message key={m.id} message={m} money={money} onRetry={retry} />
           ))}
         </div>
       )}
@@ -176,7 +184,7 @@ export function ChatPage({ hasConversation }: { hasConversation: boolean }) {
         permId={permId}
         onPerm={setPermId}
         meter={meter}
-        money={MONEY}
+        money={money}
         notice={notice}
         onSend={send}
         inputRef={inputRef}
