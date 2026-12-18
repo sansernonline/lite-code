@@ -3,6 +3,7 @@ import { PAGE_GROUPS, type Os } from "./logic/nav";
 import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS } from "./mock-data";
+import { ChatPage, CONVERSATION_CHAT_ID } from "../chat/ChatPage";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
 import { Rail } from "./Rail";
@@ -98,10 +99,16 @@ export function Shell() {
             </button>
           </div>
         </header>
-        <main className="body" tabIndex={-1}>
-          <h2 className="pgtitle">{labelOf(view)}</h2>
-          <p className="crumb">{view === "home" ? "หน้าแชตจะมาในชิ้นงานถัดไป" : "หน้านี้ยังไม่เปิดในชิ้นงานนี้"}</p>
-        </main>
+        {view === "home" ? (
+          <main className="body chatbody" tabIndex={-1}>
+            <ChatPage key={chatId ?? "new"} hasConversation={chatId === CONVERSATION_CHAT_ID} />
+          </main>
+        ) : (
+          <main className="body" tabIndex={-1}>
+            <h2 className="pgtitle">{labelOf(view)}</h2>
+            <p className="crumb">หน้านี้ยังไม่เปิดในชิ้นงานนี้</p>
+          </main>
+        )}
       </div>
       {overlay === "more" && <MoreMenu os={os} current={view} onPick={go} onClose={closeOverlay} />}
       {overlay === "keys" && <KeysDialog os={os} onClose={closeOverlay} />}
