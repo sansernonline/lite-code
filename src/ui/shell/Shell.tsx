@@ -9,6 +9,7 @@ import { useMoneySetting } from "../settings/money-setting";
 import { SettingsPage } from "../settings/SettingsPage";
 import { AskPage } from "../status/AskPage";
 import { useAsk } from "../status/ask-store";
+import { LegendPage } from "../status/LegendPage";
 import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
@@ -144,6 +145,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
               onDecideMany={ask.decideMany}
               onGo={go}
             />
+          </main>
+        ) : view === "legend" ? (
+          <main className="body" tabIndex={-1}>
+            <LegendPage />
           </main>
         ) : (
           <main className="body" tabIndex={-1}>

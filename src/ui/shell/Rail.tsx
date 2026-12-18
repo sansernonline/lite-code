@@ -7,6 +7,7 @@ import { shortcutLabel } from "./logic/shortcuts";
 import { splitPinned, type ChatRef } from "./logic/sidebar";
 import { ConnectionChip } from "./ConnectionChip";
 import { BrandMark, Icon } from "./icons";
+import { StatusMark } from "../status/StatusMark";
 import { PINNED_AND_OTHER, PROJECTS, type ChatRow } from "./mock-data";
 
 type Props = {
@@ -44,6 +45,7 @@ function Row({ chat, approvals, isCurrent, onOpen, onPin }: RowProps) {
   return (
     <div className="ag-rw">
       <button type="button" className="ag-row" aria-current={isCurrent} title={chat.title} onClick={onOpen}>
+        <StatusMark status={chat.status} showLabel={false} />
         <span className="t">{chat.title}</span>
         {approvals > 0 && (
           <span className="ag-cnt" title={`รออนุมัติ ${approvals} คำขอ`}>

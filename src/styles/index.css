@@ -1499,3 +1499,77 @@ body {
 .r5-dp .hint {
   padding: 0;
 }
+
+/* Status marks and legend page: copied from mockup .st rules and viewLegend */
+.st {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--st-c, var(--ink-2));
+  white-space: nowrap;
+}
+.st svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.ag-row .st {
+  flex: none;
+}
+@keyframes pl {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .st.anim svg {
+    animation: pl 1.6s ease-in-out infinite;
+  }
+  .st-brain_processing.anim svg {
+    animation-duration: 0.7s;
+  }
+}
+.legend {
+  max-width: none;
+}
+.legend .note {
+  margin: 16px 0;
+}
+.legend .tbl-scroll {
+  overflow-x: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.legend table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.legend th,
+.legend td {
+  text-align: left;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.legend th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.legend th:first-child {
+  width: 30%;
+}
+.legend th:nth-child(2),
+.legend th:nth-child(3) {
+  width: 17%;
+}
