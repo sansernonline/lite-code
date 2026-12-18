@@ -4,7 +4,7 @@
   --line:#E2E2E6; --line-soft:#EDEDF0;
   --ink:#111113; --ink-2:#52525B; --ink-3:#5F5F68;
   --accent:#2563EB; --accent-hi:#1D4ED8; --accent-ink:#1E40AF; --accent-wash:#EAF2FF; --on-accent:#fff; --on-accent-fill:#fff;
-  --warm:#B45309; --warm-hi:#92400E; --warm-wash:#FDF2E3; --on-warm:#3A1B04;
+  --warm:#B45309; --warm-hi:#92400E; --warm-wash:#FDF2E3; --on-warm:#fff;
   --signal:#DC2626; --signal-wash:#FEECEC;
   --ok:#0F766E; --ok-wash:#DDF2F0;
   --g1:#2563EB; --g2:#0EA5E9; --g3:#06B6D4;
@@ -48,7 +48,7 @@
   --signal-ink:#FDA0A3; --signal-ink-2:#FEC7C8; --signal-line:#5E3134;
   --warm-line:#5A4420; --warm-line-2:#45351A; --live-line:#2E4670;
   --scrim:rgba(0,0,0,.62); --scrim-2:rgba(0,0,0,.72);
-  --on-warm2:#121212; --inv-bg:#F3F3F3; --inv-fg:#1A1A1A; --inv-mute:#5D5D5D;
+  --on-warm2:#121212; --on-ok:#121212; --inv-bg:#F3F3F3; --inv-fg:#1A1A1A; --inv-mute:#5D5D5D;
   --btn-1:#2F6BF2; --btn-2:#1D45C8;
   --star:#FFC83D; --glow1:rgba(47,107,242,.12); --glow2:rgba(91,149,255,.06); --glow3:transparent;
   --nav-bar-1:#7EB0FF; --nav-bar-2:#3366FF; --glow-pri-hover:0 0 0 1px rgba(126,176,255,.35),0 6px 20px -6px rgba(51,102,255,.7);
