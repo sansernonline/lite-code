@@ -1,0 +1,110 @@
+import { useEffect, useState } from "react";
+import { PAGE_GROUPS, type Os } from "./logic/nav";
+import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
+import { Icon } from "./icons";
+import { OPEN_CHAT_TITLE, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS } from "./mock-data";
+import { KeysDialog } from "./KeysDialog";
+import { MoreMenu } from "./MoreMenu";
+import { Rail } from "./Rail";
+
+type Overlay = "none" | "more" | "keys";
+
+const detectOs = (): Os => {
+  if (/Mac/.test(navigator.platform)) return "mac";
+  return /Win/.test(navigator.platform) ? "windows" : "linux";
+};
+
+const ALL_CHATS = [...PROJECTS.flatMap((p) => p.chats), ...PINNED_AND_OTHER];
+const labelOf = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
+
+export function Shell() {
+  const os = detectOs();
+  const [view, setView] = useState("home");
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [overlay, setOverlay] = useState<Overlay>("none");
+  const [isRailMini, setIsRailMini] = useState(false);
+
+  const closeOverlay = () => {
+    setOverlay("none");
+    document.getElementById("more-btn")?.focus();
+  };
+
+  useEffect(() => {
+    const actions: Record<string, () => void> = {
+      palette: () => setOverlay("more"),
+      keys: () => setOverlay("keys"),
+      rail: () => setIsRailMini((m) => !m),
+      close: closeOverlay,
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const action = actions[shortcutForEvent(e, os) ?? ""];
+      if (!action) return;
+      e.preventDefault();
+      action();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [os]);
+
+  const go = (id: string) => {
+    setView(id);
+    setOverlay("none");
+  };
+  const openChat = (id: string) => {
+    setChatId(id || null);
+    go("home");
+  };
+  const title = view === "home" ? (ALL_CHATS.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE) : labelOf(view);
+
+  return (
+    <div className={isRailMini ? "app railmini" : "app"}>
+      <Rail
+        os={os}
+        view={view}
+        chatId={chatId}
+        onGo={go}
+        onOpenChat={openChat}
+        onMore={() => setOverlay("more")}
+        onToggleRail={() => setIsRailMini((m) => !m)}
+      />
+      <div className="main">
+        <header className="hhead">
+          <div className="ht">
+            <b>{title}</b>
+          </div>
+          <button type="button" className="btn sm ghost r12-ws" aria-label={`โปรเจกต์ตอนนี้ ${OPEN_PROJECT.name}`}>
+            <span className="ag-pj" style={{ ["--pj" as string]: `var(${OPEN_PROJECT.tone})` }}>
+              {OPEN_PROJECT.initial}
+            </span>
+            <span>{OPEN_PROJECT.name}</span>
+            <Icon name="chev" />
+          </button>
+          <div className="zen-hb">
+            <button
+              type="button"
+              className="r6-ib"
+              title={`หยุดทุกงาน (${shortcutLabel("stop", os)})`}
+              aria-label="หยุดทุกงาน"
+            >
+              <Icon name="stop" />
+            </button>
+            <button
+              type="button"
+              className="r6-ib"
+              title={`แผงภาพรวม (${shortcutLabel("overview", os)})`}
+              aria-label="แผงภาพรวม"
+            >
+              <Icon name="panel" />
+            </button>
+          </div>
+        </header>
+        <main className="body" tabIndex={-1}>
+          <h2 className="pgtitle">{labelOf(view)}</h2>
+          <p className="crumb">{view === "home" ? "หน้าแชตจะมาในชิ้นงานถัดไป" : "หน้านี้ยังไม่เปิดในชิ้นงานนี้"}</p>
+        </main>
+      </div>
+      {overlay === "more" && <MoreMenu os={os} current={view} onPick={go} onClose={closeOverlay} />}
+      {overlay === "keys" && <KeysDialog os={os} onClose={closeOverlay} />}
+    </div>
+  );
+}

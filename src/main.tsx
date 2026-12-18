@@ -1,9 +1,18 @@
 import { createRoot } from "react-dom/client";
+import { createThemeController } from "./ui/theme/theme";
+import { Shell } from "./ui/shell/Shell";
 import "./styles/tokens.css";
 import "./styles/index.css";
 
-createRoot(document.getElementById("root")!).render(
-  <main className="p-6">
-    <h1 className="font-display text-2xl text-ink">Lite Code</h1>
-  </main>,
-);
+createThemeController({
+  storage: {
+    get: (key) => localStorage.getItem(key),
+    set: (key, value) => localStorage.setItem(key, value),
+  },
+  media: matchMedia("(prefers-color-scheme: dark)"),
+  apply: (resolved) => {
+    document.documentElement.dataset.theme = resolved;
+  },
+});
+
+createRoot(document.getElementById("root")!).render(<Shell />);

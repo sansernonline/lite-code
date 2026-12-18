@@ -3,6 +3,8 @@ import { expect, test } from "@playwright/test";
 // Graphite default palette (mockup r8-palettes.css); runs in Chromium, the native WebView needs its own run per OS.
 const GRAPHITE = { paper: "rgb(18, 18, 18)", ink: "rgb(228, 228, 228)", accent: "rgb(151, 190, 255)" };
 
+test.use({ colorScheme: "dark" }); // theme follows the system (D84), so the Graphite check pins it
+
 test("NFR-PORT-01_TC-NFR-019_smoke_shell_renders", async ({ page }) => {
   await page.goto("/");
 

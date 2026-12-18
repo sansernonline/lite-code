@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { rowStatusText } from "../../core/status/rollup";
+import type { WorkStatus } from "../../core/status/models";
+import { RAIL_FOOTER, type Os } from "./logic/nav";
+import { shortcutLabel } from "./logic/shortcuts";
+import { splitPinned, type ChatRef } from "./logic/sidebar";
+import { ConnectionChip } from "./ConnectionChip";
+import { BrandMark, Icon } from "./icons";
+import { PENDING_APPROVALS, PINNED_AND_OTHER, PROJECTS, type ChatRow } from "./mock-data";
+
+type Props = {
+  os: Os;
+  view: string;
+  chatId: string | null;
+  onGo: (id: string) => void;
+  onOpenChat: (id: string) => void;
+  onMore: () => void;
+  onToggleRail: () => void;
+};
+
+const OTHER_LIMIT = 5;
+const WAITING: WorkStatus[] = ["awaiting_approval", "awaiting_decision"];
+const TONE: Partial<Record<WorkStatus, string>> = {
+  awaiting_approval: "w",
+  awaiting_decision: "w",
+  running: "i",
+  brain_processing: "i",
+  done_unseen: "g",
+  failed: "f",
+};
+
+type RowProps = { chat: ChatRow & ChatRef; isCurrent: boolean; onOpen: () => void; onPin: () => void };
+
+function Row({ chat, isCurrent, onOpen, onPin }: RowProps) {
+  const word = rowStatusText(chat.status);
+  return (
+    <div className="ag-rw">
+      <button type="button" className="ag-row" aria-current={isCurrent} title={chat.title} onClick={onOpen}>
+        <span className="t">{chat.title}</span>
+        {chat.approvals > 0 && (
+          <span className="ag-cnt" title={`รออนุมัติ ${chat.approvals} คำขอ`}>
+            {chat.approvals}
+          </span>
+        )}
+        {word && <small className={TONE[chat.status]}>{word}</small>}
+      </button>
+      <button
+        type="button"
+        className={chat.pinned ? "ag-pinb on" : "ag-pinb"}
+        aria-pressed={chat.pinned}
+        aria-label={`${chat.pinned ? "เลิกปักหมุด" : "ปักหมุด"} ${chat.title}`}
+        onClick={onPin}
+      >
+        <Icon name="pin" />
+      </button>
+    </div>
+  );
+}
+
+export function Rail({ os, view, chatId, onGo, onOpenChat, onMore, onToggleRail }: Props) {
+  const [pinnedIds, setPinnedIds] = useState(() => new Set(PINNED_AND_OTHER.filter((c) => c.pinned).map((c) => c.id)));
+  const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({ billing: true, mig: true, docs: false });
+  const [isShowingAll, setIsShowingAll] = useState(false);
+  const [, settings] = RAIL_FOOTER;
+
+  const withPin = (c: ChatRow): ChatRow => ({ ...c, pinned: pinnedIds.has(c.id) });
+  const togglePin = (id: string) =>
+    setPinnedIds((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  const projectChats = PROJECTS.flatMap((p) => p.chats);
+  const { pinned, rest: unpinned } = splitPinned([...projectChats, ...PINNED_AND_OTHER].map(withPin));
+  const otherIds = new Set(PINNED_AND_OTHER.map((c) => c.id));
+  const others = unpinned.filter((c) => otherIds.has(c.id)) as ChatRow[];
+  const shownOthers = isShowingAll ? others : others.slice(0, OTHER_LIMIT);
+  const renderRow = (c: ChatRow) => (
+    <Row
+      key={c.id}
+      chat={withPin(c)}
+      isCurrent={view === "home" && chatId === c.id}
+      onOpen={() => onOpenChat(c.id)}
+      onPin={() => togglePin(c.id)}
+    />
+  );
+
+  return (
+    <nav className="rail" aria-label="เมนูหลัก">
+      <div className="brand">
+        <span className="mark">
+          <BrandMark />
+        </span>
+        <h1 className="brandtxt">Lite Code</h1>
+        <button
+          type="button"
+          className="r6-ib r6-railbtn"
+          title={`ย่อ/ขยายเมนู (${shortcutLabel("rail", os)})`}
+          aria-label="ย่อ/ขยายเมนู"
+          onClick={onToggleRail}
+        >
+          <Icon name="listp" />
+        </button>
+      </div>
+      <div className="ag-top">
+        <button type="button" className="btn ag-new" onClick={() => onOpenChat("")}>
+          <Icon name="plus" />
+          แชตใหม่
+        </button>
+        <button
+          type="button"
+          className="r6-ib"
+          title={`ค้นหาแชต หน้า หรือคำสั่ง (${shortcutLabel("palette", os)})`}
+          aria-label="ค้นหาแชต หน้า หรือคำสั่ง"
+          onClick={onMore}
+        >
+          <Icon name="srch" />
+        </button>
+      </div>
+      <button type="button" className="ag-inbox" title="คำขอที่รออนุมัติจากทุกงาน" onClick={() => onGo("ask")}>
+        <Icon name="safe" />
+        รออนุมัติ<span className="n">{PENDING_APPROVALS}</span>
+      </button>
+      <div className="ag-scroll">
+        {pinned.length > 0 && (
+          <section aria-label="ปักหมุด">
+            <p className="ag-sec">ปักหมุด</p>
+            {pinned.map((c) => renderRow(c as ChatRow))}
+          </section>
+        )}
+        <section aria-label="โปรเจกต์">
+          <p className="ag-sec">
+            โปรเจกต์
+            <button type="button" aria-label="สร้างโปรเจกต์ใหม่" title="สร้างโปรเจกต์ใหม่">
+              <Icon name="plus" />
+            </button>
+          </p>
+          {PROJECTS.map((p) => {
+            const chats = p.chats.filter((c) => !pinnedIds.has(c.id));
+            const waiting = chats.filter((c) => WAITING.includes(c.status)).length;
+            const isOpen = openProjects[p.id];
+            return (
+              <div key={p.id}>
+                <button
+                  type="button"
+                  className="ag-proj"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenProjects((o) => ({ ...o, [p.id]: !isOpen }))}
+                >
+                  <span className="chev" aria-hidden="true">
+                    ▶
+                  </span>
+                  <span className="ag-pj" style={{ ["--pj" as string]: `var(${p.tone})` }}>
+                    {p.initial}
+                  </span>
+                  <span>{p.name}</span>
+                  <small>{waiting ? `รออนุมัติ ${waiting}` : chats.length}</small>
+                </button>
+                <div className="ag-kids">{chats.map(renderRow)}</div>
+              </div>
+            );
+          })}
+        </section>
+        <section aria-label="แชตอื่น">
+          <p className="ag-sec">แชตอื่น</p>
+          {shownOthers.map(renderRow)}
+          {others.length > OTHER_LIMIT && (
+            <button
+              type="button"
+              className="ag-row"
+              aria-expanded={isShowingAll}
+              onClick={() => setIsShowingAll((v) => !v)}
+            >
+              <span className="t more">
+                {isShowingAll ? `ย่อเหลือ ${OTHER_LIMIT} รายการ` : `ดูทั้งหมด (${others.length})`}
+              </span>
+            </button>
+          )}
+        </section>
+      </div>
+      <div className="railfoot">
+        <ConnectionChip />
+        <button
+          type="button"
+          id="more-btn"
+          className="nav"
+          aria-haspopup="dialog"
+          title="เพิ่มเติม — ทุกหน้าของแอป"
+          aria-label="เพิ่มเติม"
+          onClick={onMore}
+        >
+          <Icon name="dots" />
+        </button>
+        <button
+          type="button"
+          className="nav"
+          aria-current={view === settings.id}
+          title={settings.label}
+          aria-label={settings.label}
+          onClick={() => onGo(settings.id)}
+        >
+          <Icon name="gear" />
+        </button>
+      </div>
+    </nav>
+  );
+}
