@@ -1173,3 +1173,329 @@ body {
     animation: sk 1.4s linear infinite;
   }
 }
+
+/* Ask page: rules copied from mockup round 23 (.apv .ah .ab .af .why .r5-hard .r5-wait, bulk dialog) */
+.btn.pri {
+  background: var(--btn-1);
+  border-color: transparent;
+  color: var(--on-accent);
+}
+.btn.pri:hover {
+  background: var(--btn-2);
+  border-color: transparent;
+}
+.btn.ghost {
+  color: var(--ink-2);
+}
+.btn.danger {
+  color: var(--signal-ink);
+  border-color: var(--signal);
+}
+.btn.danger:hover {
+  background: var(--signal-wash);
+  border-color: var(--signal);
+}
+.askstack:empty {
+  display: none;
+}
+.askstack {
+  margin-top: 16px;
+}
+.askstack .note {
+  margin: 0 0 8px;
+}
+.col > .note,
+.col > .r5-wq {
+  margin: 16px 0;
+}
+.apv {
+  border: 1px solid var(--warm-line);
+  border-radius: var(--r);
+  background: var(--surface);
+  overflow: hidden;
+}
+.apv + .apv {
+  margin-top: 16px;
+}
+.apv .ah {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: var(--warm-wash);
+  border-bottom: 1px solid var(--warm-line-2);
+}
+.apv .ah > svg {
+  flex: none;
+  color: var(--warm-hi);
+}
+.apv .ah b {
+  font-family: var(--fd);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--warm-hi);
+}
+.apv .ah .r5-wait {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.apv .ab {
+  padding: 16px;
+}
+.apv .ab p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.apv .ab p.hint {
+  margin: 12px 0 0;
+}
+.apv .af {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--surface-2);
+}
+.apv.r5-hard {
+  border-color: var(--signal-line);
+}
+.apv.r5-hard .ah {
+  background: var(--signal-wash);
+  border-color: var(--signal-line);
+}
+.apv.r5-hard .ah b,
+.apv.r5-hard .ah > svg {
+  color: var(--signal-ink);
+}
+.chip.r {
+  background: var(--signal-wash);
+  color: var(--signal-ink);
+}
+.pre {
+  font-family: var(--fm);
+  font-size: 12px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  padding: 10px 12px;
+  overflow: auto;
+  margin: 0 0 12px;
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+.why {
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+  margin-top: 4px;
+}
+.why summary {
+  font-size: 12px;
+  color: var(--ink-3);
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.why summary::-webkit-details-marker {
+  display: none;
+}
+.why summary::before {
+  content: "▸";
+  font-size: 12px;
+}
+.why[open] summary::before {
+  transform: rotate(90deg);
+}
+.why .wb {
+  padding-top: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.7;
+}
+.askbatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+.batch-dialog {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(620px, 92vw);
+  padding: 24px;
+  border-radius: var(--r-lg);
+}
+.batch-dialog h3 {
+  font-family: var(--fd);
+  font-weight: 600;
+  font-size: 24px;
+  margin: 0 0 4px;
+}
+.batch-dialog p {
+  font-size: 14px;
+  line-height: 1.7;
+  margin: 12px 0 16px;
+}
+.batch-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.batch-list li {
+  padding: 12px 16px;
+}
+.batch-list li + li {
+  border-top: 1px solid var(--line-soft);
+}
+.batch-list b {
+  display: block;
+  font-weight: 500;
+  font-size: 14px;
+}
+.batch-list small {
+  display: block;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.batch-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 24px;
+}
+.apv .hint,
+.askbatch .hint {
+  padding: 0;
+  color: var(--ink-3);
+  line-height: 1.6;
+}
+.note.askhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note.askhead svg {
+  flex: none;
+}
+.pghead {
+  max-width: none;
+  margin-bottom: 16px;
+}
+.pgrow {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.pgrow > div:first-child {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: 16px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: var(--pill);
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.tabs button {
+  padding: 6px 14px;
+  min-height: 32px;
+  font-size: 14px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  border-radius: var(--pill);
+}
+.tabs button:hover {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+.tabs button[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.r5-wq {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+  margin-bottom: 16px;
+}
+.r5-wq b {
+  font-weight: 500;
+  font-size: 14px;
+  display: block;
+}
+.r5-wq small {
+  color: var(--ink-3);
+  font-size: 12px;
+  display: block;
+}
+.spacer {
+  flex: 1;
+}
+.r5-diff {
+  font-family: var(--fm);
+  font-size: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 4px;
+  overflow: hidden;
+  margin: 0 0 12px;
+  background: var(--surface-2);
+}
+.r5-dp {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink-2);
+  background: var(--surface);
+}
+.r5-diff .dl {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  padding: 1px 12px;
+  white-space: pre-wrap;
+  color: var(--ink-2);
+  line-height: 1.6;
+}
+.r5-diff .dl span {
+  color: var(--ink-3);
+}
+.r5-diff .dl.add {
+  background: var(--ok-wash);
+  color: var(--ok);
+}
+.r5-diff .dl.add span {
+  color: var(--ok);
+}
+.r5-diff .dl.del {
+  background: var(--signal-wash);
+  color: var(--signal-ink);
+  text-decoration: line-through;
+}
+.r5-diff .dl.del span {
+  color: var(--signal-ink);
+  text-decoration: none;
+}
+.r5-dp .hint {
+  padding: 0;
+}

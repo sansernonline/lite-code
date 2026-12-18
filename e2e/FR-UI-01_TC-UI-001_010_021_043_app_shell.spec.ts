@@ -29,7 +29,7 @@ test("FR-UI-01_TC-UI-001_rail_project_groups_collapse_and_expand", async ({ page
 
 test("FR-UI-01_TC-UI-001_rail_has_inbox_pinned_projects_other_and_footer", async ({ page }) => {
   await expect(rail(page).getByRole("button", { name: "แชตใหม่" })).toBeVisible();
-  await expect(rail(page).getByRole("button", { name: /รออนุมัติ.*3/ })).toBeVisible();
+  await expect(rail(page).getByRole("button", { name: /รออนุมัติ.*7/ })).toBeVisible();
   const pinned = rail(page).getByRole("region", { name: "ปักหมุด" });
   await expect(pinned.getByText("ย้าย billing service ไป Rust")).toBeVisible();
   await expect(pinned.getByText("รออนุมัติ", { exact: true })).toBeVisible();

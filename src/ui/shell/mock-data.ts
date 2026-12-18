@@ -2,14 +2,13 @@ import type { WorkStatus } from "../../core/status/models";
 import type { ChatRef } from "./logic/sidebar";
 
 // Mock data copied from the mockup round 23 (CONVS, AG_PROJ). No core calls in piece 10.
-export type ChatRow = ChatRef & { status: WorkStatus; approvals: number };
+export type ChatRow = ChatRef & { status: WorkStatus };
 export type Project = { id: string; name: string; initial: string; tone: string; chats: ChatRow[] };
 
-const chat = (id: string, title: string, status: WorkStatus, approvals = 0, pinned = false): ChatRow => ({
+const chat = (id: string, title: string, status: WorkStatus, pinned = false): ChatRow => ({
   id,
   title,
   status,
-  approvals,
   pinned,
 });
 
@@ -38,8 +37,8 @@ export const PROJECTS: Project[] = [
 ];
 
 export const PINNED_AND_OTHER: ChatRow[] = [
-  chat("c1", "ย้าย billing service ไป Rust", "awaiting_approval", 2, true),
-  chat("c11", "ทำหน้ารายงานยอดขาย", "awaiting_approval", 1),
+  chat("c1", "ย้าย billing service ไป Rust", "awaiting_approval", true),
+  chat("c11", "ทำหน้ารายงานยอดขาย", "awaiting_approval"),
   chat("c12", "แก้บั๊กหน้า login", "awaiting_decision"),
   chat("c13", "เลือกไลบรารีกราฟ", "done_unseen"),
   chat("c4", "ร่างอีเมลตอบลูกค้า", "running"),
@@ -48,8 +47,6 @@ export const PINNED_AND_OTHER: ChatRow[] = [
   chat("c15", "ร่างสัญญาเช่า", "idle"),
   chat("c16", "สรุปรายรับรายจ่าย", "idle"),
 ];
-
-export const PENDING_APPROVALS = 3;
 
 // D86: the connection chip is mock data in this piece.
 export const MOCK_CONNECTION = { name: "Server ออฟฟิศ", status: "เชื่อมต่อแล้ว" };

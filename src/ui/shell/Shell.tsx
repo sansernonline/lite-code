@@ -7,6 +7,8 @@ import { ChatPage, CONVERSATION_CHAT_ID } from "../chat/ChatPage";
 import { OverviewPanel, useOverviewState, type OverviewState } from "../chat/OverviewPanel";
 import { useMoneySetting } from "../settings/money-setting";
 import { SettingsPage } from "../settings/SettingsPage";
+import { AskPage } from "../status/AskPage";
+import { useAsk } from "../status/ask-store";
 import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
@@ -32,6 +34,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [isRailMini, setIsRailMini] = useState(false);
   const [overview, setOverview] = useOverviewState();
+  const ask = useAsk();
 
   const closeOverlay = () => {
     setOverlay("none");
@@ -82,13 +85,14 @@ export function Shell({ themeController }: { themeController: ThemeController })
         os={os}
         view={view}
         chatId={chatId}
+        decisions={ask.decisions}
         onGo={go}
         onOpenChat={openChat}
         onMore={() => setOverlay("more")}
         onToggleRail={() => setIsRailMini((m) => !m)}
       />
       <div className="main">
-        {view !== "settings" && (
+        {view !== "settings" && view !== "ask" && (
           <header className="hhead">
             <div className="ht">
               <b>{title}</b>
@@ -129,6 +133,17 @@ export function Shell({ themeController }: { themeController: ThemeController })
         ) : view === "settings" ? (
           <main className="body" tabIndex={-1}>
             <SettingsPage theme={theme} money={money} onTheme={setTheme} onMoney={setMoney} />
+          </main>
+        ) : view === "ask" ? (
+          <main className="body" tabIndex={-1}>
+            <AskPage
+              decisions={ask.decisions}
+              notice={ask.notice}
+              onDecide={ask.decideOne}
+              onApproveMany={ask.approveMany}
+              onDecideMany={ask.decideMany}
+              onGo={go}
+            />
           </main>
         ) : (
           <main className="body" tabIndex={-1}>

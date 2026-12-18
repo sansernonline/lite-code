@@ -1,17 +1,19 @@
 import { useState } from "react";
+import { pendingSummary } from "../../core/status/pending";
 import { rowStatusText } from "../../core/status/rollup";
-import type { WorkStatus } from "../../core/status/models";
+import type { PendingDecision, WorkStatus } from "../../core/status/models";
 import { RAIL_FOOTER, type Os } from "./logic/nav";
 import { shortcutLabel } from "./logic/shortcuts";
 import { splitPinned, type ChatRef } from "./logic/sidebar";
 import { ConnectionChip } from "./ConnectionChip";
 import { BrandMark, Icon } from "./icons";
-import { PENDING_APPROVALS, PINNED_AND_OTHER, PROJECTS, type ChatRow } from "./mock-data";
+import { PINNED_AND_OTHER, PROJECTS, type ChatRow } from "./mock-data";
 
 type Props = {
   os: Os;
   view: string;
   chatId: string | null;
+  decisions: PendingDecision[];
   onGo: (id: string) => void;
   onOpenChat: (id: string) => void;
   onMore: () => void;
@@ -29,17 +31,23 @@ const TONE: Partial<Record<WorkStatus, string>> = {
   failed: "f",
 };
 
-type RowProps = { chat: ChatRow & ChatRef; isCurrent: boolean; onOpen: () => void; onPin: () => void };
+type RowProps = {
+  chat: ChatRow & ChatRef;
+  approvals: number;
+  isCurrent: boolean;
+  onOpen: () => void;
+  onPin: () => void;
+};
 
-function Row({ chat, isCurrent, onOpen, onPin }: RowProps) {
+function Row({ chat, approvals, isCurrent, onOpen, onPin }: RowProps) {
   const word = rowStatusText(chat.status);
   return (
     <div className="ag-rw">
       <button type="button" className="ag-row" aria-current={isCurrent} title={chat.title} onClick={onOpen}>
         <span className="t">{chat.title}</span>
-        {chat.approvals > 0 && (
-          <span className="ag-cnt" title={`รออนุมัติ ${chat.approvals} คำขอ`}>
-            {chat.approvals}
+        {approvals > 0 && (
+          <span className="ag-cnt" title={`รออนุมัติ ${approvals} คำขอ`}>
+            {approvals}
           </span>
         )}
         {word && <small className={TONE[chat.status]}>{word}</small>}
@@ -57,7 +65,7 @@ function Row({ chat, isCurrent, onOpen, onPin }: RowProps) {
   );
 }
 
-export function Rail({ os, view, chatId, onGo, onOpenChat, onMore, onToggleRail }: Props) {
+export function Rail({ os, view, chatId, decisions, onGo, onOpenChat, onMore, onToggleRail }: Props) {
   const [pinnedIds, setPinnedIds] = useState(() => new Set(PINNED_AND_OTHER.filter((c) => c.pinned).map((c) => c.id)));
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({ billing: true, mig: true, docs: false });
   const [isShowingAll, setIsShowingAll] = useState(false);
@@ -79,6 +87,7 @@ export function Rail({ os, view, chatId, onGo, onOpenChat, onMore, onToggleRail 
     <Row
       key={c.id}
       chat={withPin(c)}
+      approvals={pendingSummary(decisions, [c.id]).count}
       isCurrent={view === "home" && chatId === c.id}
       onOpen={() => onOpenChat(c.id)}
       onPin={() => togglePin(c.id)}
@@ -119,7 +128,7 @@ export function Rail({ os, view, chatId, onGo, onOpenChat, onMore, onToggleRail 
       </div>
       <button type="button" className="ag-inbox" title="คำขอที่รออนุมัติจากทุกงาน" onClick={() => onGo("ask")}>
         <Icon name="safe" />
-        รออนุมัติ<span className="n">{PENDING_APPROVALS}</span>
+        รออนุมัติ<span className="n">{pendingSummary(decisions).count}</span>
       </button>
       <div className="ag-scroll">
         {pinned.length > 0 && (
