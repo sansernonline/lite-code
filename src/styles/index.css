@@ -1015,3 +1015,161 @@ body {
   color: var(--ink-2);
   line-height: 1.6;
 }
+
+/* Overview side panel (แผงภาพรวม): rules copied from the mockup round 23 (.hins .insh .ag-ov .ag-li .ag-sec .ag-ctx .ag-dot) */
+.app.ins {
+  grid-template-columns: 272px minmax(0, 1fr) 320px;
+}
+.app.railmini.ins {
+  grid-template-columns: 64px minmax(0, 1fr) 320px;
+}
+.app.ins-mini {
+  grid-template-columns: 272px minmax(0, 1fr) 48px;
+}
+.app.railmini.ins-mini {
+  grid-template-columns: 64px minmax(0, 1fr) 48px;
+}
+.hins {
+  border-left: 1px solid var(--line-soft);
+  background: var(--surface);
+  overflow: auto;
+  padding: 16px;
+  min-height: 0;
+}
+.hins.insmini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0;
+  overflow-x: hidden;
+}
+.insh {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.insh b {
+  font-family: var(--fd);
+  font-size: 16px;
+}
+.insh .kbd {
+  margin-left: auto;
+  margin-right: 4px;
+}
+.ag-ov .hint.ag-empty {
+  margin: 8px 0 16px;
+  padding: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+.ag-launch {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 4px;
+}
+.ag-li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  text-align: left;
+  color: var(--ink);
+}
+.ag-li:hover {
+  background: var(--surface-3);
+}
+.ag-li > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--ink-2);
+  flex: none;
+}
+.ag-li > span:not(.chip) {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ag-li b {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ag-li small {
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.ag-li[aria-disabled="true"] {
+  background: transparent;
+  cursor: default;
+}
+.ag-li[aria-disabled="true"] b,
+.ag-li[aria-disabled="true"] > svg {
+  color: var(--ink-3);
+}
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 8px;
+  border-radius: var(--pill);
+  background: var(--surface-3);
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip.w {
+  background: var(--warm-wash);
+  color: var(--warm-hi);
+}
+.ag-ctx {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.zen-hb .r6-ib[aria-pressed="true"] {
+  background: var(--surface-3);
+  color: var(--ink);
+}
+
+/* Loading skeleton: .skel and its shimmer copied from the mockup round 23 */
+.skel {
+  height: 14px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+  background-size: 200% 100%;
+}
+@keyframes sk {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+.skeleton .rail,
+.skelbody {
+  gap: 16px;
+}
+.skelbody {
+  display: flex;
+  flex-direction: column;
+  border: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skel {
+    animation: sk 1.4s linear infinite;
+  }
+}

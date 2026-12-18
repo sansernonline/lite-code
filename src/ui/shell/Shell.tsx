@@ -4,6 +4,7 @@ import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS } from "./mock-data";
 import { ChatPage, CONVERSATION_CHAT_ID } from "../chat/ChatPage";
+import { OverviewPanel, useOverviewState, type OverviewState } from "../chat/OverviewPanel";
 import { useMoneySetting } from "../settings/money-setting";
 import { SettingsPage } from "../settings/SettingsPage";
 import type { Theme, ThemeController } from "../theme/theme";
@@ -19,6 +20,7 @@ const detectOs = (): Os => {
 };
 
 const ALL_CHATS = [...PROJECTS.flatMap((p) => p.chats), ...PINNED_AND_OTHER];
+const toggleOverview = (s: OverviewState): OverviewState => (s === "open" ? "closed" : "open");
 const labelOf = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
 
 export function Shell({ themeController }: { themeController: ThemeController }) {
@@ -29,6 +31,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
   const [chatId, setChatId] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<Overlay>("none");
   const [isRailMini, setIsRailMini] = useState(false);
+  const [overview, setOverview] = useOverviewState();
 
   const closeOverlay = () => {
     setOverlay("none");
@@ -40,6 +43,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
       palette: () => setOverlay("more"),
       keys: () => setOverlay("keys"),
       rail: () => setIsRailMini((m) => !m),
+      overview: () => {
+        setView("home");
+        setOverview(toggleOverview);
+      },
       close: closeOverlay,
     };
     const onKey = (e: KeyboardEvent) => {
@@ -64,10 +71,13 @@ export function Shell({ themeController }: { themeController: ThemeController })
     setChatId(id || null);
     go("home");
   };
+  const isOverviewShown = view === "home" && overview !== "closed";
   const title = view === "home" ? (ALL_CHATS.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE) : labelOf(view);
 
   return (
-    <div className={isRailMini ? "app railmini" : "app"}>
+    <div
+      className={["app", isRailMini && "railmini", isOverviewShown && `ins ins-${overview}`].filter(Boolean).join(" ")}
+    >
       <Rail
         os={os}
         view={view}
@@ -104,6 +114,8 @@ export function Shell({ themeController }: { themeController: ThemeController })
                 className="r6-ib"
                 title={`แผงภาพรวม (${shortcutLabel("overview", os)})`}
                 aria-label="แผงภาพรวม"
+                aria-pressed={overview === "open"}
+                onClick={() => setOverview(toggleOverview)}
               >
                 <Icon name="panel" />
               </button>
@@ -125,6 +137,15 @@ export function Shell({ themeController }: { themeController: ThemeController })
           </main>
         )}
       </div>
+      {view === "home" && overview !== "closed" && (
+        <OverviewPanel
+          state={overview}
+          hasWork={chatId === CONVERSATION_CHAT_ID}
+          shortcut={shortcutLabel("overview", os)}
+          onState={(next) => setOverview(() => next)}
+          onGo={go}
+        />
+      )}
       {overlay === "more" && (
         <MoreMenu
           os={os}

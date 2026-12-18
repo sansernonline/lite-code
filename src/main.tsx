@@ -1,6 +1,8 @@
+import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { createThemeController } from "./ui/theme/theme";
 import { Shell } from "./ui/shell/Shell";
+import { Skeleton } from "./ui/shell/Skeleton";
 import "./styles/tokens.css";
 import "./styles/index.css";
 
@@ -15,4 +17,8 @@ const themeController = createThemeController({
   },
 });
 
-createRoot(document.getElementById("root")!).render(<Shell themeController={themeController} />);
+const root = createRoot(document.getElementById("root")!);
+
+// The skeleton gets one frame before the app mounts; mounting (and the data it builds) is what keeps it on screen.
+flushSync(() => root.render(<Skeleton />));
+requestAnimationFrame(() => setTimeout(() => root.render(<Shell themeController={themeController} />)));
