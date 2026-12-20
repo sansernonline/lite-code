@@ -37,7 +37,7 @@ test("NFR-USE-05_TC-NFR-033_no_animation_runs_on_any_screen_and_data_stays_compl
   await expect(page.locator("article.apv").first()).toBeVisible();
   await expectNoMotion(page);
 
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("button", { name: "ความหมายของจุดสถานะ" }).click();
   await expect(page.locator(".legend tbody tr")).toHaveCount(12);
   await expect(page.locator(".legend tbody .st svg")).toHaveCount(12);

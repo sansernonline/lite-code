@@ -5,7 +5,7 @@ const STATUSES = Object.values(STATUS_CATALOG);
 const DEUTERANOPIA = "0.625 0.375 0 0 0  0.7 0.3 0 0 0  0 0.3 0.7 0 0  0 0 0 1 0";
 
 const openLegend = async (page: Page) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("button", { name: "ความหมายของจุดสถานะ" }).click();
   await expect(page.getByRole("heading", { name: "ความหมายของจุดสถานะ" })).toBeVisible();
 };

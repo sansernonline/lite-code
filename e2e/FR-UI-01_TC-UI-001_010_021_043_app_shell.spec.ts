@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { searchPages } from "../src/ui/shell/logic/nav";
 import { shortcutLabel, SHORTCUTS } from "../src/ui/shell/logic/shortcuts";
 
-const OS = "windows"; // Playwright's Chromium on this runner; the Ctrl key is asserted below
+import { OS } from "./os";
 const rail = (page: Page) => page.getByRole("navigation", { name: "เมนูหลัก" });
 
 test.beforeEach(async ({ page }) => {
@@ -55,7 +55,7 @@ test("FR-UI-01_TC-UI-001_other_chats_show_5_then_all_and_pin_moves_a_chat", asyn
 });
 
 test("FR-UI-10_TC-UI-010_keyboard_only_open_menu_search_open_page_open_settings", async ({ page }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   const search = page.getByRole("searchbox", { name: "ค้นหาหน้า" });
   await expect(search).toBeFocused();
 
@@ -81,9 +81,12 @@ test("FR-UI-10_TC-UI-010_keyboard_only_reach_more_button_with_tab_and_escape_clo
 });
 
 test("FR-UI-10_TC-UI-010_shortcut_labels_shown_match_the_map", async ({ page }) => {
-  await expect(rail(page).getByRole("button", { name: /ค้นหาแชต/ })).toHaveAttribute("title", /\(Ctrl K\)/);
+  await expect(rail(page).getByRole("button", { name: /ค้นหาแชต/ })).toHaveAttribute(
+    "title",
+    new RegExp(`\\(${shortcutLabel("palette", OS)}\\)`),
+  );
 
-  await page.keyboard.press("Control+/");
+  await page.keyboard.press("ControlOrMeta+/");
 
   const dialog = page.getByRole("dialog", { name: "คีย์ลัด" });
   const rows = dialog.getByRole("listitem");
@@ -92,16 +95,16 @@ test("FR-UI-10_TC-UI-010_shortcut_labels_shown_match_the_map", async ({ page }) 
     await expect(rows.nth(i)).toContainText(s.label);
     await expect(rows.nth(i).locator("kbd")).toHaveText(shortcutLabel(s.id, OS));
   }
-  await expect(dialog.locator("kbd").first()).toHaveText("Ctrl K");
+  await expect(dialog.locator("kbd").first()).toHaveText(shortcutLabel("palette", OS));
 });
 
 test("FR-UI-01_TC-UI-043_search_missing_page_shows_message_and_rail_footer_stays", async ({ page }) => {
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
 
   await page.getByRole("searchbox", { name: "ค้นหาหน้า" }).fill("zzzz");
 
   await expect(page.getByRole("status")).toHaveText(searchPages("zzzz", OS).emptyMessage!);
-  await expect(page.getByRole("status")).toContainText("กด Ctrl K");
+  await expect(page.getByRole("status")).toContainText(`กด ${shortcutLabel("palette", OS)}`);
   for (const name of ["แชตใหม่", "เพิ่มเติม", "ตั้งค่า"]) {
     await expect(rail(page).getByRole("button", { name, exact: true })).toBeVisible();
   }

@@ -96,7 +96,7 @@ test("FR-STAT-01_TC-STAT-017_resume_refused_when_folder_grant_expired_keeps_paus
   await expect(mark(page, task)).toHaveAttribute("data-status", "paused");
   await expect(mark(page, task)).toHaveAttribute("title", "หยุดชั่วคราว");
   await expect(panel).toContainText("หยุดชั่วคราว");
-  await page.keyboard.press("Control+k");
+  await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("button", { name: "ความหมายของจุดสถานะ" }).click();
   await expect(page.locator('.legend tr[data-status="paused"] .st')).toContainText("หยุดชั่วคราว");
 });

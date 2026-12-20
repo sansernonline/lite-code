@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { shortcutLabel } from "../src/ui/shell/logic/shortcuts";
+import { OS } from "./os";
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "ภาพรวม", exact: true });
 const mini = (page: Page) => page.getByRole("complementary", { name: "แผงภาพรวม (ย่อ)" });
@@ -25,12 +27,12 @@ test("FR-UI-06_TC-UI-001_overview_panel_is_closed_at_first_and_the_top_bar_icon_
 });
 
 test("FR-UI-06_TC-UI-001_ctrl_alt_o_opens_and_closes_the_overview_panel", async ({ page }) => {
-  await page.keyboard.press("Control+Alt+o");
+  await page.keyboard.press("ControlOrMeta+Alt+o");
 
   await expect(panel(page)).toBeVisible();
-  await expect(panel(page).locator(".kbd")).toHaveText("Ctrl Alt O");
+  await expect(panel(page).locator(".kbd")).toHaveText(shortcutLabel("overview", OS));
 
-  await page.keyboard.press("Control+Alt+o");
+  await page.keyboard.press("ControlOrMeta+Alt+o");
 
   await expect(panel(page)).toBeHidden();
 });

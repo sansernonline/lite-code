@@ -60,3 +60,17 @@ describe("FR-UI-10_TC-UI-053_windows_never_shows_command_and_mac_never_shows_ctr
     expect(shortcutForEvent(press("Enter", { ctrlKey: true, shiftKey: true }), "windows")).toBe("send-direct");
   });
 });
+
+describe("FR-UI-10_TC-UI-010_shortcuts_follow_the_physical_key_on_any_keyboard_layout", () => {
+  it("should_open_the_palette_with_ctrl_k_while_the_thai_layout_is_on", () => {
+    expect(shortcutForEvent({ ...press("า", { ctrlKey: true }), code: "KeyK" }, "windows")).toBe("palette");
+  });
+
+  it("should_toggle_the_overview_with_cmd_option_o_on_mac_where_option_types_a_symbol", () => {
+    expect(shortcutForEvent({ ...press("ø", { metaKey: true, altKey: true }), code: "KeyO" }, "mac")).toBe("overview");
+  });
+
+  it("should_not_fire_when_neither_the_key_nor_the_physical_key_matches", () => {
+    expect(shortcutForEvent({ ...press("า", { ctrlKey: true }), code: "KeyJ" }, "windows")).toBeUndefined();
+  });
+});

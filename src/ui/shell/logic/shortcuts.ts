@@ -5,6 +5,8 @@ type Spec = { id: string; label: string; key: string; shown?: string; extra?: Mo
 export type Shortcut = { id: string; label: string };
 export type KeyEventLike = {
   key: string;
+  /** Physical key (e.g. "KeyK"); lets letter shortcuts work on a Thai layout or with Option on macOS. */
+  code?: string;
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
@@ -55,6 +57,8 @@ export const shortcutForEvent = (e: KeyEventLike, os: Os): string | undefined =>
     const wantsShift = !!s.extra?.includes("shift");
     const wantsAlt = !!s.extra?.includes("alt");
     const modOk = PLAIN.has(s.id) ? noMod : hasMod;
-    return modOk && e.shiftKey === wantsShift && e.altKey === wantsAlt && e.key.toLowerCase() === s.key.toLowerCase();
+    const keyOk =
+      e.key.toLowerCase() === s.key.toLowerCase() || (/^[a-z]$/i.test(s.key) && e.code === `Key${s.key.toUpperCase()}`);
+    return modOk && e.shiftKey === wantsShift && e.altKey === wantsAlt && keyOk;
   })?.id;
 };
