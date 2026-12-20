@@ -23,8 +23,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-13 is retired on GitHub; macos-14 is the oldest available macOS runner (>= 13)
-        os: [windows-latest, macos-14, ubuntu-22.04]
+        # macos-13 and macos-14 are retired on GitHub (macos-14 since 2026-11-02); macos-15 is the
+        # oldest runner left, so macOS 13 support (NFR-PORT-01) cannot be proven on GitHub CI
+        os: [windows-latest, macos-15, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     steps: &steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
