@@ -25,7 +25,7 @@ export const PROJECTS: Project[] = [
     name: "งานย้ายระบบ",
     initial: "M",
     tone: "--g2",
-    chats: [chat("c6", "วางแผนย้ายอีเมลองค์กร", "idle"), chat("c9", "ไล่หาสาเหตุหน้าจอค้าง", "idle")],
+    chats: [chat("c6", "วางแผนย้ายอีเมลองค์กร", "idle"), chat("c9", "ไล่หาสาเหตุหน้าจอค้าง", "paused")],
   },
   {
     id: "docs",
@@ -37,9 +37,9 @@ export const PROJECTS: Project[] = [
 ];
 
 export const PINNED_AND_OTHER: ChatRow[] = [
-  chat("c1", "ย้าย billing service ไป Rust", "awaiting_approval", true),
-  chat("c11", "ทำหน้ารายงานยอดขาย", "awaiting_approval"),
-  chat("c12", "แก้บั๊กหน้า login", "awaiting_decision"),
+  chat("c1", "ย้าย billing service ไป Rust", "idle", true),
+  chat("c11", "ทำหน้ารายงานยอดขาย", "idle"),
+  chat("c12", "แก้บั๊กหน้า login", "idle"),
   chat("c13", "เลือกไลบรารีกราฟ", "done_unseen"),
   chat("c4", "ร่างอีเมลตอบลูกค้า", "running"),
   chat("c14", "แปลคู่มือผู้ใช้ 40 หน้า", "idle"),
@@ -47,6 +47,17 @@ export const PINNED_AND_OTHER: ChatRow[] = [
   chat("c15", "ร่างสัญญาเช่า", "idle"),
   chat("c16", "สรุปรายรับรายจ่าย", "idle"),
 ];
+
+// Agents under a chat (the parent shows the most urgent of them) and the one folder grant that has expired.
+// Waiting approvals are not listed here: they come from the ask list, so one decision updates every screen.
+export const MOCK_AGENTS: { chatId: string; statuses: WorkStatus[] }[] = [
+  { chatId: "c11", statuses: ["running", "running", "running"] },
+  {
+    chatId: "c12",
+    statuses: ["running", "done_unseen", "blocked_external", "failed", "awaiting_decision"],
+  },
+];
+export const EXPIRED_FOLDERS: Record<string, string> = { c9: "~/work/erp" };
 
 // D86: the connection chip is mock data in this piece.
 export const MOCK_CONNECTION = { name: "Server ออฟฟิศ", status: "เชื่อมต่อแล้ว" };

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { STATUS_CATALOG } from "../../core/status/catalog";
 import type { WorkStatus } from "../../core/status/models";
 import { Icon } from "../shell/icons";
+import { StatusMark } from "../status/StatusMark";
 import { ChatIcon, type ChatIconName } from "./chat-icons";
 
 export type OverviewState = "closed" | "open" | "mini";
@@ -79,15 +80,18 @@ function Ring({ percent }: { percent: number }) {
   );
 }
 
+export type PausedTask = { notice?: string; onResume: () => void };
+
 type Props = {
   state: Exclude<OverviewState, "closed">;
   hasWork: boolean;
+  paused?: PausedTask;
   shortcut: string;
   onState: (next: OverviewState) => void;
   onGo: (page: string) => void;
 };
 
-export function OverviewPanel({ state, hasWork, shortcut, onState, onGo }: Props) {
+export function OverviewPanel({ state, hasWork, paused, shortcut, onState, onGo }: Props) {
   if (state === "mini") {
     return (
       <aside className="hins insmini" aria-label="แผงภาพรวม (ย่อ)">
@@ -151,6 +155,21 @@ export function OverviewPanel({ state, hasWork, shortcut, onState, onGo }: Props
               />
             ))}
           </div>
+        </>
+      ) : paused ? (
+        <>
+          <p className="ag-sec">งานของแชตนี้</p>
+          <div className="ag-task">
+            <StatusMark status="paused" />
+            <button type="button" className="btn sm" onClick={paused.onResume}>
+              ทำต่อ
+            </button>
+          </div>
+          {paused.notice && (
+            <p className="note warm" role="status">
+              {paused.notice}
+            </p>
+          )}
         </>
       ) : (
         <>

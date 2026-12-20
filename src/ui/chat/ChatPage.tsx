@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { PendingDecision, PendingOutcome } from "../../core/status/models";
+import { ApprovalCard } from "../status/ApprovalCard";
 import { Composer, type ModelOption } from "./Composer";
 import { Message, type ChatMessage } from "./Message";
 import { ChatIcon } from "./chat-icons";
@@ -76,7 +78,15 @@ const REPLY: Record<Mode, string> = {
 
 const MOCK = mockOptions();
 
-export function ChatPage({ hasConversation, money }: { hasConversation: boolean; money: MoneySetting }) {
+type Props = {
+  hasConversation: boolean;
+  money: MoneySetting;
+  requests: PendingDecision[];
+  onDecide: (id: string, outcome: PendingOutcome) => void;
+  onGo: (page: string) => void;
+};
+
+export function ChatPage({ hasConversation, money, requests, onDecide, onGo }: Props) {
   const [messages, setMessages] = useState<ChatMessage[]>(
     MOCK ? mockMessages(MOCK) : hasConversation ? MOCK_CONVERSATION : [],
   );
@@ -93,7 +103,7 @@ export function ChatPage({ hasConversation, money }: { hasConversation: boolean;
 
   useEffect(() => {
     threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
-  }, [messages.length]);
+  }, [messages.length, requests.length]);
 
   const refuse = (message: string) => {
     setNotice(message);
@@ -143,7 +153,7 @@ export function ChatPage({ hasConversation, money }: { hasConversation: boolean;
 
   return (
     <section className="chat" aria-label="แชต">
-      {messages.length === 0 ? (
+      {messages.length === 0 && requests.length === 0 ? (
         <div className="hbody">
           <div className="hempty">
             <span className="ic">
@@ -168,6 +178,7 @@ export function ChatPage({ hasConversation, money }: { hasConversation: boolean;
           {messages.map((m) => (
             <Message key={m.id} message={m} money={money} onRetry={retry} />
           ))}
+          <ApprovalCard requests={requests} onDecide={onDecide} onGo={onGo} />
         </div>
       )}
       <Composer

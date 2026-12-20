@@ -1573,3 +1573,62 @@ body {
 .legend th:nth-child(3) {
   width: 17%;
 }
+
+/* Approval card in the chat: rules copied from mockup round 23 (.zen-apv, final cascade r16 to r19) */
+.zen-apv {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: 8px 0 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--k-card-sh);
+}
+.zen-apv > svg {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  box-sizing: border-box;
+  flex: none;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--c-warn);
+}
+.zen-apv div {
+  flex: 1;
+  min-width: 0;
+}
+.zen-apv b {
+  display: block;
+  font-size: 14px;
+}
+.zen-apv small {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.zen-apv .lnk {
+  font-size: 13px;
+  color: var(--accent-ink);
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.zen-apv .btn.pri {
+  background: var(--brand-grad);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+.zen-apv .btn.pri:hover {
+  filter: brightness(1.07);
+}
+.ag-task {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { pendingList } from "../../core/status/pending";
 import { PAGE_GROUPS, type Os } from "./logic/nav";
 import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
@@ -10,6 +11,7 @@ import { SettingsPage } from "../settings/SettingsPage";
 import { AskPage } from "../status/AskPage";
 import { useAsk } from "../status/ask-store";
 import { LegendPage } from "../status/LegendPage";
+import { useWork } from "../status/work-store";
 import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
@@ -36,6 +38,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
   const [isRailMini, setIsRailMini] = useState(false);
   const [overview, setOverview] = useOverviewState();
   const ask = useAsk();
+  const work = useWork(ask.decisions);
+  const { view: viewChat } = work;
+
+  useEffect(() => viewChat(view === "home" ? chatId : null), [viewChat, view, chatId]);
 
   const closeOverlay = () => {
     setOverlay("none");
@@ -75,6 +81,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
     setChatId(id || null);
     go("home");
   };
+  const pausedTask =
+    chatId && work.statusOf(chatId) === "paused"
+      ? { notice: work.notices[chatId], onResume: () => work.resume(chatId) }
+      : undefined;
   const isOverviewShown = view === "home" && overview !== "closed";
   const title = view === "home" ? (ALL_CHATS.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE) : labelOf(view);
 
@@ -87,6 +97,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
         view={view}
         chatId={chatId}
         decisions={ask.decisions}
+        statusOf={work.statusOf}
         onGo={go}
         onOpenChat={openChat}
         onMore={() => setOverlay("more")}
@@ -129,7 +140,14 @@ export function Shell({ themeController }: { themeController: ThemeController })
         )}
         {view === "home" ? (
           <main className="body chatbody" tabIndex={-1}>
-            <ChatPage key={chatId ?? "new"} hasConversation={chatId === CONVERSATION_CHAT_ID} money={money} />
+            <ChatPage
+              key={chatId ?? "new"}
+              hasConversation={chatId === CONVERSATION_CHAT_ID}
+              money={money}
+              requests={pendingList(ask.decisions).filter((p) => p.workItemId === chatId)}
+              onDecide={ask.decideOne}
+              onGo={go}
+            />
           </main>
         ) : view === "settings" ? (
           <main className="body" tabIndex={-1}>
@@ -161,6 +179,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
         <OverviewPanel
           state={overview}
           hasWork={chatId === CONVERSATION_CHAT_ID}
+          paused={pausedTask}
           shortcut={shortcutLabel("overview", os)}
           onState={(next) => setOverview(() => next)}
           onGo={go}

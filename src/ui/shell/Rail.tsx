@@ -15,6 +15,7 @@ type Props = {
   view: string;
   chatId: string | null;
   decisions: PendingDecision[];
+  statusOf: (chatId: string) => WorkStatus;
   onGo: (id: string) => void;
   onOpenChat: (id: string) => void;
   onMore: () => void;
@@ -34,25 +35,26 @@ const TONE: Partial<Record<WorkStatus, string>> = {
 
 type RowProps = {
   chat: ChatRow & ChatRef;
+  status: WorkStatus;
   approvals: number;
   isCurrent: boolean;
   onOpen: () => void;
   onPin: () => void;
 };
 
-function Row({ chat, approvals, isCurrent, onOpen, onPin }: RowProps) {
-  const word = rowStatusText(chat.status);
+function Row({ chat, status, approvals, isCurrent, onOpen, onPin }: RowProps) {
+  const word = rowStatusText(status);
   return (
     <div className="ag-rw">
       <button type="button" className="ag-row" aria-current={isCurrent} title={chat.title} onClick={onOpen}>
-        <StatusMark status={chat.status} showLabel={false} />
+        <StatusMark status={status} showLabel={false} />
         <span className="t">{chat.title}</span>
         {approvals > 0 && (
           <span className="ag-cnt" title={`รออนุมัติ ${approvals} คำขอ`}>
             {approvals}
           </span>
         )}
-        {word && <small className={TONE[chat.status]}>{word}</small>}
+        {word && <small className={TONE[status]}>{word}</small>}
       </button>
       <button
         type="button"
@@ -67,7 +69,7 @@ function Row({ chat, approvals, isCurrent, onOpen, onPin }: RowProps) {
   );
 }
 
-export function Rail({ os, view, chatId, decisions, onGo, onOpenChat, onMore, onToggleRail }: Props) {
+export function Rail({ os, view, chatId, decisions, statusOf, onGo, onOpenChat, onMore, onToggleRail }: Props) {
   const [pinnedIds, setPinnedIds] = useState(() => new Set(PINNED_AND_OTHER.filter((c) => c.pinned).map((c) => c.id)));
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({ billing: true, mig: true, docs: false });
   const [isShowingAll, setIsShowingAll] = useState(false);
@@ -89,6 +91,7 @@ export function Rail({ os, view, chatId, decisions, onGo, onOpenChat, onMore, on
     <Row
       key={c.id}
       chat={withPin(c)}
+      status={statusOf(c.id)}
       approvals={pendingSummary(decisions, [c.id]).count}
       isCurrent={view === "home" && chatId === c.id}
       onOpen={() => onOpenChat(c.id)}
@@ -148,7 +151,7 @@ export function Rail({ os, view, chatId, decisions, onGo, onOpenChat, onMore, on
           </p>
           {PROJECTS.map((p) => {
             const chats = p.chats.filter((c) => !pinnedIds.has(c.id));
-            const waiting = chats.filter((c) => WAITING.includes(c.status)).length;
+            const waiting = chats.filter((c) => WAITING.includes(statusOf(c.id))).length;
             const isOpen = openProjects[p.id];
             return (
               <div key={p.id}>

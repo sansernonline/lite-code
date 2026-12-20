@@ -24,6 +24,8 @@
   --knob-shadow:rgba(0,0,0,.18); --on-ok:#fff; --star:#C98A00;
   --logo-1:#5B95FF; --logo-2:#2F6BF2; --logo-3:#1D45C8; --logo-hi:#fff; --logo-px:#9DBEFF; --logo-px-2:#FFFFFF;
   color-scheme:light;
+  --c-warn:#CA8A04; --k-card-sh:0 1px 2px rgba(16,24,40,.04);
+  --brand-a:#2563EB; --brand-b:#4F46E5; --brand-grad:linear-gradient(120deg,var(--brand-a),var(--brand-b));
   --r:8px; --r-lg:8px; --r-sm:4px; --pill:999px;
   --fd:'Segoe UI Variable Display','Segoe UI','Leelawadee UI','Bai Jamjuree','IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,system-ui,sans-serif;
   --fb:'Segoe UI Variable Text','Segoe UI','Leelawadee UI','IBM Plex Sans Thai','Noto Sans Thai','Leelawadee UI',Tahoma,system-ui,-apple-system,sans-serif;
@@ -50,6 +52,7 @@
   --scrim:rgba(0,0,0,.62); --scrim-2:rgba(0,0,0,.72);
   --on-warm2:#121212; --on-ok:#121212; --inv-bg:#F3F3F3; --inv-fg:#1A1A1A; --inv-mute:#5D5D5D;
   --btn-1:#2F6BF2; --btn-2:#1D45C8;
+  --c-warn:#FBBF24; --k-card-sh:none; --brand-a:#3B6FF0; --brand-b:#5B4FE8;
   --star:#FFC83D; --glow1:rgba(47,107,242,.12); --glow2:rgba(91,149,255,.06); --glow3:transparent;
   --nav-bar-1:#7EB0FF; --nav-bar-2:#3366FF; --glow-pri-hover:0 0 0 1px rgba(126,176,255,.35),0 6px 20px -6px rgba(51,102,255,.7);
 }
