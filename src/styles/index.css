@@ -1632,3 +1632,11 @@ body {
   gap: 8px;
   padding: 8px 12px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}

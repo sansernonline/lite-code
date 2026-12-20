@@ -62,4 +62,12 @@ describe("seen flag on the tree", () => {
     expect(statusesOf(whileOpen).c1).toBe("idle");
     expect(statusesOf(elsewhere).w).toBe("done_unseen");
   });
+
+  it("FR-STAT-05 TC-STAT-021 keeps a child finished while its parent chat is open out of done_unseen", () => {
+    const items = [item("c", "running"), item("w", "running", "c")];
+
+    const next = finishItem(items, "w", "c", NOW);
+
+    expect(statusesOf(next).w).toBe("idle");
+  });
 });

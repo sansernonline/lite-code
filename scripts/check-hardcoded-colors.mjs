@@ -11,7 +11,7 @@ const NAMES =
     " ",
     "|",
   );
-const NAME = `(?<![\w-])(?:${NAMES})(?![\w-])`;
+const NAME = `(?<![\\w-])(?:${NAMES})(?![\\w-])`;
 
 const HEX = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})\b/gi;
 const FUNCTION = /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color-mix|color)\((?:[^()]|\([^()]*\))*\)/gi;
