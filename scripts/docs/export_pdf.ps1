@@ -6,6 +6,8 @@ param(
     [string[]]$Names = @('Architecture', 'BRD', 'Document-Checklist', 'FSD', 'Project-Plan', 'SRS', 'Test-Plan')
 )
 $ErrorActionPreference = 'Stop'
+# with -File, "-Names SRS,FSD" arrives as one string: split it
+$Names = @($Names | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
 # COM needs plain strings, not PathInfo objects
 $docs = [string](Resolve-Path (Join-Path $PSScriptRoot '..\..\..\docs'))
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
