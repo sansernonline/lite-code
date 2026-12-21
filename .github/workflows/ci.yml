@@ -1,7 +1,7 @@
 name: ci
-# Cost: private-repo minutes are counted Linux x1, Windows x2, macOS x10.
-# Push and pull request run the Linux job only; the full 3-OS matrix job runs weekly and on demand
-# (Actions tab > ci > Run workflow). Both jobs share the same steps through a YAML anchor.
+# Windows only for now (D128, owner 2026-12-21): every push, pull request, weekly run and manual run
+# uses windows-latest. Private-repo minutes count Windows x2. To bring macOS or Linux back, add
+# macos-15 / ubuntu-22.04 to the matrix; the Linux-only steps below are kept for that.
 on:
   push:
   pull_request:
@@ -18,16 +18,13 @@ concurrency:
 
 jobs:
   test:
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        # macos-13 and macos-14 are retired on GitHub (macos-14 since 2026-11-02); macos-15 is the
-        # oldest runner left, so macOS 13 support (NFR-PORT-01) cannot be proven on GitHub CI
-        os: [windows-latest, macos-15, ubuntu-22.04]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
-    steps: &steps
+    steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with: { persist-credentials: false }
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
@@ -55,9 +52,3 @@ jobs:
           dbus-run-session -- sh -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets && cargo test --manifest-path src-tauri/Cargo.toml keychain -- --ignored'
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
-
-  linux:
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
-    timeout-minutes: 45
-    runs-on: ubuntu-22.04
-    steps: *steps

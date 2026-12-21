@@ -42,7 +42,7 @@ src/ui/<feature>/       one folder per feature, tests beside code
 src-tauri/              Rust core, tauri.conf.json (CSP, bundle), capabilities/
 scripts/                colour checker
 tests/structural/       config and CI checks · e2e/ Playwright
-.github/workflows/      CI matrix: Windows, macOS, Ubuntu 22.04
+.github/workflows/      CI: Windows only for now (D128); macOS and Ubuntu deferred
 ```
 
 Dependencies: add one only when the standard library or platform cannot do the job; say why in the PR. Questions: ask the project owner.
