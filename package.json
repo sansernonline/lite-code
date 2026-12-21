@@ -18,7 +18,8 @@
     "smoke": "npm run typecheck && playwright test NFR-PORT-01_TC-NFR-019",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "verify": "node test/e2e/verify.mjs"
+    "verify": "node test/e2e/verify.mjs",
+    "test:live": "node scripts/qa/live-ollama.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
