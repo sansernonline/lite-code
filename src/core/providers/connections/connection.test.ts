@@ -347,6 +347,43 @@ describe("NFR-SEC-01_key_goes_to_the_keychain_only", () => {
     expect(store.list()).toEqual([]);
   });
 
+  it("NFR-SEC-01_removes_the_record_when_it_cannot_be_confirmed", async () => {
+    const commands: string[] = [];
+    const failingInvoke = async (command: string) => {
+      commands.push(command);
+      if (command === "connection_confirm") throw new Error("store is gone");
+      return { connection: { id: "core-id" }, hasSecret: true, secretHint: "…7890" };
+    };
+    const store = createConnectionStore();
+    const adding = addConnection(
+      store,
+      { name: "Main", preset: preset("openai"), secret: OPENAI_KEY },
+      { client: stubClient(ok).client, invoke: failingInvoke },
+    );
+
+    await expect(adding).rejects.toThrow("store is gone");
+    expect(commands.slice(-2)).toEqual(["connection_confirm", "connection_remove"]);
+    expect(store.list()).toEqual([]);
+  });
+
+  it.each([
+    ["duplicate_name", "ชื่อนี้ถูกใช้แล้ว"],
+    ["refused_by_user", "ยกเลิกการเพิ่ม"],
+    ["invalid_base_url", "https://"],
+    ["db_failed", "db_failed"],
+  ])("FR-CONN-01_a_%s_from_the_core_is_a_result_with_a_thai_message", async (code, text) => {
+    const refusing = async () => Promise.reject(code);
+
+    const result = await addConnection(
+      createConnectionStore(),
+      { name: "Main", preset: preset("openai"), secret: OPENAI_KEY },
+      { client: stubClient(ok).client, invoke: refusing },
+    );
+
+    expect(result).toEqual({ ok: false, status: "invalid", message: expect.stringContaining(text) });
+    expect(!result.ok && result.message).toMatch(/[ก-๙]/);
+  });
+
   async function addWithKey() {
     const calls: [string, Record<string, unknown>][] = [];
     const spyInvoke = async (cmd: string, args: Record<string, unknown>) => {
@@ -368,6 +405,7 @@ describe("NFR-SEC-01_key_goes_to_the_keychain_only", () => {
 
     expect(calls.slice(1)).toEqual([
       ["connection_set_secret", { connectionId: result.ok && result.connection.id, secret: OPENAI_KEY }],
+      ["connection_confirm", { connectionId: "core-id", status: "ready" }],
     ]);
   });
 

@@ -2,9 +2,11 @@
 //! Opens no socket and makes no network call (FR-DATA-05, FR-OBS-05).
 mod audit_log;
 mod autosave;
+mod connections;
 mod error;
 mod key;
 mod migrations;
+mod params;
 mod raw_log;
 mod working_context;
 
@@ -12,7 +14,9 @@ mod working_context;
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
+pub use connections::ConnectionRow;
 pub use error::StoreError;
+pub use params::MAX_PARAMS_BYTES;
 pub use raw_log::{Message, NewMessage};
 pub use working_context::ContextItem;
 
@@ -20,9 +24,14 @@ use crate::keychain::{Secret, SecretStore};
 use rusqlite::Connection;
 use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub type Result<T> = std::result::Result<T, StoreError>;
+
+/// SQLite reports itself ready before SQLCipher's own start-up step has run, so a second thread opening
+/// at that moment fails with "SQL logic error". One thread does the first open; the others wait.
+static CIPHER_READY: Once = Once::new();
 
 /// One handle per database: `rotate_key` re-keys only this connection, so a second handle would be locked out.
 pub struct Store {
@@ -36,6 +45,7 @@ impl Store {
         // Two first-time opens would each create a key and the second would overwrite the first.
         let _guard = open_lock(path)?;
         let key = key::load_or_create(secrets, path.exists())?;
+        CIPHER_READY.call_once(|| drop(Connection::open_in_memory()));
         let mut conn = Connection::open(path)?;
         match key::unlock(&conn, &key) {
             Err(StoreError::KeyMismatch) => key::unlock_with_pending_rotation(&conn, secrets)?,

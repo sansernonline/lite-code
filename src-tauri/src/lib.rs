@@ -1,16 +1,39 @@
+mod dialog;
 pub mod fs;
 pub mod keychain;
 pub mod policy;
 pub mod proc;
+pub mod providers;
 pub mod sandbox;
+mod startup;
 pub mod store;
+
+use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
         .manage(policy::command::PolicyState::default())
         .manage(proc::Runner::new(proc::RateLimits::default()))
+        .manage(providers::Providers::default())
+        .setup(|app| {
+            startup::open_app_data(app);
+            Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            let providers = webview.state::<providers::Providers>();
+            providers::commands::on_page_load(&providers, payload.event());
+        })
         .invoke_handler(tauri::generate_handler![
             keychain::connection::connection_set_secret,
+            providers::commands::connection_add,
+            providers::commands::connection_confirm,
+            providers::commands::connection_remove,
+            providers::commands::connection_list,
+            providers::commands::params_load,
+            providers::commands::params_save,
+            providers::commands::provider_request,
+            providers::commands::provider_cancel,
+            providers::commands::provider_ack,
             policy::command::command_simulate,
             proc::command::emergency_stop,
             proc::command::resume_all

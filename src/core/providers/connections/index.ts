@@ -3,7 +3,10 @@ export { addConnection, connectionFromInput, connectionFromPreset, createConnect
 export type { AddDeps, AddInput, AddResult, ConnectionStore } from "./connection";
 export { discoverModels, MAX_MODELS, parseModelIds } from "./discovery";
 export { classifyStatus } from "./classify";
-export { callProvider, readText } from "./request";
+export { callProvider, ProviderCallError, readText } from "./request";
+export type { CallErrorKind } from "./request";
+export { appCore, tauriClient } from "./tauri-client";
+export type { TauriCore } from "./tauri-client";
 export { dataRouteFor, isAllowedBaseUrl, loadPresets, parsePreset } from "./preset";
 export type { LoadedPresets, PresetFile } from "./preset";
 export { FAILURE_MESSAGE, LOW_QUOTA_FRACTION, STATUS_LABEL, testConnection } from "./status";

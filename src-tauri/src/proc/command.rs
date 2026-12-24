@@ -4,6 +4,7 @@
 use super::messages;
 use super::runner::{Runner, StopReport};
 use crate::policy::ActorType;
+use crate::providers::Providers;
 use crate::store::{AuditEntry, Store};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -15,14 +16,19 @@ pub struct ResumeReport {
     pub resumed: Vec<String>,
 }
 
-/// Async so the up-to-2-second wait never blocks the window. The audit log is looked up, not
+/// Ends provider calls too (NFR-REL-06). Async so the up-to-2-second wait never blocks the window. The audit log is looked up, not
 /// required, so the stop itself never waits on it.
 #[tauri::command(async)]
 pub fn emergency_stop(
     app: tauri::AppHandle,
     runner: tauri::State<'_, Runner>,
+    providers: tauri::State<'_, Providers>,
 ) -> Result<StopReport, String> {
-    stop_all(&runner, app.try_state::<Mutex<Store>>().as_deref())
+    stop_all(
+        &runner,
+        &providers,
+        app.try_state::<Mutex<Store>>().as_deref(),
+    )
 }
 
 #[tauri::command(async)]
@@ -36,8 +42,10 @@ pub fn resume_all(
 /// Stops first, then writes the row: a missing audit log never keeps work running.
 pub(crate) fn stop_all(
     runner: &Runner,
+    providers: &Providers,
     audit: Option<&Mutex<Store>>,
 ) -> Result<StopReport, String> {
+    providers.cancel_all();
     let report = runner.emergency_stop();
     let details = json!({
         "stoppedRuns": report.stopped_runs,

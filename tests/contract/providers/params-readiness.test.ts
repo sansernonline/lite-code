@@ -13,38 +13,38 @@ const RANGE = { temperature: { min: 0, max: 1 } };
 const outOfRange = "ค่านี้อยู่นอกช่วงที่โมเดลรับได้ (0–1) — ใช้ค่าล่าสุดที่ถูกต้องให้แล้ว";
 
 describe("FR-MDL-13 params per thread", () => {
-  it("FR-MDL-13_TC-MDL-014_one_thread_does_not_change_another_and_a_new_reader_sees_it", () => {
+  it("FR-MDL-13_TC-MDL-014_one_thread_does_not_change_another_and_a_new_reader_sees_it", async () => {
     const store = createMemoryParamsStore();
     const limits = limitsFor("openai_compat");
 
-    createThreadParams(store).set("a", { temperature: 0.2 }, limits);
+    await createThreadParams(store).set("a", { temperature: 0.2 }, limits);
     const reader = createThreadParams(store);
 
-    expect(reader.get("a")).toEqual({ temperature: 0.2 });
-    expect(reader.get("b")).toEqual({});
+    expect(await reader.get("a")).toEqual({ temperature: 0.2 });
+    expect(await reader.get("b")).toEqual({});
   });
 
-  it("FR-MDL-13_TC-MDL-032_saves_the_edge_and_refuses_beyond_the_models_range", () => {
+  it("FR-MDL-13_TC-MDL-032_saves_the_edge_and_refuses_beyond_the_models_range", async () => {
     const thread = createThreadParams(createMemoryParamsStore());
     const limits = limitsFor("openai_compat", { paramLimits: RANGE });
-    thread.set("t", { temperature: 0.2 }, limits);
+    await thread.set("t", { temperature: 0.2 }, limits);
 
-    expect(thread.set("t", { temperature: 1 }, limits)).toEqual({ isSaved: true, params: { temperature: 1 } });
+    expect(await thread.set("t", { temperature: 1 }, limits)).toEqual({ isSaved: true, params: { temperature: 1 } });
     for (const temperature of [1.1, -0.1, Number.NaN])
-      expect(thread.set("t", { temperature }, limits)).toEqual({
+      expect(await thread.set("t", { temperature }, limits)).toEqual({
         isSaved: false,
         params: { temperature: 1 },
         message: outOfRange,
       });
-    expect(thread.get("t")).toEqual({ temperature: 1 });
+    expect(await thread.get("t")).toEqual({ temperature: 1 });
   });
 
-  it("FR-MDL-13_refuses_a_bad_top_p_and_output_token_count", () => {
+  it("FR-MDL-13_refuses_a_bad_top_p_and_output_token_count", async () => {
     const thread = createThreadParams(createMemoryParamsStore());
     const limits = limitsFor("anthropic");
 
-    expect(thread.set("t", { topP: 1.5 }, limits).isSaved).toBe(false);
-    expect(thread.set("t", { maxOutputTokens: 0.5 }, limits).isSaved).toBe(false);
+    expect((await thread.set("t", { topP: 1.5 }, limits)).isSaved).toBe(false);
+    expect((await thread.set("t", { maxOutputTokens: 0.5 }, limits)).isSaved).toBe(false);
   });
 });
 

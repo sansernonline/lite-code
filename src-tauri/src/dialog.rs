@@ -1,0 +1,37 @@
+//! Native message boxes: what is asked or told here is out of the web view's reach.
+
+/// `true` only on an explicit Yes; No is the default button.
+#[cfg(windows)]
+pub fn confirm(text: &str) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO,
+    };
+    let style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_SETFOREGROUND | MB_TOPMOST;
+    show(text, style) == IDYES
+}
+
+#[cfg(windows)]
+pub fn error(text: &str) {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MB_OK};
+    show(text, MB_OK | MB_ICONERROR);
+}
+
+/// Runs its own message loop on the calling thread and returns when the user answers.
+#[cfg(windows)]
+fn show(text: &str, style: u32) -> i32 {
+    use windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW;
+    let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+    let (text, title) = (wide(text), wide("Lite Code"));
+    // SAFETY: both strings are NUL-terminated and live until the call returns.
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), title.as_ptr(), style) }
+}
+
+#[cfg(not(windows))]
+pub fn confirm(_text: &str) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+pub fn error(text: &str) {
+    eprintln!("{text}");
+}

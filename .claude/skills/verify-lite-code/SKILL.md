@@ -24,7 +24,7 @@ Runs `npm run dev` (tauri dev) with env `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=-
 
 - Do not run alongside another `tauri dev` / `vite` on port 1420 (strictPort). verify checks first and exits 1 with `port 1420 already in use by PID <pid> <name>`; stop that process yourself (`taskkill /PID <pid> /T /F`), the script never kills what it did not start.
 - If the dev child dies before the window is ready, verify fails at once with `app exited early` plus the last 15 log lines (full log: `tauri-dev.log` in the run dir).
-- Test data: none yet (no database). When a feature adds data, use a temp data dir, never the user's real data, never real provider API keys or paid calls.
+- Test data: the app opens its encrypted database at start, so verify runs it as `com.litecode.app.verify` (`tauri dev --config`), with its own `%LOCALAPPDATA%\com.litecode.app.verify\` folder, removed after the run. Windows Credential Manager is shared with the real app (service `lite-code`): the database key is reused, and a check that adds a connection must remove it. Never the user's real data, real provider API keys or paid calls.
 - Check no orphans after a run: `tasklist | grep -i "lite-code\|cargo"` must be empty. A foreign `lite-code.exe` (not started by this run) is left alone.
 - Never commit anything under `_to_delete/`.
 

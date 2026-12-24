@@ -8,6 +8,7 @@ mod autosave;
 mod encryption;
 mod migrations;
 mod network;
+mod params;
 mod raw_log;
 
 pub const DB_KEY: &str = "db/master-key";

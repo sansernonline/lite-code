@@ -3,7 +3,7 @@ import type { CanonicalRequest } from "../../schema/content";
 import { ADAPTERS, prepare } from "../adapters";
 import type { Adapter, Capabilities, Decoder } from "../adapters";
 import { classifyStatus } from "../connections/classify";
-import { callProvider, readText } from "../connections/request";
+import { callProvider, isCallError, readText } from "../connections/request";
 import type { Endpoint } from "../connections/request";
 import type { Connection, ProviderClient } from "../connections/types";
 import type { ParamLimits } from "../registry/types";
@@ -59,17 +59,24 @@ async function* attempt(
     timer = setTimeout(() => idle.abort(), idleTimeoutMs);
   };
   restartTimer();
+  // The core can end a call itself (emergency stop, page reload): that is a stop, not a failure.
+  let failure: unknown;
+  const keep = (error: unknown) => void (failure = error);
   try {
     const payload = JSON.stringify(body);
     const response = await callProvider(client, connection, {
       path,
       body: payload,
       signal: signal ? AbortSignal.any([signal, idle.signal]) : idle.signal,
-    }).catch(() => null);
-    if (!response) yield errorEvent(idle.signal.aborted ? "timeout" : "unreachable");
-    else if (response.status < 200 || response.status >= 300 || !response.body) {
-      const errorBody = await readText(response, MAX_ERROR_BODY_BYTES);
-      yield errorEvent(classifyStatus(response.status, errorBody), response.status, errorBody);
+    }).catch(keep);
+    if (!response) {
+      const isLate = idle.signal.aborted || isCallError(failure, "timeout");
+      if (isCallError(failure, "cancelled")) yield { type: "cancelled" };
+      else yield errorEvent(isLate ? "timeout" : "unreachable");
+    } else if (response.status < 200 || response.status >= 300 || !response.body) {
+      const errorBody = await readText(response, MAX_ERROR_BODY_BYTES, keep);
+      if (isCallError(failure, "cancelled")) yield { type: "cancelled" };
+      else yield errorEvent(classifyStatus(response.status, errorBody), response.status, errorBody);
     } else yield* decodeBody(response.body, adapter.createDecoder(), payload.length, restartTimer);
   } finally {
     clearTimeout(timer);
@@ -105,7 +112,7 @@ async function* decodeBody(
     return false;
   }
 
-  let failure: "stream_cut" | "bad_response" = "stream_cut";
+  let failure: "stream_cut" | "bad_response" | "cancelled" = "stream_cut";
   try {
     for await (const sse of readSse(body, onChunk)) {
       let events: StreamEvent[];
@@ -119,9 +126,10 @@ async function* decodeBody(
     }
   } catch (error) {
     if (error instanceof RangeError) failure = "bad_response";
+    if (isCallError(error, "cancelled")) failure = "cancelled";
   }
   // A connection lost after the provider said it had finished still leaves a complete answer.
   if (failure === "stream_cut" && (yield* pass(decoder.end()))) return;
   yield* estimate();
-  yield errorEvent(failure);
+  yield failure === "cancelled" ? { type: "cancelled" } : errorEvent(failure);
 }

@@ -33,6 +33,8 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "audit-event",
         sql: include_str!("../../../src/core/audit/audit-event.sql"),
     },
+    entity!(8, "connection"),
+    entity!(9, "conversation-params"),
 ];
 
 // FR-CTX-20 and FR-EXEC-15 rest on these; a database missing one was tampered with.

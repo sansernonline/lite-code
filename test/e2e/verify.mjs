@@ -5,7 +5,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync, existsSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
@@ -15,6 +15,9 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const outDir = resolve(root, "..", "_to_delete", "verify-runs", stamp);
 const READY_MS = Number(process.env.VERIFY_READY_MS ?? 240000); // first cargo build can be slow
 const H1_MS = Number(process.env.VERIFY_H1_MS ?? 30000); // measured 5-13 s
+// The app opens its database at start: under its own identifier it gets its own data folder, never the user's.
+const IDENTIFIER = "com.litecode.app.verify";
+const dataDir = () => join(process.env.LOCALAPPDATA, IDENTIFIER);
 const SIZES = [
   { w: 1440, h: 900 },
   { w: 1024, h: 768 },
@@ -65,12 +68,12 @@ $apps = $m | ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$
 }
 
 // Helpers can release files a moment after exit: retry, ending leftovers of our profile each time.
-async function removeProfile(profile) {
+async function removeFolder(folder, profile = folder) {
   for (let i = 0; i < 6; i++) {
     try {
-      return rmSync(profile, { recursive: true, force: true });
+      return rmSync(folder, { recursive: true, force: true });
     } catch (e) {
-      if (i === 5) return console.error(`WARN: could not delete ${profile}: ${e.code}`);
+      if (i === 5) return console.error(`WARN: could not delete ${folder}: ${e.code}`);
       killProfileProcesses(profile);
       await sleep(1000);
     }
@@ -85,7 +88,8 @@ async function cleanup(child, profile, log, logFile) {
   killProfileProcesses(profile);
   await sleep(1000);
   writeFileSync(logFile, log.join(""));
-  await removeProfile(profile);
+  await removeFolder(profile);
+  await removeFolder(dataDir(), profile);
   child.stdout.destroy();
   child.stderr.destroy();
   const left = portOwner();
@@ -128,7 +132,10 @@ async function main() {
   console.log(`run dir: ${outDir}\ncdp port: 127.0.0.1:${port} (test only)`);
   // Own WebView2 profile per run: no lock clash with a lingering instance, and never touches real user data.
   const profile = join(outDir, "webview-profile");
-  const child = spawn("npm run dev", {
+  const config = join(outDir, "tauri.verify.json");
+  writeFileSync(config, JSON.stringify({ identifier: IDENTIFIER }));
+  // Relative: the run folder has no spaces, the project path does.
+  const child = spawn(`npm run dev -- --config ${relative(root, config)}`, {
     cwd: root,
     shell: true,
     env: {
@@ -162,6 +169,8 @@ async function main() {
       throw new Error(
         "no app page found over CDP: " + JSON.stringify(browser.contexts().map((c) => c.pages().map((p) => p.url()))),
       );
+    // Playwright reports a light OS theme over CDP; the expected tokens are the dark ones.
+    await page.emulateMedia({ colorScheme: "dark" });
     await page.waitForSelector("h1", { timeout: H1_MS }).catch(async (e) => {
       throw new Error(`${e.message.split("\n")[0]} | url=${page.url()} html=${(await page.content()).slice(0, 300)}`);
     });

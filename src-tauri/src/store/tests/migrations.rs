@@ -153,3 +153,23 @@ fn fr_mem_01_every_conversation_belongs_to_a_workspace() {
 
     assert_eq!((not_null, fk.as_str()), (1, "workspaces:CASCADE"));
 }
+
+#[test]
+fn nfr_rel_01_a_database_of_the_previous_release_gains_connections_and_params() {
+    let (dir, secrets) = (TempDir::new("upgrade"), MemoryStore::default());
+    // The key `keyed_connection` uses.
+    secrets.set(DB_KEY, &"ef".repeat(32)).unwrap();
+    let mut conn = keyed_connection(&dir);
+    migrate(&mut conn, &dir.db(), &MIGRATIONS[..7], 0).unwrap();
+    conn.execute_batch(
+        "INSERT INTO workspaces (id, name, created_at, updated_at) VALUES ('w', 'w', 0, 0);
+         INSERT INTO conversations (id, workspace_id, created_at, updated_at) VALUES ('c', 'w', 0, 0);",
+    )
+    .unwrap();
+    drop(conn);
+
+    let store = Store::open(&dir.db(), &secrets).unwrap();
+
+    assert_eq!(store.load_params("c").unwrap().unwrap(), "{}");
+    assert!(store.connections().unwrap().is_empty());
+}

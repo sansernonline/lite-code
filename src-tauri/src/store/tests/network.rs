@@ -3,9 +3,6 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-// The two runtime tests share this process, so one's listener must not show up in the other's listing.
-static SOCKET_TESTS: Mutex<()> = Mutex::new(());
-
 /// Every TCP/UDP socket this process owns, as the OS reports it.
 fn sockets_of_this_process() -> Vec<String> {
     let pid = std::process::id().to_string();
@@ -78,9 +75,26 @@ fn sockets_seen_during(work: impl FnOnce()) -> (usize, Vec<String>) {
     })
 }
 
+// In a process of its own: other tests keep loopback sockets open in this one.
 #[test]
 fn fr_data_05_tc_data_006_core_store_init_and_use_open_no_port_and_no_connection() {
-    let _serial = SOCKET_TESTS.lock().unwrap_or_else(|e| e.into_inner());
+    let child = Command::new(std::env::current_exe().unwrap())
+        .args(["socket_listing_child", "--ignored", "--nocapture"])
+        .output()
+        .unwrap();
+
+    let report = String::from_utf8_lossy(&child.stdout).into_owned()
+        + &String::from_utf8_lossy(&child.stderr);
+    assert!(child.status.success(), "{report}");
+    assert!(
+        report.contains("1 passed"),
+        "the child did not run: {report}"
+    );
+}
+
+#[test]
+#[ignore = "child half of the no-port test"]
+fn socket_listing_child_uses_the_whole_store() {
     let dir = TempDir::new("noport");
 
     let (samples, seen) = sockets_seen_during(|| use_the_whole_store(&dir));
@@ -92,7 +106,6 @@ fn fr_data_05_tc_data_006_core_store_init_and_use_open_no_port_and_no_connection
 // Proves the check above can see a socket, so its empty result means something.
 #[test]
 fn fr_data_05_tc_data_006_socket_probe_detects_a_listener() {
-    let _serial = SOCKET_TESTS.lock().unwrap_or_else(|e| e.into_inner());
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = format!(":{}", listener.local_addr().unwrap().port());
 
@@ -113,6 +126,10 @@ fn rust_sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
         }
     }
 }
+
+// CON-07: the app calls providers and never listens. Only `providers/` may hold the outbound client.
+const OUTBOUND_CLIENT: &str = "reqwest";
+const OUTBOUND_DIR: &str = "providers";
 
 const NETWORK_APIS: &[&str] = &[
     "TcpListener",
@@ -141,8 +158,10 @@ fn fr_data_05_tc_data_006_shipped_rust_code_has_no_listener_or_network_client() 
         .iter()
         .flat_map(|f| {
             let text = std::fs::read_to_string(f).unwrap();
+            let is_client = f.starts_with(src.join(OUTBOUND_DIR));
             NETWORK_APIS
                 .iter()
+                .filter(move |api| !(is_client && **api == OUTBOUND_CLIENT))
                 .filter(move |api| text.contains(*api))
                 .map(move |api| format!("{}: {api}", f.display()))
         })
@@ -178,7 +197,10 @@ fn fr_obs_05_tc_obs_005_no_network_client_or_telemetry_crate_is_a_direct_depende
         .filter_map(|l| l.split_once('=').map(|(name, _)| name.trim()))
         .collect();
 
-    let found: Vec<&&str> = NETWORK_CRATES.iter().filter(|c| deps.contains(c)).collect();
+    let found: Vec<&&str> = NETWORK_CRATES
+        .iter()
+        .filter(|c| **c != OUTBOUND_CLIENT && deps.contains(c))
+        .collect();
 
     assert!(deps.contains(&"rusqlite"), "manifest parse found no deps");
     assert!(found.is_empty(), "{found:?}");

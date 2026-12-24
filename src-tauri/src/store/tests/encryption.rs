@@ -330,3 +330,20 @@ fn nfr_sec_03_a_database_from_an_earlier_release_still_opens() {
     assert_eq!(read("SELECT title FROM conversations").unwrap(), MARKER);
     assert_eq!(read("PRAGMA integrity_check").unwrap(), "ok");
 }
+
+// Two data folders under one keychain service: the app and its verify run (test/e2e/verify.mjs).
+#[test]
+fn nfr_sec_03_a_second_data_folder_reuses_the_key_and_never_locks_the_first_out() {
+    let (first, second, secrets) = (
+        TempDir::new("first"),
+        TempDir::new("second"),
+        MemoryStore::default(),
+    );
+    drop(Store::open(&first.db(), &secrets).unwrap());
+    let key = secrets.value(DB_KEY);
+
+    drop(Store::open(&second.db(), &secrets).unwrap());
+
+    assert_eq!(secrets.value(DB_KEY), key);
+    Store::open(&first.db(), &secrets).unwrap();
+}

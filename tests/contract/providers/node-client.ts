@@ -65,6 +65,7 @@ export function fakeCore(reach: (baseUrl: string) => string = (baseUrl) => baseU
       return { connection: { id } };
     }
     if (command === "connection_remove") return void records.delete(connectionId);
+    if (command === "connection_confirm") return;
     records.get(connectionId)!.key = secret;
     return { hasSecret: true, secretHint: "6789" };
   };

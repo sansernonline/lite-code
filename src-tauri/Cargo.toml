@@ -23,6 +23,12 @@ getrandom = "0.3"
 sha2 = "0.10"
 serde_json = "1"
 regex = "1"
+# Provider calls (row 12b). native-tls is Windows SChannel: the OS certificate store, and no second
+# crypto library to build. reqwest, tokio, tokio-util and url are already in the tree through tauri.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls-no-alpn", "system-proxy"] }
+tokio = { version = "1", default-features = false, features = ["sync", "time"] }
+tokio-util = "0.7"
+url = "2"
 
 # Row 6a (D129): the Windows sandbox's one-time setup needs the local-user, LSA, WFP, DPAPI and
 # Secondary Logon APIs; windows-sys is already in the tree through tauri, so nothing new downloads.

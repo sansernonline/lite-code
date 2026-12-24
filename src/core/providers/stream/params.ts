@@ -1,4 +1,5 @@
 /** Inference params per conversation, checked against the model's range before they are kept (FR-MDL-13). */
+import type { Invoke } from "../../secrets";
 import type { InferenceParams } from "../../schema/content";
 import type { Dialect } from "../connections/types";
 import type { ParamLimits, Route } from "../registry/types";
@@ -19,15 +20,23 @@ export const limitsFor = (dialect: Dialect, route?: Pick<Route, "paramLimits">):
   ...route?.paramLimits,
 });
 
-/** To be backed by `conversations.params_json`. */
+/** `conversations.params_json`. */
 export interface ParamsStore {
-  load(conversationId: string): string | undefined;
-  save(conversationId: string, paramsJson: string): void;
+  load(conversationId: string): Promise<string | undefined>;
+  save(conversationId: string, paramsJson: string): Promise<void>;
 }
 
 export function createMemoryParamsStore(): ParamsStore {
   const saved = new Map<string, string>();
-  return { load: (id) => saved.get(id), save: (id, json) => void saved.set(id, json) };
+  return { load: async (id) => saved.get(id), save: async (id, json) => void saved.set(id, json) };
+}
+
+/** The app's store: the Rust core owns the database. */
+export function tauriParamsStore(invoke: Invoke): ParamsStore {
+  return {
+    load: async (conversationId) => ((await invoke("params_load", { conversationId })) as string | null) ?? undefined,
+    save: async (conversationId, paramsJson) => void (await invoke("params_save", { conversationId, paramsJson })),
+  };
 }
 
 function rangeError(patch: InferenceParams, limits: Limits): string | null {
@@ -45,14 +54,15 @@ function rangeError(patch: InferenceParams, limits: Limits): string | null {
 }
 
 export function createThreadParams(store: ParamsStore) {
-  const get = (conversationId: string): InferenceParams => JSON.parse(store.load(conversationId) ?? "{}");
+  const get = async (conversationId: string): Promise<InferenceParams> =>
+    JSON.parse((await store.load(conversationId)) ?? "{}");
   return {
     get,
-    set(conversationId: string, patch: InferenceParams, limits: Limits) {
+    async set(conversationId: string, patch: InferenceParams, limits: Limits) {
       const message = rangeError(patch, limits);
-      if (message) return { isSaved: false, params: get(conversationId), message };
-      const params = { ...get(conversationId), ...patch };
-      store.save(conversationId, JSON.stringify(params));
+      if (message) return { isSaved: false, params: await get(conversationId), message };
+      const params = { ...(await get(conversationId)), ...patch };
+      await store.save(conversationId, JSON.stringify(params));
       return { isSaved: true, params };
     },
   };

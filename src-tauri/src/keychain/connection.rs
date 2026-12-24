@@ -44,11 +44,16 @@ pub fn set_connection_secret(
     if !is_valid_secret(secret) {
         return Err(KeychainError::InvalidSecret);
     }
-    store.set(&format!("conn/{connection_id}/api-key"), secret)?;
+    store.set(&api_key_entry(connection_id), secret)?;
     Ok(SecretSet {
         has_secret: true,
         secret_hint: secret_hint(secret),
     })
+}
+
+/// Entry name of a connection's key (DATA-DICTIONARY 9.1).
+pub(crate) fn api_key_entry(connection_id: &str) -> String {
+    format!("conn/{connection_id}/api-key")
 }
 
 /// The app's keychain: new name first, copies from the old name on first read.

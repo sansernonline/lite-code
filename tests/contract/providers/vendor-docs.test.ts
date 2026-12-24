@@ -35,7 +35,7 @@ describe("Anthropic", () => {
     const paramLimits = { temperature: "fixed", topP: "fixed" } as const;
     const thread = createThreadParams(createMemoryParamsStore());
 
-    const set = thread.set("t", { temperature: 0.2 }, limitsFor("anthropic", { paramLimits }));
+    const set = await thread.set("t", { temperature: 0.2 }, limitsFor("anthropic", { paramLimits }));
     const { body, events } = await send("anthropic", { temperature: 0.2, topP: 0.5 }, { paramLimits });
 
     expect(set).toEqual({

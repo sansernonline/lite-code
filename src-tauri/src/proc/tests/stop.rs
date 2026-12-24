@@ -213,7 +213,7 @@ fn uc_exec_040_stop_and_resume_are_audited_as_the_user() {
     let audit = Mutex::new(Store::open(&db.db(), &MemoryStore::default()).unwrap());
     let runner = runner();
 
-    command::stop_all(&runner, Some(&audit)).unwrap();
+    command::stop_all(&runner, &Default::default(), Some(&audit)).unwrap();
     command::resume(&runner, Some(&audit)).unwrap();
 
     let rows = audit.lock().unwrap().audit_events().unwrap();
@@ -242,7 +242,7 @@ fn uc_exec_040_stop_still_holds_when_the_audit_log_is_not_open() {
     let world = World::new("stop-no-audit");
     let runner = runner();
 
-    let stopped = command::stop_all(&runner, None);
+    let stopped = command::stop_all(&runner, &Default::default(), None);
     let next = runner.run_command(
         &mut world.launcher(&backend),
         approved(QUICK, "p-next"),
