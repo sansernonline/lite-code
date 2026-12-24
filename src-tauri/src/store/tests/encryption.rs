@@ -308,3 +308,25 @@ fn nfr_sec_03_errors_keep_their_cause_but_no_path_or_text() {
     assert!(!shown.contains("someone"), "{shown}");
     assert_eq!((io.code(), sqlite.code()), ("db_io_failed", "db_failed"));
 }
+
+/// A database made on 2026-12-24 by rusqlite 0.40 (SQLite 3.51) under a key that exists only here:
+/// a newer SQLCipher must still open what people already have.
+const EARLIER_DATABASE: &[u8] = include_bytes!("fixtures/rusqlite-0.40.db.bin");
+
+fn earlier_key() -> MemoryStore {
+    let secrets = MemoryStore::default();
+    secrets.set(DB_KEY, &"0f".repeat(32)).unwrap();
+    secrets
+}
+
+#[test]
+fn nfr_sec_03_a_database_from_an_earlier_release_still_opens() {
+    let dir = TempDir::new("earlier");
+    std::fs::write(dir.db(), EARLIER_DATABASE).unwrap();
+
+    let store = Store::open(&dir.db(), &earlier_key()).unwrap();
+
+    let read = |sql: &str| store.conn().query_row(sql, [], |r| r.get::<_, String>(0));
+    assert_eq!(read("SELECT title FROM conversations").unwrap(), MARKER);
+    assert_eq!(read("PRAGMA integrity_check").unwrap(), "ok");
+}
