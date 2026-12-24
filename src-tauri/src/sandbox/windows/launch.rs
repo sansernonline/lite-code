@@ -91,18 +91,18 @@ pub fn start(
     })
 }
 
-/// Lite Code itself in the app; in unit tests the app binary cargo builds beside the test.
+/// Lite Code itself in the app; in unit tests the app binary in the nearest folder above the test
+/// (`deps/` up to cargo 1.96, `build/<package>/<hash>/out/` in 1.100).
 fn runner_program() -> io::Result<PathBuf> {
     let exe = std::env::current_exe()?;
     if cfg!(not(test)) {
         return Ok(exe);
     }
-    let app = exe
-        .parent()
-        .and_then(Path::parent)
-        .map(|d| d.join("lite-code.exe"));
-    app.filter(|p| p.exists())
-        .ok_or_else(|| io::Error::other("lite-code.exe is not built beside the tests"))
+    exe.ancestors()
+        .skip(1)
+        .map(|folder| folder.join("lite-code.exe"))
+        .find(|app| app.is_file())
+        .ok_or_else(|| io::Error::other("lite-code.exe is not built above the tests"))
 }
 
 /// (read end, write end); only the write end is handed down.
