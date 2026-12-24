@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { DataCard } from "../obs/DataCard";
 import { fxNote, parseFxRate, type Currency, type MoneySetting } from "../chat/logic/currency";
 import type { Theme } from "../theme/theme";
 
@@ -114,6 +115,7 @@ export function SettingsPage({ theme, money, onTheme, onMoney }: Props) {
           </div>
         </div>
       </details>
+      <DataCard />
     </div>
   );
 }

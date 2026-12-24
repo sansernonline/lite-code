@@ -1640,3 +1640,69 @@ body {
     transition: none !important;
   }
 }
+
+/* Detail view, history and cost tables: rules copied from mockup round 23 (.fold .kv table .tbl-scroll) */
+.fold {
+  border-top: 1px solid var(--line-soft);
+  padding: 8px 0;
+}
+.fold summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+}
+.fold[open] summary {
+  margin-bottom: 8px;
+}
+.fold .btn {
+  margin-top: 8px;
+}
+.kv {
+  font-size: 14px;
+}
+.kv > div + div {
+  margin-top: 8px;
+}
+.kv dt {
+  color: var(--ink-3);
+}
+.kv dd {
+  margin: 0;
+}
+.tbl-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--surface);
+}
+.tbl-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.tbl-scroll th {
+  text-align: left;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-weight: 600;
+  padding: 8px 12px;
+}
+.tbl-scroll td {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line-soft);
+  vertical-align: top;
+}
+.fold .kv,
+.fold .tbl-scroll table {
+  font-size: 12px;
+}
+.fold .tbl-scroll th,
+.fold .tbl-scroll td {
+  padding: 4px 8px;
+}
+.ag-ctx .ag-unknown {
+  display: block;
+}

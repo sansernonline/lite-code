@@ -9,7 +9,7 @@
 //! head outside the file is not built). The OS sandbox (rows 5–6) keeps agents away from both.
 use super::{now_ms, Result, Store};
 use crate::keychain::redact;
-use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -79,6 +79,13 @@ impl Store {
     /// Masks secrets (NFR-SEC-02) before hashing, so the chain covers exactly what is stored.
     pub fn append_audit(&self, e: &AuditEntry) -> Result<i64> {
         let tx = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let seq = self.insert_audit(&tx, e)?;
+        tx.commit()?;
+        Ok(seq)
+    }
+
+    /// `append_audit` inside a transaction the caller already holds.
+    pub(super) fn insert_audit(&self, tx: &Connection, e: &AuditEntry) -> Result<i64> {
         let prev: Option<String> = tx
             .query_row(
                 "SELECT hash FROM audit_events ORDER BY seq DESC LIMIT 1",
@@ -108,9 +115,7 @@ impl Store {
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
             params![row.ts, row.category, row.actor_type, row.actor_ref, row.action, row.target, row.result, row.command_request_id, row.device_id, row.user_id, row.details_json, row.prev_hash, hash],
         )?;
-        let seq = tx.last_insert_rowid();
-        tx.commit()?;
-        Ok(seq)
+        Ok(tx.last_insert_rowid())
     }
 
     pub fn audit_events(&self) -> Result<Vec<AuditRow>> {
@@ -162,7 +167,7 @@ impl Store {
         Ok((issued.unwrap_or(0) != count).then_some(count + 1))
     }
 
-    fn row_hash(&self, r: &AuditRow) -> String {
+    pub(super) fn row_hash(&self, r: &AuditRow) -> String {
         hmac_sha256(self.audit_key.expose().as_bytes(), &chain_message(r))
     }
 }

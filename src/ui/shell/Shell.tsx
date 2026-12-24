@@ -6,6 +6,7 @@ import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS } from "./mock-data";
 import { ChatPage, CONVERSATION_CHAT_ID } from "../chat/ChatPage";
 import { OverviewPanel, useOverviewState, type OverviewState } from "../chat/OverviewPanel";
+import { HistoryPage } from "../obs/HistoryPage";
 import { useMoneySetting } from "../settings/money-setting";
 import { SettingsPage } from "../settings/SettingsPage";
 import { AskPage } from "../status/AskPage";
@@ -164,6 +165,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
               onGo={go}
             />
           </main>
+        ) : view === "hist" ? (
+          <main className="body" tabIndex={-1}>
+            <HistoryPage money={money} onGo={go} />
+          </main>
         ) : view === "legend" ? (
           <main className="body" tabIndex={-1}>
             <LegendPage />
@@ -177,6 +182,9 @@ export function Shell({ themeController }: { themeController: ThemeController })
       </div>
       {view === "home" && overview !== "closed" && (
         <OverviewPanel
+          key={chatId ?? "new"}
+          chatId={chatId ?? ""}
+          money={money}
           state={overview}
           hasWork={chatId === CONVERSATION_CHAT_ID}
           paused={pausedTask}

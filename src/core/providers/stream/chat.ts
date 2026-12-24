@@ -1,4 +1,5 @@
 /** One request, one attempt: retry and fallback belong to routing (FR-MDL-09). Failures arrive as events. */
+import { estimateTokens, startRecord, type Recorder } from "../../obs/record";
 import type { CanonicalRequest } from "../../schema/content";
 import { ADAPTERS, prepare } from "../adapters";
 import type { Adapter, Capabilities, Decoder } from "../adapters";
@@ -25,6 +26,10 @@ export interface ChatDeps {
   /** Longest silence, before the first byte or between two. */
   idleTimeoutMs?: number;
   signal?: AbortSignal;
+  /** Who to record the request as (FR-OBS-01). */
+  record?: Recorder;
+  /** Called when the request leaves. */
+  onSend?: () => void;
 }
 
 const IDLE_TIMEOUT_MS = 60_000;
@@ -37,14 +42,26 @@ export async function* streamChat(
 ): AsyncGenerator<StreamEvent> {
   if (deps.signal?.aborted) return void (yield { type: "cancelled" });
   // However the abort surfaced (no response, broken body), a failure after the user stopped is the user stopping.
-  for await (const event of attempt(target, request, deps))
-    yield event.type === "error" && deps.signal?.aborted ? { type: "cancelled" } : event;
+  const record = startRecord(deps.record);
+  try {
+    for await (const raw of attempt(target, request, deps, record)) {
+      const event: StreamEvent = raw.type === "error" && deps.signal?.aborted ? { type: "cancelled" } : raw;
+      record.see(event);
+      yield event;
+    }
+  } catch (error) {
+    record.failed();
+    throw error;
+  } finally {
+    await record.finish();
+  }
 }
 
 async function* attempt(
   target: ChatTarget,
   request: CanonicalRequest,
-  { client, idleTimeoutMs = IDLE_TIMEOUT_MS, signal }: ChatDeps,
+  { client, idleTimeoutMs = IDLE_TIMEOUT_MS, signal, onSend }: ChatDeps,
+  record: ReturnType<typeof startRecord>,
 ): AsyncGenerator<StreamEvent> {
   const { connection, model, quirks = {}, capabilities } = target;
   const adapter: Adapter = ADAPTERS[connection.dialect];
@@ -64,6 +81,8 @@ async function* attempt(
   const keep = (error: unknown) => void (failure = error);
   try {
     const payload = JSON.stringify(body);
+    record.sent(estimateTokens(payload.length));
+    onSend?.();
     const response = await callProvider(client, connection, {
       path,
       body: payload,
@@ -83,9 +102,6 @@ async function* attempt(
     idle.abort();
   }
 }
-
-// simple: 4 characters per token; low for Thai. Replace with a real tokenizer when budgets depend on it.
-const estimateTokens = (chars: number) => Math.ceil(chars / 4);
 
 async function* decodeBody(
   body: ReadableStream<Uint8Array>,

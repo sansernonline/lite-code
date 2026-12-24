@@ -2,7 +2,7 @@ use super::*;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-const KEY: &str = "conn/c1/api-key";
+const KEY: &str = "conn/0198a000-0000-7000-8000-0000000000c1/api-key";
 // Split so the repo scan (TC-NFR-006) finds no key-shaped literal.
 const SECRET: &str = concat!("sk-", "FAKE-TESTKEY-1234567890");
 
@@ -55,6 +55,8 @@ impl Drop for TestStore {
         let _ = self.0.delete(KEY);
     }
 }
+
+const ID: &str = "0198a000-0000-7000-8000-0000000000c1";
 
 #[test]
 #[cfg_attr(
@@ -163,7 +165,7 @@ fn nfr_sec_02_tc_nfr_060_hint_hides_a_short_secret() {
 fn nfr_sec_01_set_connection_secret_stores_under_the_conn_key_and_returns_only_a_hint() {
     let store = MemoryStore::default();
 
-    let result = set_connection_secret(&store, "c1", &format!("  {SECRET}\n")).unwrap();
+    let result = set_connection_secret(&store, ID, &format!("  {SECRET}\n")).unwrap();
 
     assert_eq!(store.get(KEY).unwrap().unwrap().expose(), SECRET);
     assert_eq!(
@@ -187,11 +189,11 @@ fn nfr_sec_01_set_connection_secret_rejects_empty_and_oversized_secrets() {
     let store = MemoryStore::default();
 
     assert_eq!(
-        set_connection_secret(&store, "c1", "  ").unwrap_err(),
+        set_connection_secret(&store, ID, "  ").unwrap_err(),
         KeychainError::InvalidSecret
     );
     assert_eq!(
-        set_connection_secret(&store, "c1", &"x".repeat(MAX_SECRET_CHARS + 1)).unwrap_err(),
+        set_connection_secret(&store, ID, &"x".repeat(MAX_SECRET_CHARS + 1)).unwrap_err(),
         KeychainError::InvalidSecret
     );
 }
@@ -209,7 +211,7 @@ fn nfr_sec_02_tc_nfr_007_serialized_error_is_a_code_without_the_secret() {
 fn nfr_sec_01_tc_nfr_006_rejects_a_secret_over_the_os_blob_limit_as_invalid_secret() {
     let store = MemoryStore::default();
 
-    let result = set_connection_secret(&store, "c1", &"😀".repeat(MAX_SECRET_CHARS));
+    let result = set_connection_secret(&store, ID, &"😀".repeat(MAX_SECRET_CHARS));
 
     assert_eq!(result.unwrap_err(), KeychainError::InvalidSecret);
 }
@@ -228,7 +230,7 @@ fn nfr_sec_01_tc_nfr_006_os_keychain_stores_a_non_bmp_secret_at_the_size_limit()
     let s = TestStore::new("nonbmp");
     let secret = "😀".repeat(MAX_SECRET_UTF16_UNITS / 2);
 
-    set_connection_secret(&*s, "c1", &secret).unwrap();
+    set_connection_secret(&*s, ID, &secret).unwrap();
 
     assert_eq!(s.get(KEY).unwrap().unwrap().expose(), secret);
 }

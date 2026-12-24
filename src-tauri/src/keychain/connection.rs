@@ -1,5 +1,6 @@
 use super::{KeychainError, SecretStore};
 use serde::Serialize;
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 /// Product limit, in code points (the same unit `maskSecret` in mask.ts counts).
@@ -9,7 +10,6 @@ pub const MAX_SECRET_UTF16_UNITS: usize = 1280;
 // Service names from DATA-DICTIONARY 9.1: secrets saved before the 2026-12-14 rename sit under the old name.
 const SERVICE: &str = "lite-code";
 const LEGACY_SERVICE: &str = "agent-desk";
-const MAX_ID_CHARS: usize = 64;
 const MIN_HINT_SECRET_CHARS: usize = 12;
 const HINT_CHARS: usize = 4;
 
@@ -38,7 +38,7 @@ pub fn set_connection_secret(
     secret: &str,
 ) -> Result<SecretSet, KeychainError> {
     let secret = secret.trim();
-    if !is_valid_id(connection_id) {
+    if !is_connection_id(connection_id) {
         return Err(KeychainError::InvalidKey);
     }
     if !is_valid_secret(secret) {
@@ -70,11 +70,10 @@ fn is_valid_secret(secret: &str) -> bool {
         && secret.encode_utf16().count() <= MAX_SECRET_UTF16_UNITS
 }
 
-fn is_valid_id(id: &str) -> bool {
-    (1..=MAX_ID_CHARS).contains(&id.len())
-        && id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+/// Only the form the app writes. Windows entry names ignore case, so any other spelling of an id
+/// would name the same key from a record that does not own it.
+pub(crate) fn is_connection_id(id: &str) -> bool {
+    Uuid::parse_str(id).is_ok_and(|parsed| parsed.to_string() == id)
 }
 
 #[tauri::command]

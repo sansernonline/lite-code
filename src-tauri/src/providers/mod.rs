@@ -9,7 +9,7 @@ mod target;
 pub use client::{Limits, Providers, Reply, Request};
 pub use record::{
     add_connection, confirm_connection, list_connections, remove_connection, remove_unfinished,
-    target_for, ConnectionSummary, NewConnection,
+    renew_ids, target_for, vet_imported, ConnectionSummary, NewConnection,
 };
 pub use target::Target;
 

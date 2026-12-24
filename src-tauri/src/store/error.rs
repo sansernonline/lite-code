@@ -2,6 +2,15 @@ use crate::keychain::KeychainError;
 use rusqlite::ErrorCode;
 use serde::{Serialize, Serializer};
 
+/// Which limit of an archive was passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Limit {
+    File,
+    Line,
+    Rows,
+    Connections,
+}
+
 /// Like `KeychainError`, only a code crosses out: SQLite and OS messages can quote row content (S2) or paths.
 /// The cause is kept as the I/O kind or SQLite extended result code, never as message text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,6 +21,10 @@ pub enum StoreError {
     KeyMismatch,
     AppendOnly,
     InvalidRecord,
+    /// The file to import is not a whole, well-formed archive.
+    InvalidArchive,
+    ArchiveVersion,
+    ArchiveTooLarge(Limit),
     MigrationTampered,
     /// Written by a newer app version; opening it could corrupt what that version added.
     SchemaTooNew,
@@ -28,6 +41,12 @@ impl StoreError {
             Self::KeyMismatch => "db_key_mismatch",
             Self::AppendOnly => "raw_log_append_only",
             Self::InvalidRecord => "invalid_record",
+            Self::InvalidArchive => "invalid_archive",
+            Self::ArchiveVersion => "archive_version",
+            Self::ArchiveTooLarge(Limit::File) => "archive_too_large",
+            Self::ArchiveTooLarge(Limit::Line) => "archive_line_too_long",
+            Self::ArchiveTooLarge(Limit::Rows) => "archive_too_many_rows",
+            Self::ArchiveTooLarge(Limit::Connections) => "archive_too_many_connections",
             Self::MigrationTampered => "migration_tampered",
             Self::SchemaTooNew => "db_schema_too_new",
             Self::Io(_) => "db_io_failed",
@@ -72,7 +91,7 @@ impl From<rusqlite::Error> for StoreError {
             ErrorCode::ConstraintViolation
                 if matches!(
                     msg.as_deref(),
-                    Some("raw_log_append_only" | "audit_append_only")
+                    Some("raw_log_append_only" | "audit_append_only" | "usage_append_only")
                 ) =>
             {
                 Self::AppendOnly

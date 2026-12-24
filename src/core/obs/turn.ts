@@ -1,0 +1,61 @@
+/** One turn with its trace (FR-OBS-06). The router, context builder and masker give the plan. */
+import type { createLogger } from "../log";
+import type { CanonicalRequest } from "../schema/content";
+import type { StreamEvent } from "../providers/stream/events";
+import type { ContextPart, MaskCount, TraceInput } from "./store";
+
+export const COMPACTION_FAILED =
+  "สรุปบริบทไม่สำเร็จ จึงยังไม่ได้ส่ง — ข้อความทั้งหมดยังอยู่ครบ ลองใหม่ หรือเลือกโมเดลที่หน้าต่างบริบทใหญ่กว่า";
+
+export interface TurnPlan {
+  turnId: string;
+  routingRule: string;
+  /** Host and account, as shown to the user. */
+  destination: string;
+  context: ContextPart[];
+  masking: MaskCount[];
+  /** The request to send, summarised when the window needs it; rejects when the summary fails. */
+  compact: () => Promise<CanonicalRequest>;
+  /** The user's stop button. */
+  signal?: AbortSignal;
+}
+
+export interface TraceDeps {
+  saveTrace: (turnId: string, trace: TraceInput) => Promise<void>;
+  log: Pick<ReturnType<typeof createLogger>, "error">;
+}
+
+export async function* tracedTurn(
+  plan: TurnPlan,
+  /** `onSend` is called when a request really leaves (`ChatDeps.onSend`). */
+  send: (request: CanonicalRequest, onSend: () => void) => AsyncIterable<StreamEvent>,
+  { saveTrace, log }: TraceDeps,
+): AsyncGenerator<StreamEvent> {
+  const { turnId, routingRule, context, masking, signal } = plan;
+  const trace: TraceInput = { routingRule, destinations: [], context, masking, status: "cancelled", errorCode: null };
+  try {
+    let request: CanonicalRequest | undefined;
+    try {
+      request = await plan.compact();
+    } catch (error) {
+      if (signal?.aborted) return void (yield { type: "cancelled" });
+      [trace.status, trace.errorCode] = ["error", "compaction_failed"];
+      log.error("context summary failed, nothing sent", { turnId, cause: String(error) });
+      yield { type: "error", errorClass: "context_too_long", message: COMPACTION_FAILED, isRetryable: false };
+      return;
+    }
+    if (signal?.aborted) return void (yield { type: "cancelled" });
+    const onSend = () => void (trace.destinations = [plan.destination]);
+    for await (const event of send(request, onSend)) {
+      if (event.type === "done") trace.status = "done";
+      if (event.type === "error") [trace.status, trace.errorCode] = ["error", event.errorClass];
+      yield event;
+    }
+  } catch (error) {
+    // The same words as the usage record of this request (`startRecord`).
+    [trace.status, trace.errorCode] = ["error", "bad_response"];
+    throw error;
+  } finally {
+    await saveTrace(turnId, trace).catch((error) => log.error("turn trace not saved", { code: String(error) }));
+  }
+}

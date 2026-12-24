@@ -6,7 +6,7 @@ mod migrate;
 mod os;
 mod redact;
 
-pub(crate) use connection::{api_key_entry, app_secret_store};
+pub(crate) use connection::{api_key_entry, app_secret_store, is_connection_id};
 pub use connection::{
     connection_set_secret, secret_hint, set_connection_secret, SecretSet, MAX_SECRET_CHARS,
     MAX_SECRET_UTF16_UNITS,

@@ -1,0 +1,58 @@
+//! Export and import of all data (FR-DATA-02). One file, one JSON value per line: a header, a line
+//! per row, and an end line with the row count, so a cut file is noticed. It is not encrypted, and
+//! it holds no key: keys live in the keychain, which nothing here reads.
+mod audit;
+mod export;
+mod import;
+mod read;
+mod rows;
+
+pub use export::ExportReport;
+pub use import::{ImportMode, ImportReport, ImportedConnection};
+
+/// Every table that holds data, parents before children. A test fails when the schema has one more.
+pub const ARCHIVE_TABLES: &[&str] = &[
+    "workspaces",
+    "conversations",
+    "messages",
+    "turns",
+    "context_items",
+    "drafts",
+    "context_ledger_entries",
+    "redaction_events",
+    "connections",
+    "usage_records",
+    "audit_events",
+];
+
+const FORMAT: &str = "lite-code-archive";
+const SCHEMA_VERSION: i64 = 1;
+// Export refuses whatever passes one of these, so no file is made that cannot be read back.
+const MAX_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
+const MAX_ROWS: u64 = 1_000_000;
+const MAX_CONNECTIONS: u64 = 100;
+
+struct Column {
+    name: String,
+    is_integer: bool,
+    is_required: bool,
+    is_key: bool,
+}
+
+/// Read from the database, so a column added by a later migration is carried without a change here.
+fn columns(conn: &rusqlite::Connection, table: &str) -> super::Result<Vec<Column>> {
+    let mut stmt =
+        conn.prepare("SELECT name, type, \"notnull\", pk FROM pragma_table_info(?1) ORDER BY cid")?;
+    let rows = stmt.query_map([table], |r| {
+        let kind: String = r.get(1)?;
+        let is_key = r.get::<_, i64>(3)? > 0;
+        Ok(Column {
+            name: r.get(0)?,
+            is_integer: kind == "INTEGER",
+            is_required: r.get::<_, bool>(2)? || is_key,
+            is_key,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}

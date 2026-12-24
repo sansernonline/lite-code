@@ -38,14 +38,22 @@ pub async fn connection_add(
 static ASKING: Mutex<()> = Mutex::new(());
 
 fn ask_to_send(destination: &str) -> bool {
+    ask_to_send_over(0, destination)
+}
+
+/// `owner` is the window the question belongs to; 0 for none.
+pub(crate) fn ask_to_send_over(owner: isize, destination: &str) -> bool {
     let Ok(_only) = ASKING.try_lock() else {
         return false;
     };
-    dialog::confirm(&format!(
-        "อนุญาตให้ Lite Code ส่งข้อความไปยังปลายทางนี้หรือไม่\n\n{destination}\n\n\
+    dialog::confirm_over(
+        owner,
+        &format!(
+            "อนุญาตให้ Lite Code ส่งข้อความไปยังปลายทางนี้หรือไม่\n\n{destination}\n\n\
          ข้อความในบทสนทนาที่ใช้การเชื่อมต่อนี้จะถูกส่งไปที่นั่น\n\
          ถ้าคุณไม่ได้เพิ่มที่อยู่นี้เอง ให้ตอบ No"
-    ))
+        ),
+    )
 }
 
 #[tauri::command(async)]

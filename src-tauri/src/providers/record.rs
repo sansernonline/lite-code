@@ -2,15 +2,17 @@
 //! passed; a record that never got there is removed with its key at the next start.
 use super::preset::{data_route_for, is_allowed_base_url, profile, unknown_destination, Scheme};
 use super::{CallError, Target};
-use crate::keychain::{api_key_entry, secret_hint, Secret, SecretStore};
-use crate::store::{ConnectionRow, Store, StoreError};
+use crate::keychain::{api_key_entry, is_connection_id, secret_hint, Secret, SecretStore};
+use crate::store::{ConnectionRow, ImportedConnection, Store, StoreError};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, MutexGuard};
+use url::Url;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
 const MAX_NAME_CHARS: usize = 100;
+const MAX_PRESET_ID_CHARS: usize = 100;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +57,13 @@ pub fn add_connection(
     if name.is_empty() || name.chars().count() > MAX_NAME_CHARS {
         return Err("invalid_name".into());
     }
+    let is_long_preset = new
+        .preset_id
+        .as_ref()
+        .is_some_and(|id| id.len() > MAX_PRESET_ID_CHARS);
+    if is_long_preset {
+        return Err("invalid_dialect".into());
+    }
     let preset = profile(&new.dialect, new.preset_id.as_deref()).ok_or("invalid_dialect")?;
     let data_route = data_route_for(base_url, &preset.default_data_route);
     if !is_allowed_base_url(base_url, &data_route) {
@@ -92,6 +101,77 @@ pub fn add_connection(
     Ok(row.id)
 }
 
+/// A connection from a file is held to the rules of a new one: the same address check, the route
+/// decided here, and the user's Yes for a destination nobody vouched for. The first No also refuses
+/// the unknown destinations after it, so a file cannot bury the user in questions. A connection that
+/// is already `here`, unchanged, was agreed to before.
+pub fn vet_imported(
+    found: Vec<ImportedConnection>,
+    here: &[ConnectionRow],
+    mut ask: impl FnMut(&str) -> bool,
+) -> Result<Vec<ImportedConnection>, String> {
+    let mut accepted = Vec::new();
+    let mut has_refused = false;
+    for mut connection in found {
+        let row = &mut connection.row;
+        let preset = profile(&row.dialect, row.preset_id.as_deref()).ok_or("invalid_archive")?;
+        row.data_route = data_route_for(&row.base_url, &preset.default_data_route);
+        let is_named = !row.name.trim().is_empty() && row.name.chars().count() <= MAX_NAME_CHARS;
+        let is_valid = is_connection_id(&row.id)
+            && is_named
+            && is_allowed_base_url(&row.base_url, &row.data_route);
+        if !is_valid {
+            return Err("invalid_archive".into());
+        }
+        let is_known = here.iter().any(|h| is_same_connection(h, row));
+        if let Some(destination) = unknown_destination(&row.base_url).filter(|_| !is_known) {
+            has_refused = has_refused || !ask(&destination);
+            if has_refused {
+                continue;
+            }
+        }
+        accepted.push(connection);
+    }
+    Ok(accepted)
+}
+
+/// An imported connection keeps its id only when that cannot put a stored key behind another
+/// destination: the same connection is here, or nothing here has the id and no key is under it.
+/// Otherwise it gets a new id, so no key has to be deleted before the import is committed.
+pub fn renew_ids(
+    connections: &mut [ImportedConnection],
+    here: &[ConnectionRow],
+    secrets: &dyn SecretStore,
+) -> Result<(), String> {
+    for ImportedConnection { row, .. } in connections {
+        let is_safe = match here.iter().find(|h| h.id == row.id) {
+            Some(local) => is_same_connection(local, row),
+            None => secrets
+                .get(&api_key_entry(&row.id))
+                .map_err(|e| e.to_string())?
+                .is_none(),
+        };
+        if !is_safe {
+            row.id = Uuid::now_v7().to_string();
+        }
+    }
+    Ok(())
+}
+
+/// A finished record that sends the same key to the same address. The path counts: one host can
+/// serve several accounts.
+fn is_same_connection(local: &ConnectionRow, other: &ConnectionRow) -> bool {
+    let address = |row: &ConnectionRow| {
+        let url = Url::parse(row.base_url.trim_end_matches('/'));
+        url.map(String::from).ok()
+    };
+    local.status_checked_at.is_some()
+        && local.id == other.id
+        && local.dialect == other.dialect
+        && local.preset_id == other.preset_id
+        && address(local).is_some_and(|a| Some(a) == address(other))
+}
+
 /// Only a connection that passed its test is kept (API-SPEC 4.3.3).
 pub fn confirm_connection(store: &Mutex<Store>, id: &str, status: &str) -> Result<(), String> {
     if !matches!(status, "ready" | "quota_low") {
@@ -107,7 +187,9 @@ pub fn remove_connection(
     secrets: &dyn SecretStore,
     id: &str,
 ) -> Result<(), String> {
-    Uuid::parse_str(id).map_err(|_| "unknown_connection")?;
+    if !is_connection_id(id) {
+        return Err("unknown_connection".into());
+    }
     secrets
         .delete(&api_key_entry(id))
         .map_err(|e| e.to_string())?;
@@ -140,12 +222,14 @@ pub fn list_connections(
         .collect()
 }
 
+/// One key that cannot be deleted does not keep the others.
 pub fn remove_unfinished(store: &Mutex<Store>, secrets: &dyn SecretStore) -> Result<(), String> {
     let rows = locked(store).connections().map_err(code)?;
+    let mut result = Ok(());
     for row in rows.iter().filter(|row| row.status_checked_at.is_none()) {
-        remove_connection(store, secrets, &row.id)?;
+        result = result.and(remove_connection(store, secrets, &row.id));
     }
-    Ok(())
+    result
 }
 
 pub fn target_for(

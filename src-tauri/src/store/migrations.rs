@@ -35,6 +35,8 @@ pub const MIGRATIONS: &[Migration] = &[
     },
     entity!(8, "connection"),
     entity!(9, "conversation-params"),
+    entity!(10, "usage-record"),
+    entity!(11, "turn-trace"),
 ];
 
 // FR-CTX-20 and FR-EXEC-15 rest on these; a database missing one was tampered with.
@@ -45,6 +47,9 @@ const REQUIRED_TRIGGERS: &[(&str, &str)] = &[
     ("audit-event", "audit_events_append_only_insert"),
     ("audit-event", "audit_events_append_only_update"),
     ("audit-event", "audit_events_append_only_delete"),
+    ("usage-record", "usage_records_append_only_insert"),
+    ("usage-record", "usage_records_append_only_update"),
+    ("usage-record", "usage_records_append_only_delete"),
 ];
 
 const BOOTSTRAP: &str = "CREATE TABLE IF NOT EXISTS schema_migrations (

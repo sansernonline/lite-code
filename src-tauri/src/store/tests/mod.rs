@@ -4,12 +4,14 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+mod archive;
 mod autosave;
 mod encryption;
 mod migrations;
 mod network;
 mod params;
 mod raw_log;
+pub(crate) mod usage;
 
 pub const DB_KEY: &str = "db/master-key";
 

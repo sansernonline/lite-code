@@ -23,6 +23,7 @@ const BUNDLED: &[(&str, &str)] = bundled_files!(
 );
 /// The longest name DNS allows.
 const MAX_HOST_CHARS: usize = 253;
+const MAX_URL_BYTES: usize = 2048;
 const LOCAL_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -121,5 +122,6 @@ pub fn is_allowed_base_url(text: &str, data_route: &str) -> bool {
         || url.fragment().is_some();
     let is_long = url.host_str().is_some_and(|h| h.len() > MAX_HOST_CHARS);
     let is_local_http = url.scheme() == "http" && data_route == "on_device" && is_local(&url);
-    !has_extras && !is_long && (url.scheme() == "https" || is_local_http)
+    let is_allowed_scheme = url.scheme() == "https" || is_local_http;
+    text.len() <= MAX_URL_BYTES && !has_extras && !is_long && is_allowed_scheme
 }

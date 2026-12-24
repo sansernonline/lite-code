@@ -1,0 +1,73 @@
+/** Usage records and turn traces, as the Rust core stores and returns them (src-tauri/src/obs.rs). */
+import type { Invoke } from "../secrets";
+import type { LedgerCategory } from "../schema/context-item";
+import type { TurnStatus } from "../schema/turn";
+import type { UsageRecord } from "./record";
+
+export interface UsageRow {
+  id: string;
+  conversationId: string | null;
+  turnId: string | null;
+  routeId: string | null;
+  routeLabel: string;
+  modelLabel: string;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  estimated: boolean;
+  /** `null`: the price was unknown. */
+  costUsdMicros: number | null;
+  ttftMs: number | null;
+  totalMs: number | null;
+  status: "ok" | "error" | "cancelled";
+  createdAt: number;
+}
+
+export interface ModelCost {
+  modelLabel: string;
+  requests: number;
+  costUsdMicros: number;
+  unknownCost: number;
+}
+
+export interface ContextPart {
+  category: LedgerCategory;
+  tokens: number;
+  itemCount: number;
+}
+
+/** What the masker reports: never the values themselves. */
+export interface MaskCount {
+  kind: "api_key" | "email" | "thai_national_id" | "other";
+  count: number;
+}
+
+export interface TraceInput {
+  routingRule: string;
+  destinations: string[];
+  context: ContextPart[];
+  masking: MaskCount[];
+  status: TurnStatus;
+  errorCode: string | null;
+}
+
+export interface TurnTrace extends Omit<TraceInput, "routingRule"> {
+  turnId: string;
+  routingRule: string | null;
+  requests: UsageRow[];
+}
+
+export interface ObsReader {
+  costByModel(conversationId: string): Promise<ModelCost[]>;
+  requests(limit: number): Promise<UsageRow[]>;
+  traces(conversationId: string): Promise<TurnTrace[]>;
+}
+
+export function tauriObs(invoke: Invoke) {
+  return {
+    costByModel: (conversationId: string) => invoke("usage_cost_by_model", { conversationId }) as Promise<ModelCost[]>,
+    requests: (limit: number) => invoke("usage_record_list", { limit }) as Promise<UsageRow[]>,
+    traces: (conversationId: string) => invoke("turn_trace_list", { conversationId }) as Promise<TurnTrace[]>,
+    addUsage: async (record: UsageRecord) => void (await invoke("usage_record_add", { record })),
+    saveTrace: async (turnId: string, trace: TraceInput) => void (await invoke("turn_trace_save", { turnId, trace })),
+  };
+}

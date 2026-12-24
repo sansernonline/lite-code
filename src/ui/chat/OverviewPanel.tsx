@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react";
+import { appObs } from "../obs/app-obs";
+import { ChatDetail } from "../obs/ChatDetail";
+import { costSummary } from "../obs/CostTable";
+import { USAGE_RECORDED } from "../../core/obs/record";
+import { useLoad } from "../obs/use-load";
+import type { MoneySetting } from "./logic/currency";
 import { STATUS_CATALOG } from "../../core/status/catalog";
 import type { WorkStatus } from "../../core/status/models";
 import { Icon } from "../shell/icons";
@@ -32,10 +38,9 @@ const OVERVIEW = {
     { id: "W1", label: "W1 · ย้าย domain layer", status: "queued" as WorkStatus },
     { id: "W3", label: "W3 · Stripe webhook", status: "queued" as WorkStatus },
   ],
-  context: { percent: 12, costThb: "2.10" },
+  contextPercent: 12,
 };
 const DOC_ICON: Record<string, ChatIconName> = { plan: "doc", tasks: "queue", summary: "spark" };
-const EMPTY_CONTEXT = { percent: 0, costThb: "0.00" };
 
 type RowProps = {
   icon: ChatIconName;
@@ -83,6 +88,8 @@ function Ring({ percent }: { percent: number }) {
 export type PausedTask = { notice?: string; onResume: () => void };
 
 type Props = {
+  chatId: string;
+  money: MoneySetting;
   state: Exclude<OverviewState, "closed">;
   hasWork: boolean;
   paused?: PausedTask;
@@ -91,7 +98,14 @@ type Props = {
   onGo: (page: string) => void;
 };
 
-export function OverviewPanel({ state, hasWork, paused, shortcut, onState, onGo }: Props) {
+export function OverviewPanel({ chatId, money, state, hasWork, paused, shortcut, onState, onGo }: Props) {
+  const [isDetail, setIsDetail] = useState(false);
+  // Read again on each open of the detail view, so it never shows a figure from before the last message.
+  const cost = useLoad(() => appObs().costByModel(chatId), `${chatId} ${isDetail}`);
+  useEffect(() => {
+    window.addEventListener(USAGE_RECORDED, cost.reload);
+    return () => window.removeEventListener(USAGE_RECORDED, cost.reload);
+  }, [cost.reload]);
   if (state === "mini") {
     return (
       <aside className="hins insmini" aria-label="แผงภาพรวม (ย่อ)">
@@ -107,7 +121,21 @@ export function OverviewPanel({ state, hasWork, paused, shortcut, onState, onGo 
       </aside>
     );
   }
-  const context = hasWork ? OVERVIEW.context : EMPTY_CONTEXT;
+  const percent = hasWork ? OVERVIEW.contextPercent : 0;
+  const total = costSummary(cost.data, money);
+  if (isDetail) {
+    return (
+      <aside className="hins ag-ov" aria-label="ภาพรวม">
+        <div className="insh">
+          <button type="button" className="btn sm ghost" onClick={() => setIsDetail(false)}>
+            ‹ ภาพรวม
+          </button>
+          <b>รายละเอียด</b>
+        </div>
+        <ChatDetail chatId={chatId} money={money} models={cost.data} isFailed={cost.isFailed} onGo={onGo} />
+      </aside>
+    );
+  }
   return (
     <aside className="hins ag-ov" aria-label="ภาพรวม">
       <div className="insh">
@@ -184,10 +212,14 @@ export function OverviewPanel({ state, hasWork, paused, shortcut, onState, onGo 
         </>
       )}
       <div className="ag-ctx">
-        <Ring percent={context.percent} />
+        <Ring percent={percent} />
         <span>
-          บริบท {context.percent}% · ฿{context.costThb}
+          บริบท {percent}% · {total.text}
+          {total.hint && <small className="ag-unknown">{total.hint}</small>}
         </span>
+        <button type="button" className="btn sm ghost" onClick={() => setIsDetail(true)}>
+          รายละเอียด
+        </button>
       </div>
     </aside>
   );

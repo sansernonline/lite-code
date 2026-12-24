@@ -1,5 +1,6 @@
 //! Encrypted local store (NFR-SEC-03, FR-DATA-01): SQLCipher, key only in the OS keychain.
 //! Opens no socket and makes no network call (FR-DATA-05, FR-OBS-05).
+mod archive;
 mod audit_log;
 mod autosave;
 mod connections;
@@ -8,16 +9,21 @@ mod key;
 mod migrations;
 mod params;
 mod raw_log;
+mod trace;
+mod usage;
 mod working_context;
 
+pub use archive::{ExportReport, ImportMode, ImportReport, ImportedConnection, ARCHIVE_TABLES};
 #[cfg(test)]
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
 pub use connections::ConnectionRow;
-pub use error::StoreError;
+pub use error::{Limit, StoreError};
 pub use params::MAX_PARAMS_BYTES;
 pub use raw_log::{Message, NewMessage};
+pub use trace::{ContextPart, MaskCount, TraceInput, TurnTrace};
+pub use usage::{ModelCost, NewUsage, UsageRow};
 pub use working_context::ContextItem;
 
 use crate::keychain::{Secret, SecretStore};

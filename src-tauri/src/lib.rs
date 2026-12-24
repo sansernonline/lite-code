@@ -1,6 +1,9 @@
+mod data;
 mod dialog;
+mod file_dialog;
 pub mod fs;
 pub mod keychain;
+mod obs;
 pub mod policy;
 pub mod proc;
 pub mod providers;
@@ -36,7 +39,14 @@ pub fn run() {
             providers::commands::provider_ack,
             policy::command::command_simulate,
             proc::command::emergency_stop,
-            proc::command::resume_all
+            proc::command::resume_all,
+            obs::usage_record_add,
+            obs::usage_record_list,
+            obs::usage_cost_by_model,
+            obs::turn_trace_save,
+            obs::turn_trace_list,
+            data::data_export_all,
+            data::data_import_archive
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Lite Code");
