@@ -32,8 +32,12 @@ fn fr_sbx_05_tc_sbx_006_a_link_made_inside_cannot_carry_a_later_write_outside() 
 }
 
 #[test]
-#[ignore = "needs OS backend — row 6a–6c"]
+#[cfg_attr(not(windows), ignore = "needs OS backend — rows 6b–6c")]
 fn fr_sbx_05_tc_sbx_006_on_the_os_backend() {
+    let _one_at_a_time = crate::sandbox::tests::os_backend_lock();
+    if !crate::sandbox::tests::os_backend_ready("fr_sbx_05_tc_sbx_006_on_the_os_backend") {
+        return;
+    }
     link_made_inside_cannot_carry_a_write_outside(platform_backend().as_ref());
 }
 

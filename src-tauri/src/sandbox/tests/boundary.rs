@@ -30,8 +30,12 @@ fn fr_sbx_01_tc_sbx_002_a_command_the_text_layer_let_through_is_still_stopped_by
 }
 
 #[test]
-#[ignore = "needs OS backend — row 6a–6c"]
+#[cfg_attr(not(windows), ignore = "needs OS backend — rows 6b–6c")]
 fn fr_sbx_01_tc_sbx_002_on_the_os_backend() {
+    let _one_at_a_time = crate::sandbox::tests::os_backend_lock();
+    if !crate::sandbox::tests::os_backend_ready("fr_sbx_01_tc_sbx_002_on_the_os_backend") {
+        return;
+    }
     text_layer_bypass_is_stopped_by_the_sandbox(platform_backend().as_ref());
 }
 
@@ -103,6 +107,9 @@ fn fr_sbx_01_the_contract_names_its_mechanism_and_can_be_shared_across_threads()
 
     shared(backend.as_ref());
 
+    if cfg!(windows) {
+        return; // Windows has its backend (row 6a): TC-SBX-013 in `sandbox::windows::tests`.
+    }
     assert_eq!(backend.mechanism(), None);
     assert!(matches!(
         backend.status(),

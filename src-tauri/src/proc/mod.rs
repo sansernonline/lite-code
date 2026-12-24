@@ -17,6 +17,8 @@ pub use runner::{ExecError, ProcessInfo, Runner, StopReport};
 pub use scope::ExecTool;
 pub use stop::Stop;
 pub use tree::run_tree;
+#[cfg(windows)]
+pub use tree::{run_tree_confined, run_tree_suspended, Suspended};
 
 #[cfg(test)]
 mod tests;

@@ -19,6 +19,7 @@ pub use backend::{
 pub use fake::{FakeBackend, REMEDY};
 pub use launcher::{Gate, Job, Launcher, Mode, Refusal, Work};
 pub use network::NetAllowlist;
+pub(crate) use paths::completes_repo;
 pub use paths::{FsRules, WriteRoots};
 pub use profile::{Outbound, Profile, SecretBinding};
 pub use switch::{DisableRefused, OrgPolicy, SandboxSwitch};

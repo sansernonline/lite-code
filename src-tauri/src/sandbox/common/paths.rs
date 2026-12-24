@@ -290,7 +290,7 @@ fn protected_for_process(real: &Path) -> bool {
 /// G2: a folder with `HEAD` + `objects/` + `refs/` (or `HEAD` + `commondir`) is a repository git
 /// finds by walking up from a subfolder, and its `config` runs programs. Any part of the path that
 /// would complete that shape in its folder is refused, whichever part comes last.
-fn completes_repo(real: &Path, root: &Path) -> bool {
+pub(crate) fn completes_repo(real: &Path, root: &Path) -> bool {
     real.ancestors()
         .take_while(|part| *part != root)
         .any(|part| match (part.parent(), part.file_name()) {

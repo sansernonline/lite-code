@@ -18,8 +18,14 @@ fn is_admin(who_am_i: &str) -> bool {
 }
 
 #[test]
-#[ignore = "needs OS backend — row 6a–6c"]
+#[cfg_attr(not(windows), ignore = "needs OS backend — rows 6b–6c")]
 fn fr_exec_08_tc_exec_011_commands_run_with_least_privilege() {
+    let _one_at_a_time = crate::sandbox::tests::os_backend_lock();
+    if !crate::sandbox::tests::os_backend_ready(
+        "fr_exec_08_tc_exec_011_commands_run_with_least_privilege",
+    ) {
+        return;
+    }
     let world = World::new("exec-011");
     let backend = platform_backend();
     let runner = runner();
@@ -101,8 +107,14 @@ fn fr_exec_08_tc_exec_039_read_only_command_asks_for_no_elevation() {
 }
 
 #[test]
-#[ignore = "needs OS backend — row 6a–6c"]
+#[cfg_attr(not(windows), ignore = "needs OS backend — rows 6b–6c")]
 fn fr_exec_08_tc_exec_039_read_only_command_runs_as_a_normal_user() {
+    let _one_at_a_time = crate::sandbox::tests::os_backend_lock();
+    if !crate::sandbox::tests::os_backend_ready(
+        "fr_exec_08_tc_exec_039_read_only_command_runs_as_a_normal_user",
+    ) {
+        return;
+    }
     let world = World::new("exec-039-os");
     let backend = platform_backend();
     let runner = runner();

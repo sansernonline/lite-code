@@ -4,7 +4,9 @@
 use super::stop::Stop;
 use crate::sandbox::{read_in_background, Run, AFTER_KILL};
 use std::io;
-use std::process::{Child, Command, Stdio};
+#[cfg(windows)]
+use std::os::windows::io::RawHandle;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// How late a command's own exit may be noticed; a stop wakes the wait at once.
@@ -17,8 +19,73 @@ enum End {
     Stopped,
 }
 
+/// Called with the suspended child's process handle and its job, before the child runs.
+#[cfg(windows)]
+pub type Confine<'a> = &'a dyn Fn(RawHandle, RawHandle) -> io::Result<()>;
+
 /// What every backend calls once it has wrapped the command in its sandbox.
-pub fn run_tree(mut command: Command, deadline: Duration, stop: &Stop) -> io::Result<Run> {
+pub fn run_tree(command: Command, deadline: Duration, stop: &Stop) -> io::Result<Run> {
+    start(command, deadline, stop, None)
+}
+
+/// `run_tree` for a backend that confines the child before it runs (Windows: its token, row 6a).
+#[cfg(windows)]
+pub fn run_tree_confined(
+    command: Command,
+    deadline: Duration,
+    stop: &Stop,
+    confine: Confine,
+) -> io::Result<Run> {
+    start(command, deadline, stop, Some(confine))
+}
+
+/// A child another API started suspended (Windows: `CreateProcessWithLogonW`, row 6a), with the
+/// read ends of its output pipes.
+#[cfg(windows)]
+pub struct Suspended {
+    pub process: std::os::windows::io::OwnedHandle,
+    pub thread: std::os::windows::io::OwnedHandle,
+    pub pid: u32,
+    pub stdout: std::fs::File,
+    pub stderr: std::fs::File,
+}
+
+/// `run_tree_confined` for a child that is already made: joined to a new job, confined, resumed.
+#[cfg(windows)]
+pub fn run_tree_suspended(
+    child: Suspended,
+    deadline: Duration,
+    stop: &Stop,
+    confine: Confine,
+) -> io::Result<Run> {
+    use std::os::windows::io::AsRawHandle;
+    let tree = os::adopt(&child, confine)?;
+    stop.note_started(child.pid);
+    let stdout = read_in_background(Some(child.stdout));
+    let stderr = read_in_background(Some(child.stderr));
+    let process = child.process.as_raw_handle();
+    let end = wait_for_end(
+        || Ok(os::has_ended(process)),
+        Instant::now() + deadline,
+        stop,
+    );
+    stop.note_killed(tree.kill());
+    let end = end?;
+    Ok(Run {
+        exit_code: os::exit_code(process).filter(|_| end == End::Exited),
+        stdout: stdout.recv_timeout(AFTER_KILL).unwrap_or_default(),
+        stderr: stderr.recv_timeout(AFTER_KILL).unwrap_or_default(),
+        timed_out: end == End::TimedOut,
+        blocked: Vec::new(),
+    })
+}
+
+#[cfg(windows)]
+type Hook<'a> = Option<Confine<'a>>;
+#[cfg(unix)]
+type Hook<'a> = Option<&'a ()>;
+
+fn start(mut command: Command, deadline: Duration, stop: &Stop, hook: Hook) -> io::Result<Run> {
     if stop.is_fired() {
         return Err(io::Error::new(io::ErrorKind::Interrupted, "stopped"));
     }
@@ -26,11 +93,12 @@ pub fn run_tree(mut command: Command, deadline: Duration, stop: &Stop) -> io::Re
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, tree) = os::spawn(&mut command)?;
+    let (mut child, tree) = os::spawn(&mut command, hook)?;
     stop.note_started(child.id());
     let stdout = read_in_background(child.stdout.take());
     let stderr = read_in_background(child.stderr.take());
-    let end = wait_for_end(&mut child, Instant::now() + deadline, stop);
+    let exited = || child.try_wait().map(|status| status.is_some());
+    let end = wait_for_end(exited, Instant::now() + deadline, stop);
     stop.note_killed(tree.kill());
     let status = child.wait()?;
     let end = end?;
@@ -43,9 +111,13 @@ pub fn run_tree(mut command: Command, deadline: Duration, stop: &Stop) -> io::Re
     })
 }
 
-fn wait_for_end(child: &mut Child, deadline: Instant, stop: &Stop) -> io::Result<End> {
+fn wait_for_end(
+    mut exited: impl FnMut() -> io::Result<bool>,
+    deadline: Instant,
+    stop: &Stop,
+) -> io::Result<End> {
     loop {
-        if child.try_wait()?.is_some() {
+        if exited()? {
             return Ok(End::Exited);
         }
         let left = deadline.saturating_duration_since(Instant::now());
@@ -116,6 +188,45 @@ mod os {
         fn AssignProcessToJobObject(job: Handle, process: Handle) -> i32;
         fn TerminateJobObject(job: Handle, exit_code: u32) -> i32;
         fn CloseHandle(handle: Handle) -> i32;
+        fn ResumeThread(thread: Handle) -> u32;
+        fn WaitForSingleObject(handle: Handle, millis: u32) -> u32;
+        fn GetExitCodeProcess(process: Handle, code: *mut u32) -> i32;
+        fn TerminateProcess(process: Handle, code: u32) -> i32;
+    }
+
+    /// Joins `child` to a new job, confines it and lets it run; ends it if any step fails.
+    pub fn adopt(child: &super::Suspended, confine: super::Confine) -> io::Result<Tree> {
+        let tree = Tree::new()?;
+        let (process, thread) = (child.process.as_raw_handle(), child.thread.as_raw_handle());
+        // SAFETY: both handles are open and owned by `child`.
+        let joined = unsafe { AssignProcessToJobObject(tree.0, process) } != 0;
+        let result = if joined {
+            confine(process, tree.0)
+        } else {
+            Err(io::Error::last_os_error())
+        };
+        // SAFETY: as above; the thread was created suspended once.
+        let resumed = result.and_then(|()| match unsafe { ResumeThread(thread) } {
+            u32::MAX => Err(io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+        if let Err(e) = resumed {
+            // SAFETY: as above.
+            unsafe { TerminateProcess(process, 1) };
+            return Err(e);
+        }
+        Ok(tree)
+    }
+
+    pub fn has_ended(process: Handle) -> bool {
+        // SAFETY: the handle is open; a zero wait only reads its state.
+        unsafe { WaitForSingleObject(process, 0) == 0 }
+    }
+
+    pub fn exit_code(process: Handle) -> Option<i32> {
+        let mut code = 0;
+        // SAFETY: the handle is open.
+        (unsafe { GetExitCodeProcess(process, &mut code) } != 0).then_some(code as i32)
     }
 
     #[link(name = "ntdll")]
@@ -127,7 +238,7 @@ mod os {
 
     /// The child starts suspended and runs only once it is in the job, so nothing it starts can
     /// get outside the tree.
-    pub fn spawn(command: &mut Command) -> io::Result<(Child, Tree)> {
+    pub fn spawn(command: &mut Command, hook: super::Hook) -> io::Result<(Child, Tree)> {
         let tree = Tree::new()?;
         let mut child = command
             .creation_flags(CREATE_SUSPENDED | CREATE_NO_WINDOW)
@@ -135,7 +246,13 @@ mod os {
         let process = child.as_raw_handle();
         // SAFETY: both handles are open and owned here.
         let joined = unsafe { AssignProcessToJobObject(tree.0, process) } != 0;
-        let failed = if joined {
+        let confined = match (joined, hook) {
+            (true, Some(confine)) => confine(process, tree.0).err(),
+            _ => None,
+        };
+        let failed = if let Some(error) = confined {
+            Some(error)
+        } else if joined {
             // SAFETY: as above; the call only resumes the suspended child.
             let status = unsafe { NtResumeProcess(process) };
             (status < 0).then(|| io::Error::other(format!("NtResumeProcess {status:#x}")))
@@ -223,7 +340,7 @@ mod os {
     /// sandbox backend's to contain (rows 6a–6b: pid namespace, die-with-parent).
     pub struct Tree(i32);
 
-    pub fn spawn(command: &mut Command) -> io::Result<(Child, Tree)> {
+    pub fn spawn(command: &mut Command, _: super::Hook) -> io::Result<(Child, Tree)> {
         let child = command.process_group(0).spawn()?;
         let group = child.id() as i32;
         Ok((child, Tree(group)))

@@ -43,7 +43,30 @@ jobs:
       - run: npm run format:check
       - run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - run: npm run lint:colors
+      # Row 6a (D129): the Windows sandbox needs a one-time admin setup; the runner is admin, so it
+      # runs here without UAC. LITE_CODE_REQUIRE_SANDBOX turns a skipped sandbox test into a failure.
+      - name: Windows sandbox setup
+        if: runner.os == 'Windows'
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml
+          src-tauri\target\debug\lite-code.exe sandbox setup
+          icacls src-tauri\target /grant "LiteCodeSandbox:(OI)(CI)RX" /T /Q
       - run: npm test
+        env:
+          LITE_CODE_REQUIRE_SANDBOX: ${{ runner.os == 'Windows' && '1' || '' }}
+      - name: Windows sandbox uninstall leaves nothing behind
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'lite-code-uninstall-check'
+          New-Item -ItemType Directory -Force (Join-Path $root '.git\objects') | Out-Null
+          src-tauri\target\debug\lite-code.exe sandbox grant $root
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $env:LITE_CODE_UNINSTALLED_SID = (Get-LocalUser LiteCodeSandbox).SID.Value
+          $env:LITE_CODE_UNINSTALLED_ROOT = (Resolve-Path $root).Path
+          src-tauri\target\debug\lite-code.exe sandbox uninstall
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          cargo test --manifest-path src-tauri/Cargo.toml after_uninstall -- --ignored
       # The OS keychain tests are #[ignore]d on Linux (no Secret Service by default); run them here against a real one.
       - name: Keychain tests against a real Secret Service (Linux)
         if: runner.os == 'Linux'

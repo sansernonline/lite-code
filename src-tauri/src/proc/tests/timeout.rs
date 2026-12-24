@@ -23,6 +23,7 @@ fn fr_exec_10_tc_exec_014_hung_command_ends_at_its_max_wait_with_no_child_left()
 
 #[test]
 fn fr_exec_10_tc_exec_041_command_that_ends_in_time_is_not_killed_and_leaves_nothing() {
+    let _one_at_a_time = crate::sandbox::tests::os_backend_lock();
     let world = World::new("exec-041");
     let backend = FakeBackend::default();
     let runner = runner();

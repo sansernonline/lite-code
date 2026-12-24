@@ -120,13 +120,11 @@ impl Sleeper {
         format!("sleep {}; true", self.secs)
     }
 
-    /// Leaves the sleeper in the background and ends by itself in about a second.
+    /// Leaves the sleeper in the background and ends by itself at once (`start /B` has already
+    /// made the sleeper when it returns); a second `ping` here took half of the 2-second limit.
     #[cfg(windows)]
     pub fn left_behind_by_quick_command(&self) -> String {
-        format!(
-            "start /B ping -n {} 127.0.0.1 > nul & ping -n 2 127.0.0.1 > nul",
-            self.secs
-        )
+        format!("start /B ping -n {} 127.0.0.1 > nul & exit /b 0", self.secs)
     }
 
     #[cfg(unix)]

@@ -8,6 +8,32 @@ use crate::policy::{
 use crate::store::tests::{MemoryStore, TempDir};
 use crate::store::Store;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
+
+/// Tests that start real OS-confined processes, and timing tests that their load would slow, run
+/// one at a time (row 6a: TC-EXEC-041 went over its 2-second limit beside them).
+static OS_BACKEND: Mutex<()> = Mutex::new(());
+
+pub fn os_backend_lock() -> MutexGuard<'static, ()> {
+    OS_BACKEND.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Whether the OS backend can run commands here. Windows needs the one-time
+/// `lite-code sandbox setup` (D129); without it a test that needs it says so on the real stderr,
+/// which libtest does not capture, and stops. CI sets LITE_CODE_REQUIRE_SANDBOX after running
+/// setup, so there a missing setup fails the test instead of skipping it.
+pub fn os_backend_ready(test: &str) -> bool {
+    use std::io::Write;
+    let status = super::platform_backend().status();
+    let SandboxStatus::Unavailable { reason, remedy } = status else {
+        return true;
+    };
+    let message = format!("SKIP {test}: {reason} — {remedy}");
+    let required = std::env::var("LITE_CODE_REQUIRE_SANDBOX").is_ok_and(|v| v == "1");
+    assert!(!required, "{message}");
+    let _ = writeln!(std::io::stderr(), "{message}");
+    false
+}
 
 mod boundary;
 mod degraded;
