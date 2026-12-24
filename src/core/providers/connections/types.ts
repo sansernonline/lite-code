@@ -48,8 +48,28 @@ export interface Connection {
   discoveredModelCount: number;
 }
 
-export type FetchLike = (url: string, init?: { headers?: Record<string, string> }) => Promise<FetchResponse>;
-export interface FetchResponse {
-  status: number;
-  json(): Promise<unknown>;
+/** One outbound call. It names the connection and never carries a URL or a key. */
+export interface ProviderRequest {
+  connectionId: string;
+  /** Starts with a single "/", added to the stored base URL. */
+  path: string;
+  method: "GET" | "POST";
+  /** Non-secret headers only. */
+  headers: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
 }
+export interface ProviderResponse {
+  status: number;
+  body: ReadableStream<Uint8Array> | null;
+}
+/**
+ * Implemented by the Rust core, which owns the connection record. It must:
+ *  - take the base URL, auth scheme, fixed headers (such as `anthropic-version`) and key from its own record
+ *  - require `path` to start with a single "/" and check the final URL's origin equals the stored one
+ *    and its normalised path stays under the stored base path ("/../admin" and "/%2e%2e/admin" leave it)
+ *  - drop a caller's `Authorization`, `x-api-key`, `x-goog-api-key` and `Host` headers
+ *  - refuse redirects (they would carry the key elsewhere) and enforce the local-only rules
+ *  - put a total time limit on connection tests and model discovery
+ */
+export type ProviderClient = (request: ProviderRequest) => Promise<ProviderResponse>;

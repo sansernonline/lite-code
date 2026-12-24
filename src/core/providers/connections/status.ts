@@ -1,4 +1,6 @@
-import type { AuthScheme, Connection, ConnectionStatus, FetchLike } from "./types";
+import { classifyStatus } from "./classify";
+import { callProvider, LOOKUP_TIMEOUT_MS, readText } from "./request";
+import type { Connection, ConnectionStatus, ProviderClient } from "./types";
 
 export const LOW_QUOTA_FRACTION = 0.15;
 
@@ -15,40 +17,29 @@ export const FAILURE_MESSAGE = {
 } as const;
 
 export interface TestDeps {
-  fetch: FetchLike;
+  client: ProviderClient;
   /** Fraction (0..1) of quota left; the quota module owns where it comes from (FR-QUOTA). */
   quotaRemaining?: (connection: Connection) => Promise<number>;
+  timeoutMs?: number;
 }
 
-export function authHeaders(connection: Connection, secret: string | undefined): Record<string, string> {
-  const { scheme, headers } = connection.auth;
-  const key = secret ?? "";
-  const byScheme: Record<AuthScheme, Record<string, string>> = {
-    bearer: { Authorization: `Bearer ${key}` },
-    "x-api-key": { "x-api-key": key },
-    "x-goog-api-key": { "x-goog-api-key": key },
-    none: {},
-  };
-  return { ...headers, ...(secret === undefined ? {} : byScheme[scheme]) };
-}
+const MAX_ERROR_BYTES = 16_384;
 
 /** Asks the discovery endpoint: it needs a valid key on every provider, so it doubles as the health check. */
 export async function testConnection(
   connection: Connection,
-  secret: string | undefined,
-  { fetch, quotaRemaining }: TestDeps,
+  { client, quotaRemaining, timeoutMs = LOOKUP_TIMEOUT_MS }: TestDeps,
 ): Promise<{ status: ConnectionStatus; detail: string | null }> {
-  const response = await fetch(connection.baseUrl + connection.discoveryPath, {
-    headers: authHeaders(connection, secret),
-  }).catch(() => null);
-  if (!response) return { status: "unreachable", detail: FAILURE_MESSAGE.unreachable };
-  if (response.status === 401 || response.status === 403) {
-    return { status: "bad_credentials", detail: FAILURE_MESSAGE.bad_credentials };
-  }
-  if (response.status === 402) return { status: "quota_low", detail: null };
+  const unreachable = { status: "unreachable", detail: FAILURE_MESSAGE.unreachable } as const;
+  const call = { path: connection.discoveryPath, signal: AbortSignal.timeout(timeoutMs) };
+  const response = await callProvider(client, connection, call).catch(() => null);
+  if (!response) return unreachable;
   if (response.status < 200 || response.status >= 300) {
-    return { status: "unreachable", detail: FAILURE_MESSAGE.unreachable };
+    const errorClass = classifyStatus(response.status, await readText(response, MAX_ERROR_BYTES));
+    if (errorClass === "auth") return { status: "bad_credentials", detail: FAILURE_MESSAGE.bad_credentials };
+    return errorClass === "quota_exhausted" ? { status: "quota_low", detail: null } : unreachable;
   }
+  await response.body?.cancel().catch(() => {});
   const left = quotaRemaining ? await quotaRemaining(connection) : 1;
   return { status: left < LOW_QUOTA_FRACTION ? "quota_low" : "ready", detail: null };
 }

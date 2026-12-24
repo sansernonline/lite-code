@@ -11,7 +11,7 @@
   "discovery": {
     "path": "/models"
   },
-  "quirks": {},
+  "quirks": { "maxOutputTokensParam": "max_completion_tokens" },
   "privacyParams": null,
   "credit": null
 }

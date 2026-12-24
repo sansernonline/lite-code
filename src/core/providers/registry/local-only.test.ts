@@ -7,7 +7,7 @@ import type { Route } from "./types";
 import { createRegistry } from "./registry";
 import { createRouteLog } from "./route-log";
 import { createNameMap } from "./name-map";
-import { stubFetch } from "../connections/test-helpers";
+import { stubClient } from "../connections/test-helpers";
 
 function threeRoutes() {
   const registry = createRegistry(createNameMap([]));
@@ -24,9 +24,11 @@ function threeRoutes() {
 
 /** The send path in miniature: gate first, and only an allowed route reaches the (stubbed) network. */
 async function sendThroughGate(routes: Route[], context: SendContext) {
-  const { fetch, calls } = stubFetch(() => ({ status: 200 }));
-  for (const route of routes) if (gateRoute(route, context, routes).allowed) await fetch(`route:${route.id}`);
-  return calls.map((c) => c.url);
+  const { client, calls } = stubClient(() => ({ status: 200 }));
+  for (const route of routes)
+    if (gateRoute(route, context, routes).allowed)
+      await client({ connectionId: route.connectionId, path: `route:${route.id}`, method: "GET", headers: {} });
+  return calls.map((c) => c.path);
 }
 
 describe("FR-CONN-07_TC-CONN-010_local_only_mode_blocks_non_on_device_routes", () => {

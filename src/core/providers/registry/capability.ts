@@ -33,15 +33,24 @@ export function routeCapabilityCheck(route: Route, options: RouteOption[]) {
 
 export type ProbeRunners = Partial<Record<Capability, () => Promise<boolean>>>;
 
-/** Runs the given probes; stores only the flags that passed and names the ones that did not (FR-CONN-04). */
+/**
+ * Runs the given probes and names the ones that did not pass (FR-CONN-04). A runner returns false when the endpoint
+ * showed it cannot, which overrides a declared "supported", and throws when the result is unclear (no change).
+ */
 export async function probeRoute(registry: Registry, routeId: string, runners: ProbeRunners): Promise<string | null> {
-  const failed: Capability[] = [];
+  const refused: Capability[] = [];
+  const unclear: Capability[] = [];
   for (const [name, run] of Object.entries(runners) as [Capability, () => Promise<boolean>][]) {
-    const passed = await run().catch(() => false);
+    const passed = await run().catch(() => null);
     if (passed) registry.setCapabilities(routeId, { [name]: "supported" });
-    else failed.push(name);
+    else (passed === false ? refused : unclear).push(name);
+    if (passed === false && registry.route(routeId)?.capabilities[name] === "supported")
+      registry.setCapabilities(routeId, { [name]: "unsupported" });
   }
-  if (failed.length === 0) return null;
-  const names = failed.map((c) => CAPABILITY_LABEL[c]).join(", ");
-  return `ตรวจความสามารถไม่ครบ: ${names} — ไม่ผ่าน ตัวเลือกที่เกี่ยวข้องจะถูกปิดกับเส้นทางนี้`;
+  const names = (list: Capability[]) => list.map((c) => CAPABILITY_LABEL[c]).join(", ");
+  const messages = [
+    refused.length && `ตรวจความสามารถไม่ครบ: ${names(refused)} — ไม่ผ่าน ตัวเลือกที่เกี่ยวข้องจะถูกปิดกับเส้นทางนี้`,
+    unclear.length && `ตรวจความสามารถยังไม่ได้ผล: ${names(unclear)} — ลองตรวจใหม่ภายหลัง`,
+  ];
+  return messages.filter(Boolean).join(" · ") || null;
 }

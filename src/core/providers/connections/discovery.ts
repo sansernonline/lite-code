@@ -1,10 +1,11 @@
-import { authHeaders } from "./status";
-import type { Connection, FetchLike } from "./types";
+import { callProvider, LOOKUP_TIMEOUT_MS, readText } from "./request";
+import type { Connection, ProviderClient } from "./types";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
 // Outside data: a hostile or broken endpoint must not flood the picker or the UI with huge or control-laden ids.
 export const MAX_MODELS = 5_000;
+const MAX_LIST_BYTES = 8_000_000;
 const MAX_ID_LENGTH = 256;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/g;
 
@@ -25,15 +26,14 @@ export function parseModelIds(body: unknown): string[] {
 /** Lists what the endpoint offers; importing is a separate, user-chosen step (FR-CONN-03). */
 export async function discoverModels(
   connection: Connection,
-  secret: string | undefined,
-  fetch: FetchLike,
+  client: ProviderClient,
+  { timeoutMs = LOOKUP_TIMEOUT_MS } = {},
 ): Promise<string[]> {
-  const response = await fetch(connection.baseUrl + connection.discoveryPath, {
-    headers: authHeaders(connection, secret),
-  });
+  const call = { path: connection.discoveryPath, signal: AbortSignal.timeout(timeoutMs) };
+  const response = await callProvider(client, connection, call);
   if (response.status < 200 || response.status >= 300)
     throw new Error(`model discovery failed: HTTP ${response.status}`);
-  const ids = parseModelIds(await response.json());
+  const ids = parseModelIds(JSON.parse(await readText(response, MAX_LIST_BYTES)));
   connection.discoveredModelCount = ids.length;
   return ids;
 }
