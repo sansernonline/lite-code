@@ -959,14 +959,6 @@ body {
   width: 18px;
   height: 18px;
 }
-.cmeter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  color: var(--ink-2);
-  font-size: 12px;
-}
 
 /* Settings page: rules copied from mockup round 23 (.col .card .fld .seg .inp .sect .fxnote) */
 .col {
@@ -1769,8 +1761,16 @@ select.inp {
 .fold .tbl-scroll td {
   padding: 4px 8px;
 }
+.ag-ctx .btn {
+  margin-left: auto;
+}
+.ag-ctx .ag-nowrap,
+.ag-ctx .btn {
+  white-space: nowrap;
+}
 .ag-ctx .ag-unknown {
   display: block;
+  font-size: inherit;
 }
 
 /* Chat page in the app: what stands between the user and sending, above the composer. */

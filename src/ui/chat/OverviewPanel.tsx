@@ -5,7 +5,9 @@ import { costSummary } from "../obs/CostTable";
 import { USAGE_RECORDED } from "../../core/obs/record";
 import { TRACE_SAVED } from "../../core/obs/store";
 import { useLoad, useReloadOn } from "../obs/use-load";
-import type { MoneySetting } from "./logic/currency";
+import { formatMoney, type MoneySetting } from "./logic/currency";
+import { sendEstimate } from "./send-estimate";
+import { useStore } from "../store";
 import { STATUS_CATALOG } from "../../core/status/catalog";
 import type { WorkStatus } from "../../core/status/models";
 import { Icon } from "../shell/icons";
@@ -39,7 +41,6 @@ const OVERVIEW = {
     { id: "W1", label: "W1 · ย้าย domain layer", status: "queued" as WorkStatus },
     { id: "W3", label: "W3 · Stripe webhook", status: "queued" as WorkStatus },
   ],
-  contextPercent: 12,
 };
 const DOC_ICON: Record<string, ChatIconName> = { plan: "doc", tasks: "queue", summary: "spark" };
 
@@ -65,9 +66,14 @@ function Row({ icon, title, detail, chip, isDisabled, onClick }: RowProps) {
   );
 }
 
+const percentText = (percent: number | null) => {
+  if (percent === null) return "—";
+  return `${percent < 10 ? Number(percent.toFixed(1)) : Math.round(percent)}%`;
+};
+
 function Ring({ percent }: { percent: number }) {
   const circumference = 2 * Math.PI * 9;
-  const arc = (circumference * Math.max(percent, 2)) / 100;
+  const arc = (circumference * Math.min(Math.max(percent, 2), 100)) / 100;
   return (
     <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
       <circle cx="12" cy="12" r="9" fill="none" stroke="var(--surface-3)" strokeWidth="3" />
@@ -105,6 +111,8 @@ export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, s
   const [isDetail, setIsDetail] = useState(false);
   // Read again on each open of the detail view, so it never shows a figure from before the last message.
   const cost = useLoad(() => appObs().costByModel(chatId), `${chatId} ${isDetail}`);
+  // A model's window is not known, so in the app only an empty new chat has a percentage.
+  const next = useStore(sendEstimate);
   useReloadOn(USAGE_RECORDED, cost.reload);
   useReloadOn(TRACE_SAVED, cost.reload);
   if (state === "mini") {
@@ -123,9 +131,6 @@ export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, s
     );
   }
   const total = costSummary(cost.data, money);
-  const sample = hasWork ? OVERVIEW.contextPercent : 0;
-  // A model's window is not known, so only a new chat has a percentage in the app.
-  const percent = isLive && chatId ? null : sample;
   if (isDetail) {
     return (
       <aside className="hins ag-ov" aria-label="ภาพรวม">
@@ -215,10 +220,16 @@ export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, s
         </>
       )}
       <div className="ag-ctx">
-        <Ring percent={percent ?? 0} />
+        <Ring percent={next.contextPct ?? 0} />
         <span>
-          บริบท {percent === null ? "—" : `${percent}%`} · {total.text}
+          บริบท {percentText(next.contextPct)} · {total.text}
           {total.hint && <small className="ag-unknown">{total.hint}</small>}
+          {next.tokens > 0 && (
+            <small className="ag-unknown">
+              ส่งรอบนี้ {next.costUsdMicros === null ? "ไม่ทราบราคา" : `≈ ${formatMoney(next.costUsdMicros, money)}`} ·{" "}
+              <span className="ag-nowrap">ร่างนี้ ≈ {next.tokens} โทเค็น</span>
+            </small>
+          )}
         </span>
         <button type="button" className="btn sm ghost" onClick={() => setIsDetail(true)}>
           รายละเอียด

@@ -1,6 +1,5 @@
 import type { KeyboardEvent, RefObject } from "react";
 import { ChatIcon } from "./chat-icons";
-import { formatMoney, type MoneySetting } from "./logic/currency";
 import { LOOP_STOP_OPTIONS, loopStopNote, setMode, type ComposerState, type Mode } from "./logic/composer";
 import { Icon } from "../shell/icons";
 import { Picker, type PickItem } from "./Picker";
@@ -39,9 +38,6 @@ type Props = {
   onModel: (id: string) => void;
   permId: string;
   onPerm: (id: string) => void;
-  /** `null`: not known. */
-  meter: { tokens: number; contextPct: number | null; costUsdMicros: number | null };
-  money: MoneySetting;
   notice: string;
   onSend: () => void;
   /** Given while an answer is arriving. */
@@ -50,29 +46,6 @@ type Props = {
   isPreview?: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
-
-const Ring = ({ pct }: { pct: number }) => {
-  const circumference = 2 * Math.PI * 9;
-  const arc = (circumference * Math.min(Math.max(pct, 2), 100)) / 100;
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="9" fill="none" stroke="var(--surface-3)" strokeWidth="3" />
-      <circle
-        cx="12"
-        cy="12"
-        r="9"
-        fill="none"
-        stroke="var(--accent)"
-        strokeWidth="3"
-        strokeLinecap="round"
-        strokeDasharray={`${arc.toFixed(1)} ${circumference.toFixed(1)}`}
-        transform="rotate(-90 12 12)"
-      />
-    </svg>
-  );
-};
-
-const pctText = (pct: number) => (pct < 10 ? pct.toFixed(1) : String(Math.round(pct)));
 
 function ModeNote({ composer, onComposer }: Pick<Props, "composer" | "onComposer">) {
   if (composer.mode === "chat") return null;
@@ -163,14 +136,6 @@ export function Composer(p: Props) {
             </button>
           )}
         </div>
-      </div>
-      <div className="cmeter" role="group" aria-label="บริบทและค่าใช้จ่ายก่อนส่ง">
-        <Ring pct={p.meter.contextPct ?? 0} />
-        <span>
-          บริบท {p.meter.contextPct === null ? "—" : `${pctText(p.meter.contextPct)}%`} · ส่งรอบนี้{" "}
-          {p.meter.costUsdMicros === null ? "ไม่ทราบราคา" : `≈ ${formatMoney(p.meter.costUsdMicros, p.money)}`} ·
-          ร่างนี้ ≈ {p.meter.tokens} โทเค็น
-        </span>
       </div>
       {p.notice && (
         <div className="note warm cnote" role="alert">

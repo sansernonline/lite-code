@@ -4,7 +4,7 @@ import { STREAM_DROPPED_NOTICE } from "../src/ui/chat/logic/message-stats";
 
 const rail = (page: Page) => page.getByRole("navigation", { name: "เมนูหลัก" });
 const input = (page: Page) => page.getByRole("textbox", { name: "ข้อความ" });
-const meter = (page: Page) => page.getByRole("group", { name: "บริบทและค่าใช้จ่ายก่อนส่ง" });
+const panel = (page: Page) => page.getByRole("complementary", { name: "ภาพรวม", exact: true });
 const bubbles = (page: Page) => page.locator(".thread .bub");
 
 async function pickMode(page: Page, label: string) {
@@ -41,21 +41,30 @@ test("FR-UI-06_TC-UI-006_stats_line_shows_model_tokens_speed_ttft_and_cost", asy
   await expect(stats).toHaveText("Claude Sonnet 5 · 2,140 โทเค็น · 114 โทเค็น/วินาที · TTFT 0.41 วิ · ≈ ฿1.10");
 });
 
-test("FR-UI-09_TC-UI-009_meter_is_visible_before_send_and_updates_while_typing", async ({ page }) => {
-  await expect(meter(page)).toBeVisible();
-  await expect(meter(page)).toContainText("ร่างนี้ ≈ 0 โทเค็น");
-  const before = await meter(page).innerText();
+test("FR-UI-09_TC-UI-009_the_overview_foot_follows_the_draft_and_the_model", async ({ page }) => {
+  await expect(page.locator(".chat")).not.toContainText("บริบท"); // CR-18: not under the composer
+  await page.keyboard.press("ControlOrMeta+Alt+o");
+  await expect(panel(page)).toContainText("บริบท 0% · ฿0.00");
+  await expect(panel(page)).not.toContainText("ส่งรอบนี้");
 
   await input(page).fill("a".repeat(400));
 
-  await expect(meter(page)).toContainText("ร่างนี้ ≈ 100 โทเค็น");
-  expect(await meter(page).innerText()).not.toBe(before);
-  await expect(meter(page)).toContainText("ส่งรอบนี้ ≈ ฿0.01");
+  await expect(panel(page)).toContainText("ส่งรอบนี้ ≈ ฿0.01 · ร่างนี้ ≈ 100 โทเค็น");
+
+  await input(page).fill("a".repeat(40_000));
+
+  await expect(panel(page)).toContainText("บริบท 5%");
+  await expect(panel(page)).toContainText("ร่างนี้ ≈ 10000 โทเค็น");
 
   await page.getByRole("button", { name: /^โมเดล ตอนนี้/ }).click();
   await page.getByRole("menuitemradio", { name: "Qwen (ในเครื่อง)" }).click();
 
-  await expect(meter(page)).toContainText("ส่งรอบนี้ ≈ ฿0.00");
+  await expect(panel(page)).toContainText("ส่งรอบนี้ ≈ ฿0.00");
+
+  await openConversation(page);
+  await input(page).fill("a".repeat(400));
+  // The earlier 24.1k tokens are sent again, so they are part of the price.
+  await expect(panel(page)).toContainText("ส่งรอบนี้ ≈ ฿2.61 · ร่างนี้ ≈ 100 โทเค็น");
 });
 
 test("FR-UI-12_TC-UI-012_mode_switches_per_turn_and_loop_shows_the_stop_note", async ({ page }) => {

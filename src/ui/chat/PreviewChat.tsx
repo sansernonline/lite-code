@@ -123,6 +123,8 @@ export function PreviewChat({ chatId, money, requests, onDecide, onGo }: ChatPag
       onRetry={retry}
       onStarter={useStarter}
       inputRef={inputRef}
+      money={money}
+      meter={meter}
       composer={{
         composer,
         onComposer: setComposer,
@@ -136,8 +138,6 @@ export function PreviewChat({ chatId, money, requests, onDecide, onGo }: ChatPag
         onModel: setModelId,
         permId,
         onPerm: setPermId,
-        meter,
-        money,
         notice,
         onSend: send,
         inputRef,

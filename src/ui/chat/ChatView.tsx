@@ -5,6 +5,8 @@ import { Composer } from "./Composer";
 import { Message, type ChatMessage } from "./Message";
 import { ChatIcon } from "./chat-icons";
 import type { Mode } from "./logic/composer";
+import type { MoneySetting } from "./logic/currency";
+import { sendEstimate, type SendEstimate } from "./send-estimate";
 
 const STARTERS: { title: string; hint: string; prompt: string; mode: Mode }[] = [
   {
@@ -39,10 +41,23 @@ type Props = {
   /** What stands between the user and sending, above the composer. */
   banner?: ReactNode;
   composer: ComponentProps<typeof Composer>;
+  money: MoneySetting;
+  meter: SendEstimate;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-export function ChatView({ messages, requests, onDecide, onGo, onRetry, onStarter, banner, composer }: Props) {
+export function ChatView({
+  messages,
+  requests,
+  onDecide,
+  onGo,
+  onRetry,
+  onStarter,
+  banner,
+  composer,
+  money,
+  meter,
+}: Props) {
   const threadRef = useRef<HTMLDivElement>(null);
   // The app can only chat so far; the preview shows the other modes too.
   const starters = composer.isPreview === false ? STARTERS.filter((s) => s.mode === "chat") : STARTERS;
@@ -50,6 +65,9 @@ export function ChatView({ messages, requests, onDecide, onGo, onRetry, onStarte
   const last = messages.at(-1);
   const arriving = last?.kind === "ai" && last.status === "streaming" ? last.text.length : 0;
 
+  const { tokens, contextPct, costUsdMicros } = meter;
+
+  useEffect(() => sendEstimate.set({ tokens, contextPct, costUsdMicros }), [tokens, contextPct, costUsdMicros]);
   useEffect(() => {
     scrollDown();
   }, [messages.length, requests.length]);
@@ -83,7 +101,7 @@ export function ChatView({ messages, requests, onDecide, onGo, onRetry, onStarte
       ) : (
         <div className="thread" tabIndex={0} aria-label="ข้อความในแชต" ref={threadRef}>
           {messages.map((m) => (
-            <Message key={m.id} message={m} money={composer.money} onRetry={onRetry} />
+            <Message key={m.id} message={m} money={money} onRetry={onRetry} />
           ))}
           <ApprovalCard requests={requests} onDecide={onDecide} onGo={onGo} />
         </div>

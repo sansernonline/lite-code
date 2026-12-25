@@ -28,6 +28,10 @@ export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }
   const stored = useMemo(() => threadView(rows ?? [], null), [rows]);
   // Stored bubbles keep their identity while an answer arrives, so only that one is drawn again.
   const messages = useMemo(() => (live ? [...stored, liveMessage(live)] : stored), [stored, live]);
+  const historyChars = useMemo(
+    () => stored.reduce((n, m) => n + (m.kind === "switch" ? 0 : m.text.length), 0),
+    [stored],
+  );
   const isAvailable = composer.mode === "chat" && permId === "ask";
 
   // Also when an import cleared the thread that is on screen.
@@ -101,6 +105,12 @@ export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }
       onRetry={retry}
       onStarter={useStarter}
       inputRef={inputRef}
+      money={money}
+      meter={liveMeter({
+        draft,
+        historyChars: chatId ? historyChars : null,
+        route: threadLoad === "ready" ? models.choice?.route : undefined,
+      })}
       banner={
         <ChatBanner
           models={models}
@@ -126,8 +136,6 @@ export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }
         onModel: models.pick,
         permId,
         onPerm: (perm) => change(composer, perm),
-        meter: liveMeter(draft, messages.length > 0, models.choice?.route),
-        money,
         notice: notice || thread?.notice || state.notice,
         onSend: () => send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
