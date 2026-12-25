@@ -1,0 +1,303 @@
+/** The app's chats: what is stored, and what is arriving right now. */
+import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
+import type { Conversation, StoredMessage } from "../../../core/chat/history";
+import { runTurn, type ChatRoute } from "../../../core/chat/turn";
+import { tauriObs } from "../../../core/obs/store";
+import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
+import { appLog } from "../../app-log";
+import { liveCore } from "../../app-source";
+import { createStore } from "../../store";
+
+export interface LiveAnswer {
+  text: string;
+  modelLabel: string;
+  startedAt: number;
+}
+export interface Thread {
+  load: "loading" | "ready" | "failed";
+  rows: StoredMessage[];
+  live: LiveAnswer | null;
+  notice: string;
+}
+/** An answer the database does not have yet: kept, and shown, until it does. */
+export interface Unsaved {
+  chatId: string;
+  turnId: string;
+  questionId: string;
+  answer: StoredMessage;
+}
+export interface ChatsState {
+  unsaved: Unsaved[];
+  list: { load: "loading" | "ready" | "failed"; items: Conversation[] };
+  threads: Record<string, Thread>;
+  /** Unsent text by chat id (`new` for the one not created yet). */
+  drafts: Record<string, string>;
+  /** Why the last send did not happen. */
+  notice: string;
+}
+
+export interface SendInput {
+  chatId: string | null;
+  text: string;
+  route: ChatRoute;
+  /** Continue the cut answer at the end of the chat. */
+  isResume?: boolean;
+}
+
+const NOT_SENT = "บันทึกข้อความลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
+const NOT_SENT_TYPED = `${NOT_SENT} ข้อความยังอยู่ในช่องพิมพ์`;
+const NOT_STARTED = "บันทึกลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่งให้โมเดล — ลองใหม่";
+const NOT_READ = "บันทึกคำตอบแล้ว แต่อ่านจากเครื่องกลับมาไม่ได้ — เปิดแชตนี้อีกครั้ง";
+const IMPORTING = "กำลังนำเข้าข้อมูล — รอให้เสร็จก่อนส่ง";
+// The stop button takes the send button's place; a second press of a double press is not a stop.
+const STOP_GUARD_MS = 400;
+const NOT_SAVED = "บันทึกคำตอบลงเครื่องไม่สำเร็จ — คัดลอกเก็บไว้ก่อนปิดแอป";
+const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
+const TITLE_CHARS = 80;
+const EMPTY: Thread = { load: "ready", rows: [], live: null, notice: "" };
+
+const titleOf = (text: string) => [...text.split("\n")[0]].slice(0, TITLE_CHARS).join("");
+const row = (patch: Pick<StoredMessage, "id" | "role" | "contentJson"> & Partial<StoredMessage>): StoredMessage => ({
+  origin: patch.role === "user" ? "user" : "model",
+  status: "complete",
+  createdAt: Date.now(),
+  modelLabel: null,
+  turnStatus: null,
+  errorCode: null,
+  usage: null,
+  ...patch,
+});
+
+/** The last answer with text: what follows it can only be failed tries to go on. */
+function cutAt(rows: readonly StoredMessage[]) {
+  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].role === "assistant" && textOf(rows[i])) return i;
+  return -1;
+}
+
+/** What "ลองต่อ" or "ลองใหม่" under the message `id` sends. */
+export function retryOf(rows: readonly StoredMessage[], id: string) {
+  const answer = rows.find((m) => m.id === id);
+  if (answer && textOf(answer)) return { text: "", isResume: true };
+  const question = [...rows].reverse().find((m) => m.role === "user");
+  if (!question) return null;
+  const isContinuation = textOf(question) === RESUME_TEXT && cutAt(rows) >= 0;
+  return isContinuation ? { text: "", isResume: true } : { text: textOf(question), isResume: false };
+}
+
+export function createChats(core: TauriCore) {
+  const store = createStore<ChatsState>({
+    list: { load: "loading", items: [] },
+    threads: {},
+    drafts: {},
+    notice: "",
+    unsaved: [],
+  });
+  const history = tauriHistory(core.invoke);
+  const deps = {
+    client: tauriClient(core),
+    obs: tauriObs(core.invoke),
+    saveAnswer: history.saveAnswer,
+    log: appLog,
+  };
+  const running = new Map<string, AbortController>();
+  const sends = new Set<Promise<void>>();
+  let isStarting = false;
+  let isPaused = false;
+  const saving = new Set<string>();
+  /** A chat created for a message that then could not be stored; the next try uses it. */
+  let emptyId: string | undefined;
+
+  const setThread = (id: string, patch: Partial<Thread>) =>
+    store.set((s) => ({ threads: { ...s.threads, [id]: { ...(s.threads[id] ?? EMPTY), ...patch } } }));
+  const setDraft = (key: string, text: string) =>
+    store.set((s) => ({ drafts: { ...s.drafts, [key]: text }, notice: "" }));
+
+  async function loadList() {
+    try {
+      store.set({ list: { load: "ready", items: await history.list() } });
+    } catch (error) {
+      appLog.error("chats not read", { code: String(error) });
+      store.set((s) => ({ list: { ...s.list, load: "failed" } }));
+    }
+  }
+
+  /** `rows` with each answer that is not stored yet in its place. */
+  function withUnsaved(chatId: string, rows: readonly StoredMessage[]) {
+    const all = [...rows];
+    for (const { questionId, answer } of store.get().unsaved.filter((u) => u.chatId === chatId)) {
+      const at = all.findIndex((m) => m.id === questionId) + 1;
+      if (at > 0) all.splice(at, all[at]?.role === "assistant" ? 1 : 0, answer);
+    }
+    return all;
+  }
+
+  async function open(id: string) {
+    const thread = store.get().threads[id];
+    // A running answer is newer than the database.
+    if (thread?.live) return;
+    setThread(id, { load: thread?.load === "ready" ? "ready" : "loading" });
+    try {
+      const rows = await history.messages(id);
+      if (!running.has(id)) setThread(id, { load: "ready", rows: withUnsaved(id, rows) });
+    } catch (error) {
+      appLog.error("messages not read", { code: String(error) });
+      setThread(id, { load: "failed" });
+    }
+  }
+
+  /** Stores the question first; `null` when nothing may be sent. */
+  async function begin({ chatId, text }: SendInput) {
+    try {
+      const id = chatId ?? (emptyId ??= await history.create(titleOf(text)));
+      const turn = await history.beginTurn(id, [{ type: "text", text }]);
+      if (!chatId) emptyId = undefined;
+      return { id, ...turn };
+    } catch (error) {
+      appLog.error("message not stored", { code: String(error) });
+      const isTyped = store.get().drafts[chatId ?? "new"]?.trim() === text;
+      store.set({ notice: isTyped ? NOT_SENT_TYPED : NOT_SENT });
+      return null;
+    }
+  }
+
+  async function deliver(input: SendInput, onCreated: (id: string) => void) {
+    const { chatId, route, isResume } = input;
+    const before = chatId ? store.get().threads[chatId] : EMPTY;
+    if (isStarting || before?.load !== "ready" || before.live) return;
+    isStarting = true;
+    const text = isResume ? RESUME_TEXT : input.text.trim();
+    const turn = await begin({ ...input, text });
+    isStarting = false;
+    if (!turn) return;
+
+    const { id, turnId, messageId } = turn;
+    const question = row({ id: messageId, role: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
+    const at = isResume ? cutAt(before.rows) : -1;
+    const cut = before.rows[at];
+    const earlier = cut ? before.rows.slice(0, at) : before.rows;
+    const controller = new AbortController();
+    running.set(id, controller);
+    if (isPaused) controller.abort();
+    const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
+    setThread(id, { load: "ready", rows: [...before.rows, question], live, notice: "" });
+    // Whatever was typed while the question was being stored stays.
+    const key = chatId ?? "new";
+    if (!isResume && store.get().drafts[key]?.trim() === text) setDraft(key, "");
+    if (!chatId) onCreated(id);
+    void loadList();
+
+    const result = await runTurn(
+      {
+        conversationId: id,
+        turnId,
+        messages: (cut ? earlier : [...earlier, question]).map(toCanonical),
+        route,
+        signal: controller.signal,
+        partial: cut && textOf(cut),
+      },
+      deps,
+      (answer) => setThread(id, { live: { ...live, text: answer } }),
+    );
+    running.delete(id);
+    await settle({ chatId: id, turnId, questionId: messageId }, result, route.modelLabel);
+  }
+
+  function send(input: SendInput, onCreated: (id: string) => void) {
+    if (isPaused) {
+      store.set({ notice: IMPORTING });
+      return Promise.resolve();
+    }
+    const sending = deliver(input, onCreated);
+    sends.add(sending);
+    return sending.finally(() => sends.delete(sending));
+  }
+
+  /** The database is the record of what happened; what could not be saved stays on screen. */
+  async function settle(
+    { chatId, turnId, questionId }: Omit<Unsaved, "answer">,
+    result: Awaited<ReturnType<typeof runTurn>>,
+    modelLabel: string,
+  ) {
+    if (!result.isSent) return setThread(chatId, { live: null, notice: NOT_STARTED });
+    const answer = row({
+      id: `unsaved-${turnId}`,
+      role: "assistant",
+      contentJson: JSON.stringify(result.blocks),
+      status: result.status,
+      modelLabel,
+      errorCode: result.stopReason,
+    });
+    // An import may have cleared the thread meanwhile.
+    const shown = () => store.get().threads[chatId]?.rows ?? [];
+    if (!result.isSaved) {
+      store.set((s) => ({ unsaved: [...s.unsaved, { chatId, turnId, questionId, answer }] }));
+      return setThread(chatId, { rows: withUnsaved(chatId, shown()), live: null, notice: NOT_SAVED });
+    }
+    try {
+      setThread(chatId, { rows: withUnsaved(chatId, await history.messages(chatId)), live: null });
+    } catch (error) {
+      appLog.error("messages not read", { code: String(error) });
+      setThread(chatId, { rows: [...shown(), answer], live: null, notice: NOT_READ });
+    }
+  }
+
+  /** A second press while the first is still saving would be refused by the core and look like a failure. */
+  async function saveAgain(chatId: string) {
+    if (saving.has(chatId)) return;
+    saving.add(chatId);
+    await saveUnsaved(chatId).finally(() => saving.delete(chatId));
+  }
+
+  async function saveUnsaved(chatId: string) {
+    for (const item of store.get().unsaved.filter((u) => u.chatId === chatId)) {
+      const { turnId, answer } = item;
+      try {
+        await history.saveAnswer(turnId, blocksOf(answer), answer.status, answer.modelLabel ?? "");
+      } catch (error) {
+        appLog.error("answer not saved", { code: String(error) });
+        return setThread(chatId, { notice: NOT_SAVED });
+      }
+      store.set((s) => ({ unsaved: s.unsaved.filter((u) => u !== item) }));
+    }
+    setThread(chatId, { notice: "" });
+    await open(chatId);
+  }
+
+  const stop = (id: string, now = Date.now()) => {
+    const startedAt = store.get().threads[id]?.live?.startedAt ?? 0;
+    if (now - startedAt >= STOP_GUARD_MS) running.get(id)?.abort();
+  };
+  const stopAll = () => running.forEach((controller) => controller.abort());
+  /** "หยุดทุกงาน": the core stops what it holds too, and writes it to the audit log. */
+  const stopEverything = () => {
+    stopAll();
+    void core.invoke("emergency_stop", {}).catch((error) => appLog.error("stop not recorded", { code: String(error) }));
+  };
+  /** Before an import, which ends unfinished turns: all answers are stopped and stored; no sends until `resume`. */
+  const pause = async () => {
+    isPaused = true;
+    stopAll();
+    await Promise.allSettled([...sends]);
+    for (const id of new Set(store.get().unsaved.map((u) => u.chatId))) await saveAgain(id);
+  };
+  const resume = () => {
+    isPaused = false;
+    store.set({ notice: "" });
+  };
+  /** After an import: everything on screen may be stale. Returns the chats that are there now. */
+  const reload = async () => {
+    stopAll();
+    emptyId = undefined;
+    store.set({ threads: {} });
+    await loadList();
+    const ids = new Set(store.get().list.items.map((c) => c.id));
+    store.set((s) => ({ unsaved: s.unsaved.filter((u) => ids.has(u.chatId)) }));
+    return ids;
+  };
+
+  return { store, loadList, open, send, stop, stopEverything, saveAgain, pause, resume, setDraft, reload };
+}
+
+let app: ReturnType<typeof createChats> | undefined;
+/** Only for the app (`liveCore()` not null). */
+export const appChats = () => (app ??= createChats(liveCore()!));

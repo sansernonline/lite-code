@@ -1,7 +1,8 @@
+import { TRACE_SAVED } from "../../core/obs/store";
 import type { MoneySetting } from "../chat/logic/currency";
 import { appObs } from "./app-obs";
 import { RequestList } from "./RequestList";
-import { useLoad } from "./use-load";
+import { useLoad, useReloadOn } from "./use-load";
 
 // simple: the newest requests only; paging when someone needs the older ones on screen (export has them all).
 const SHOWN = 200;
@@ -10,6 +11,7 @@ type Props = { money: MoneySetting; unreadableAccount?: string; onGo: (page: str
 
 export function HistoryPage({ money, unreadableAccount, onGo }: Props) {
   const { data: rows, isFailed, reload } = useLoad(() => appObs().requests(SHOWN), "requests");
+  useReloadOn(TRACE_SAVED, reload);
   return (
     <div className="col">
       <h2 className="pgtitle">ประวัติ</h2>

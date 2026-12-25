@@ -228,6 +228,15 @@ describe("B4 B8 signatures and blocks", () => {
     expect(elsewhere).not.toContain("ENC");
   });
 
+  it.each(DIALECTS)("FR-MDL-02_13b_an_answer_of_nothing_or_only_spaces_is_not_sent_again: %s", async (dialect) => {
+    const without = await nextBody(dialect, []);
+    const blank = await nextBody(dialect, [{ type: "text", text: "\n\n" }]);
+
+    expect(blank).toEqual(without);
+    expect(JSON.stringify(blank)).toContain("more");
+    expect(JSON.stringify(blank)).not.toContain('"assistant"');
+  });
+
   it("FR-MDL-02_B8_keeps_every_event_as_canonical_blocks_with_usage", () => {
     const answer = blocksOf([
       { type: "reasoning", text: "th" },

@@ -37,6 +37,7 @@ pub const MIGRATIONS: &[Migration] = &[
     entity!(9, "conversation-params"),
     entity!(10, "usage-record"),
     entity!(11, "turn-trace"),
+    entity!(12, "message-model"),
 ];
 
 // FR-CTX-20 and FR-EXEC-15 rest on these; a database missing one was tampered with.

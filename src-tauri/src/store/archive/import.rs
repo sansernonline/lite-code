@@ -4,6 +4,7 @@ use super::audit::{audit_row, data_audit, Chain};
 use super::read::{read_archive, values};
 use super::rows::{exists, free_name, insert};
 use super::{columns, Column, ARCHIVE_TABLES, MAX_CONNECTIONS};
+use crate::store::chat::{check_imported, end_interrupted};
 use crate::store::usage::is_bounded;
 use crate::store::{ConnectionRow, Limit, Result, Store, StoreError};
 use rusqlite::types::Value as Sql;
@@ -87,6 +88,7 @@ impl Importer<'_> {
             "usage_records" if !values.iter().flatten().all(is_bounded) => {
                 return Err(StoreError::InvalidArchive);
             }
+            "messages" => check_message(columns, &values)?,
             _ => {}
         }
         match insert(self.conn, table, &self.columns[index], &values)? {
@@ -111,6 +113,22 @@ impl Importer<'_> {
         }
         Ok(())
     }
+}
+
+fn check_message(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
+    let text = |name: &str| {
+        let found = columns.iter().zip(values).find(|(c, _)| c.name == name);
+        match found {
+            Some((_, Some(Sql::Text(text)))) => text.as_str(),
+            _ => "",
+        }
+    };
+    check_imported(
+        text("role"),
+        text("origin"),
+        text("content_json"),
+        text("model_label"),
+    )
 }
 
 impl Store {
@@ -176,6 +194,8 @@ impl Store {
             report.connections += 1;
             report.imported += 1;
         }
+        // Nothing that was mid-answer when the file was written is still arriving here.
+        end_interrupted(&tx)?;
         self.restore_audit(&tx, path, &chain, &mut report)?;
         let is_broken = tx
             .query_row("SELECT 1 FROM pragma_foreign_key_check", [], |_| Ok(()))

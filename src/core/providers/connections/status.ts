@@ -21,6 +21,8 @@ export interface TestDeps {
   /** Fraction (0..1) of quota left; the quota module owns where it comes from (FR-QUOTA). */
   quotaRemaining?: (connection: Connection) => Promise<number>;
   timeoutMs?: number;
+  /** The user's cancel. */
+  signal?: AbortSignal;
 }
 
 const MAX_ERROR_BYTES = 16_384;
@@ -28,10 +30,11 @@ const MAX_ERROR_BYTES = 16_384;
 /** Asks the discovery endpoint: it needs a valid key on every provider, so it doubles as the health check. */
 export async function testConnection(
   connection: Connection,
-  { client, quotaRemaining, timeoutMs = LOOKUP_TIMEOUT_MS }: TestDeps,
+  { client, quotaRemaining, timeoutMs = LOOKUP_TIMEOUT_MS, signal }: TestDeps,
 ): Promise<{ status: ConnectionStatus; detail: string | null }> {
   const unreachable = { status: "unreachable", detail: FAILURE_MESSAGE.unreachable } as const;
-  const call = { path: connection.discoveryPath, signal: AbortSignal.timeout(timeoutMs) };
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const call = { path: connection.discoveryPath, signal: signal ? AbortSignal.any([signal, timeout]) : timeout };
   const response = await callProvider(client, connection, call).catch(() => null);
   if (!response) return unreachable;
   if (response.status < 200 || response.status >= 300) {

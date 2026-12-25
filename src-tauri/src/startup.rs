@@ -36,6 +36,9 @@ fn open(dir: &Path, secrets: &dyn SecretStore) -> Result<(Mutex<Store>, Option<F
     }
     // A failed clean-up must not stop the app; the record stays and is tried again next start.
     let _ = remove_unfinished(&store, secrets);
+    if let Ok(store) = store.lock() {
+        let _ = store.recover_interrupted();
+    }
     Ok((store, Some(lock)))
 }
 
@@ -107,6 +110,27 @@ mod tests {
         drop((first, second, lock));
         let (next, _lock) = open(&dir.0, &secrets).unwrap();
         assert_eq!(count(&next), 0);
+    }
+
+    #[test]
+    fn nfr_rel_01_13b_the_next_start_ends_a_turn_a_crash_left_running() {
+        let (dir, secrets) = (TempDir::new("crashed-turn"), MemoryStore::default());
+        let (first, lock) = open(&dir.0, &secrets).unwrap();
+        let id = first.lock().unwrap().new_conversation("t").unwrap();
+        let question = r#"[{"type":"text","text":"q"}]"#;
+        first.lock().unwrap().start_turn(&id, question).unwrap();
+        let status = |store: &Mutex<Store>| {
+            let traces = store.lock().unwrap().turn_traces(&id).unwrap();
+            traces[0].status.clone()
+        };
+
+        let (second, second_lock) = open(&dir.0, &secrets).unwrap();
+        assert!(second_lock.is_none());
+        assert_eq!(status(&second), "running");
+
+        drop((first, second, lock));
+        let (next, _lock) = open(&dir.0, &secrets).unwrap();
+        assert_eq!(status(&next), "error");
     }
 
     #[test]

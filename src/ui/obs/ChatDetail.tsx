@@ -1,9 +1,9 @@
-import type { ModelCost } from "../../core/obs/store";
+import { TRACE_SAVED, type ModelCost } from "../../core/obs/store";
 import type { MoneySetting } from "../chat/logic/currency";
 import { appObs } from "./app-obs";
 import { CostTable } from "./CostTable";
 import { TraceView } from "./TraceView";
-import { useLoad } from "./use-load";
+import { useLoad, useReloadOn } from "./use-load";
 
 type Props = {
   chatId: string;
@@ -16,6 +16,7 @@ type Props = {
 /** The "รายละเอียด" view of the overview panel (mockup round 23). */
 export function ChatDetail({ chatId, money, models, isFailed, onGo }: Props) {
   const traces = useLoad(() => appObs().traces(chatId), chatId);
+  useReloadOn(TRACE_SAVED, traces.reload);
   return (
     <>
       <details className="fold">

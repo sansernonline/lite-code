@@ -5,8 +5,9 @@ import type { ErrorClass, StreamEvent } from "./events";
 
 const RETRYABLE: readonly ErrorClass[] = ["rate_limited", "server_error", "timeout", "stream_cut", "unreachable"];
 
+const code = (status?: number) => (status ? ` (รหัส ${status})` : "");
 const refused = (status?: number) =>
-  `ปลายทางปฏิเสธคำขอ (รหัส ${status}) — ตรวจกุญแจหรือคำขอ ระบบไม่ลองซ้ำเพราะจะได้ผลเดิม`;
+  `ปลายทางปฏิเสธคำขอ${code(status)} — ตรวจกุญแจหรือคำขอ ระบบไม่ลองซ้ำเพราะจะได้ผลเดิม`;
 
 const MESSAGES: Record<ErrorClass, (status?: number) => string> = {
   bad_request: refused,
@@ -14,12 +15,14 @@ const MESSAGES: Record<ErrorClass, (status?: number) => string> = {
   quota_exhausted: () => "โควตาหรือเครดิตของเส้นทางนี้หมด — สลับเส้นทาง หรือเติมเครดิตแล้วลองใหม่",
   context_too_long: () => "บทสนทนายาวเกินที่โมเดลรับได้ — ย่อบริบทหรือเริ่มแชตใหม่",
   rate_limited: () => "ปลายทางจำกัดความถี่การเรียก (รหัส 429) — รอสักครู่แล้วลองใหม่",
-  server_error: (status) => `ปลายทางขัดข้อง${status ? ` (รหัส ${status})` : ""} — ลองใหม่ภายหลัง หรือสลับเส้นทาง`,
+  server_error: (status) => `ปลายทางขัดข้อง${code(status)} — ลองใหม่ภายหลัง หรือสลับเส้นทาง`,
   timeout: () => "ปลายทางไม่ตอบภายในเวลาที่กำหนด — ลองใหม่ หรือสลับเส้นทาง",
   stream_cut: () => "การเชื่อมต่อหลุดระหว่างรับคำตอบ — เก็บส่วนที่ได้แล้วไว้ให้ กด “ลองต่อ” หรือสลับเส้นทาง",
   unreachable: () => FAILURE_MESSAGE.unreachable,
   bad_response: () => "ปลายทางส่งข้อมูลที่อ่านไม่ได้ — สลับเส้นทาง หรือตรวจที่อยู่ปลายทาง",
 };
+
+export const isErrorClass = (text: string): text is ErrorClass => Object.hasOwn(MESSAGES, text);
 
 const FEATURE_NAMES: [Capability, RegExp][] = [
   ["streaming", /\bstream(ing)?\b/i],

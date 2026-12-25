@@ -70,10 +70,14 @@ export async function exportAll(invoke: Invoke): Promise<string> {
   }
 }
 
+/** Fired on the window after an import, so screens read the data again. */
+export const DATA_IMPORTED = "lite-code:data-imported";
+
 export async function importArchive(invoke: Invoke, mode: ImportMode): Promise<string> {
   try {
     const result = (await invoke("data_import_archive", { mode })) as ImportResult | null;
     if (!result) return "";
+    globalThis.dispatchEvent?.(new Event(DATA_IMPORTED));
     const { imported, skipped, connections, refusedConnections, auditSkipped } = result;
     return [
       `นำเข้าแล้ว ${imported} รายการ`,

@@ -1,0 +1,65 @@
+/** What the shell shows around the pages: in the app what is stored, in the preview the mockup's sample. */
+import { useEffect } from "react";
+import { DATA_IMPORTED } from "../../core/data/export/archive";
+import type { WorkStatus } from "../../core/status/models";
+import { liveCore } from "../app-source";
+import { appChats } from "../chat/live/chat-store";
+import { appConnections } from "../connections/connections-store";
+import { activeModel } from "../chat/live/model-choice";
+import { useStore } from "../store";
+import { chipOf, type Chip } from "./chip";
+import { MOCK_CONNECTION, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS, type ChatRow, type Project } from "./mock-data";
+
+export type ShellData = {
+  isLive: boolean;
+  projects: Project[];
+  /** Pinned chats and those of no project. */
+  others: ChatRow[];
+  openProject?: Project;
+  chip: Chip;
+  /** The stored chats could not be, or are not yet, read. */
+  chatList?: { load: "loading" | "ready" | "failed"; retry: () => void };
+  /** In the app the status comes from the answers that are running. */
+  statusOf?: (chatId: string) => WorkStatus;
+  stopAll?: () => void;
+};
+
+const PREVIEW: ShellData = {
+  isLive: false,
+  projects: PROJECTS,
+  others: PINNED_AND_OTHER,
+  openProject: OPEN_PROJECT,
+  chip: MOCK_CONNECTION,
+};
+
+function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
+  const chats = appChats();
+  const connections = appConnections();
+  const { list, threads } = useStore(chats.store);
+  const connectionState = useStore(connections.store);
+  const { connectionId } = useStore(activeModel);
+
+  useEffect(() => {
+    void chats.loadList();
+    void connections.load();
+    const reload = () => {
+      void chats.reload().then(onImported);
+      void connections.load();
+    };
+    window.addEventListener(DATA_IMPORTED, reload);
+    return () => window.removeEventListener(DATA_IMPORTED, reload);
+  }, []);
+
+  const statusOf = (id: string): WorkStatus => (threads[id]?.live ? "running" : "idle");
+  return {
+    isLive: true,
+    projects: [],
+    others: list.items.map(({ id, title }) => ({ id, title, pinned: false, status: statusOf(id) })),
+    chip: chipOf(connectionState, connectionId),
+    chatList: { load: list.load, retry: () => void chats.loadList() },
+    statusOf,
+    stopAll: chats.stopEverything,
+  };
+}
+
+export const useShellData: typeof useLiveShell = liveCore() ? useLiveShell : () => PREVIEW;

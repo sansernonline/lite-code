@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 
+/** Runs `reload` each time the event fires on the window. */
+export function useReloadOn(event: string, reload: () => void) {
+  useEffect(() => {
+    window.addEventListener(event, reload);
+    return () => window.removeEventListener(event, reload);
+  }, [event, reload]);
+}
+
 /** Reads again when `key` changes or on `reload`; an answer that arrives late is dropped. */
 export function useLoad<T>(load: () => Promise<T>, key: string) {
   const [state, setState] = useState<{ data?: T; isFailed?: boolean }>({});

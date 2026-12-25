@@ -1,0 +1,172 @@
+/** A Rust core in the page, shared by the specs of the real path. */
+import { expect, type Page } from "@playwright/test";
+import { COMMAND_ARGS } from "../src/core/chat/fake-core";
+
+type Options = {
+  status?: number;
+  isHeld?: boolean;
+  isListHeld?: boolean;
+  fail?: Record<string, string>;
+  pieces?: string[];
+};
+
+/** A Rust core in the page. Its data is in localStorage, so a reload is a reopened app. */
+export async function fakeCore(page: Page, options: Options = {}) {
+  await page.addInitScript(
+    ({ commandArgs, ...initial }) => {
+      const load = () =>
+        JSON.parse(localStorage.getItem("fake.db") ?? "null") ?? {
+          connections: [],
+          conversations: [],
+          messages: {},
+          turns: {},
+          usage: [],
+          traces: [],
+        };
+      const calls: string[] = [];
+      const config = {
+        status: 200,
+        isHeld: false,
+        isListHeld: false,
+        /** Connections whose model list cannot be read. */
+        down: JSON.parse(localStorage.getItem("fake.down") ?? "[]") as string[],
+        fail: {} as Record<string, string>,
+        pieces: ["สวัสดีจากโมเดลจริง"],
+        ...initial,
+      };
+      const cancels: Record<string, () => void> = {};
+      const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+      const invoke = async (command: string, a: any = {}) => {
+        calls.push(command);
+        const unknown = Object.keys(a).filter((name) => !commandArgs[command]?.includes(name));
+        if (!commandArgs[command] || unknown.length) throw new Error(`${command}: unknown ${unknown.join(", ")}`);
+        if (config.fail[command]) throw config.fail[command];
+        const db = load();
+        const save = () => localStorage.setItem("fake.db", JSON.stringify(db));
+        const row = (id: string, role: string, extra: object) => ({
+          id,
+          role,
+          origin: role === "user" ? "user" : "model",
+          createdAt: 0,
+          status: "complete",
+          modelLabel: null,
+          turnStatus: null,
+          errorCode: null,
+          usage: null,
+          ...extra,
+        });
+        if (command === "provider_request") {
+          const send = (m: unknown) => a.onEvent.onmessage(m);
+          const { method, requestId, connectionId } = a.request;
+          const hold = () => void (cancels[requestId] = () => send({ type: "error", kind: "cancelled" }));
+          if (method === "GET" && config.isListHeld) return hold();
+          send({
+            type: "status",
+            status: method === "GET" && config.down.includes(connectionId) ? 500 : config.status,
+          });
+          if (method === "GET") send(bytes(JSON.stringify({ data: [{ id: "llama3" }] })));
+          else {
+            for (const content of config.pieces)
+              send(bytes(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`));
+            if (config.isHeld) return hold();
+            send(bytes(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`));
+          }
+          return send({ type: "end" });
+        }
+        switch (command) {
+          case "provider_cancel":
+            return cancels[a.requestId]?.();
+          case "connection_list":
+            return db.connections;
+          case "connection_add": {
+            const id = `conn-${db.connections.length + 1}`;
+            db.connections.push({ id, ...a, dataRoute: "on_device", status: "ready", secretHint: null });
+            save();
+            return { connection: { id } };
+          }
+          case "connection_set_secret":
+            return { hasSecret: true, secretHint: "…9876" };
+          case "connection_remove":
+            db.connections = db.connections.filter((c: any) => c.id !== a.connectionId);
+            return save();
+          case "conversation_list":
+            return db.conversations;
+          case "conversation_create": {
+            const id = `chat-${db.conversations.length + 1}`;
+            db.conversations.unshift({ id, title: a.title, updatedAt: 0 });
+            db.messages[id] = [];
+            save();
+            return id;
+          }
+          case "message_list":
+            return (db.messages[a.conversationId] ?? []).map((m: any) => {
+              const turn = m.role === "assistant" && db.turns[m.id.slice(2)];
+              return turn ? { ...m, turnStatus: turn.status, errorCode: turn.errorCode } : m;
+            });
+          case "turn_begin": {
+            const turnId = `turn-${Object.keys(db.turns).length + 1}`;
+            db.turns[turnId] = { conversationId: a.conversationId, status: "running", errorCode: null };
+            db.messages[a.conversationId].push(row(`q-${turnId}`, "user", { contentJson: a.contentJson }));
+            save();
+            return { turnId, messageId: `q-${turnId}` };
+          }
+          case "message_save": {
+            const turn = db.turns[a.turnId];
+            const thread = db.messages[turn.conversationId];
+            const id = `a-${a.turnId}`;
+            const u = db.usage.find((x: any) => x.turnId === a.turnId);
+            const answer = row(id, "assistant", {
+              contentJson: a.contentJson,
+              status: a.status,
+              modelLabel: a.modelLabel,
+              usage: u && { ...u, costUsdMicros: 0 },
+            });
+            const at = thread.findIndex((m: any) => m.id === id);
+            if (at < 0 && turn.status !== "running") throw "invalid_record";
+            if (at >= 0 && thread[at].status !== "streaming") throw "append_only";
+            if (a.status !== "streaming" && turn.status === "running")
+              turn.status = a.status === "complete" ? "done" : "error";
+            if (at < 0) thread.push(answer);
+            else thread[at] = answer;
+            return save();
+          }
+          case "usage_record_add":
+            db.usage.push(a.record);
+            return save();
+          case "turn_trace_save":
+            Object.assign(db.turns[a.turnId], { status: a.trace.status, errorCode: a.trace.errorCode });
+            db.traces.unshift({ turnId: a.turnId, ...a.trace, requests: [] });
+            return save();
+          case "turn_trace_list":
+            return db.traces;
+          case "usage_record_list":
+            return db.usage.map((u: any, i: number) => ({ ...u, id: `u${i}`, costUsdMicros: 0, createdAt: 0 }));
+          default:
+            return command.endsWith("_list") || command === "usage_cost_by_model" ? [] : null;
+        }
+      };
+      Object.assign(window, { __calls: calls, __config: config, __TAURI__: { core: { invoke, Channel: class {} } } });
+    },
+    { ...options, commandArgs: COMMAND_ARGS },
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /วันนี้อยากให้ช่วยอะไร/ })).toBeVisible();
+}
+
+export const rail = (page: Page) => page.getByRole("navigation", { name: "เมนูหลัก" });
+export const input = (page: Page) => page.getByRole("textbox", { name: "ข้อความ" });
+export const send = (page: Page) => page.getByRole("button", { name: "ส่ง", exact: true });
+export const thread = (page: Page) => page.getByLabel("ข้อความในแชต");
+export const calls = (page: Page) => page.evaluate(() => (window as unknown as { __calls: string[] }).__calls);
+
+export async function addOllama(page: Page) {
+  await rail(page)
+    .getByRole("button", { name: /^การเชื่อมต่อ:/ })
+    .click();
+  await page.getByRole("button", { name: "เริ่มตั้งค่า" }).click();
+  const dialog = page.getByRole("dialog", { name: "ตั้งค่าการเชื่อมต่อเอง" });
+  await dialog.getByLabel("ค่าสำเร็จรูป").selectOption("ollama");
+  await dialog.getByRole("button", { name: "ทดสอบและบันทึก" }).dblclick();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("row", { name: /Ollama/ })).toContainText("1 ตัว");
+}

@@ -3,8 +3,10 @@ import { pendingList } from "../../core/status/pending";
 import { PAGE_GROUPS, type Os } from "./logic/nav";
 import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
-import { OPEN_CHAT_TITLE, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS } from "./mock-data";
-import { ChatPage, CONVERSATION_CHAT_ID } from "../chat/ChatPage";
+import { OPEN_CHAT_TITLE } from "./mock-data";
+import { ChatPage } from "../chat/ChatPage";
+import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
+import { ConnectionsPage } from "../connections/ConnectionsPage";
 import { OverviewPanel, useOverviewState, type OverviewState } from "../chat/OverviewPanel";
 import { HistoryPage } from "../obs/HistoryPage";
 import { useMoneySetting } from "../settings/money-setting";
@@ -17,6 +19,7 @@ import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
 import { Rail } from "./Rail";
+import { useShellData } from "./shell-data";
 
 type Overlay = "none" | "more" | "keys";
 
@@ -25,7 +28,6 @@ const detectOs = (): Os => {
   return /Win/.test(navigator.platform) ? "windows" : "linux";
 };
 
-const ALL_CHATS = [...PROJECTS.flatMap((p) => p.chats), ...PINNED_AND_OTHER];
 const toggleOverview = (s: OverviewState): OverviewState => (s === "open" ? "closed" : "open");
 const labelOf = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
 
@@ -40,6 +42,9 @@ export function Shell({ themeController }: { themeController: ThemeController })
   const [overview, setOverview] = useOverviewState();
   const ask = useAsk();
   const work = useWork(ask.decisions);
+  // The open chat may be one the import replaced.
+  const data = useShellData((ids) => setChatId((id) => (id && ids.has(id) ? id : null)));
+  const statusOf = data.statusOf ?? work.statusOf;
   const { view: viewChat } = work;
 
   useEffect(() => viewChat(view === "home" ? chatId : null), [viewChat, view, chatId]);
@@ -59,6 +64,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
         setOverview(toggleOverview);
       },
       close: closeOverlay,
+      stop: () => data.stopAll?.(),
     };
     const onKey = (e: KeyboardEvent) => {
       const action = actions[shortcutForEvent(e, os) ?? ""];
@@ -83,11 +89,12 @@ export function Shell({ themeController }: { themeController: ThemeController })
     go("home");
   };
   const pausedTask =
-    chatId && work.statusOf(chatId) === "paused"
+    chatId && statusOf(chatId) === "paused"
       ? { notice: work.notices[chatId], onResume: () => work.resume(chatId) }
       : undefined;
   const isOverviewShown = view === "home" && overview !== "closed";
-  const title = view === "home" ? (ALL_CHATS.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE) : labelOf(view);
+  const allChats = [...data.projects.flatMap((p) => p.chats), ...data.others];
+  const title = view === "home" ? (allChats.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE) : labelOf(view);
 
   return (
     <div
@@ -98,7 +105,8 @@ export function Shell({ themeController }: { themeController: ThemeController })
         view={view}
         chatId={chatId}
         decisions={ask.decisions}
-        statusOf={work.statusOf}
+        statusOf={statusOf}
+        data={data}
         onGo={go}
         onOpenChat={openChat}
         onMore={() => setOverlay("more")}
@@ -110,19 +118,26 @@ export function Shell({ themeController }: { themeController: ThemeController })
             <div className="ht">
               <b>{title}</b>
             </div>
-            <button type="button" className="btn sm ghost r12-ws" aria-label={`โปรเจกต์ตอนนี้ ${OPEN_PROJECT.name}`}>
-              <span className="ag-pj" style={{ ["--pj" as string]: `var(${OPEN_PROJECT.tone})` }}>
-                {OPEN_PROJECT.initial}
-              </span>
-              <span>{OPEN_PROJECT.name}</span>
-              <Icon name="chev" />
-            </button>
+            {data.openProject && (
+              <button
+                type="button"
+                className="btn sm ghost r12-ws"
+                aria-label={`โปรเจกต์ตอนนี้ ${data.openProject.name}`}
+              >
+                <span className="ag-pj" style={{ ["--pj" as string]: `var(${data.openProject.tone})` }}>
+                  {data.openProject.initial}
+                </span>
+                <span>{data.openProject.name}</span>
+                <Icon name="chev" />
+              </button>
+            )}
             <div className="zen-hb">
               <button
                 type="button"
                 className="r6-ib"
                 title={`หยุดทุกงาน (${shortcutLabel("stop", os)})`}
                 aria-label="หยุดทุกงาน"
+                onClick={data.stopAll}
               >
                 <Icon name="stop" />
               </button>
@@ -143,11 +158,12 @@ export function Shell({ themeController }: { themeController: ThemeController })
           <main className="body chatbody" tabIndex={-1}>
             <ChatPage
               key={chatId ?? "new"}
-              hasConversation={chatId === CONVERSATION_CHAT_ID}
+              chatId={chatId}
               money={money}
               requests={pendingList(ask.decisions).filter((p) => p.workItemId === chatId)}
               onDecide={ask.decideOne}
               onGo={go}
+              onOpenChat={openChat}
             />
           </main>
         ) : view === "settings" ? (
@@ -169,6 +185,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
           <main className="body" tabIndex={-1}>
             <HistoryPage money={money} onGo={go} />
           </main>
+        ) : view === "conn" && data.isLive ? (
+          <main className="body" tabIndex={-1}>
+            <ConnectionsPage />
+          </main>
         ) : view === "legend" ? (
           <main className="body" tabIndex={-1}>
             <LegendPage />
@@ -186,7 +206,8 @@ export function Shell({ themeController }: { themeController: ThemeController })
           chatId={chatId ?? ""}
           money={money}
           state={overview}
-          hasWork={chatId === CONVERSATION_CHAT_ID}
+          hasWork={!data.isLive && chatId === CONVERSATION_CHAT_ID}
+          isLive={data.isLive}
           paused={pausedTask}
           shortcut={shortcutLabel("overview", os)}
           onState={(next) => setOverview(() => next)}

@@ -8,6 +8,9 @@ export const LOOP_MAX_ROUNDS = 6;
 export const EMPTY_LOOP_PROMPT = "ยังไม่ได้พิมพ์โจทย์ — พิมพ์สั่งงานด้านบนก่อน หรือเลือกจาก “งานที่คนทำบ่อย”";
 export const RUNTIME_REFUSAL_NOTICE = "คำสั่งนี้ถูกปฏิเสธตอนรัน แม้ผ่านการอนุมัติแล้ว — ระบบตรวจซ้ำก่อนทำงานจริงเสมอ";
 
+export const NOT_AVAILABLE =
+  "โหมดนี้ยังไม่พร้อมใช้ — ตอนนี้ใช้ได้เฉพาะ “ถามตอบ” และ “ถามก่อนทุกครั้ง” จึงยังไม่ได้ส่งอะไรออกไป";
+
 export const newComposer = (): ComposerState => ({ mode: "chat", stop: LOOP_STOP_OPTIONS[0] });
 
 export const setMode = (state: ComposerState, mode: Mode): ComposerState => ({ ...state, mode });

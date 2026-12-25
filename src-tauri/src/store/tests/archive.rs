@@ -125,6 +125,8 @@ fn fr_data_02_every_table_of_the_schema_is_in_the_export() {
 fn fr_data_02_tc_data_003_export_wipe_and_import_brings_every_table_back() {
     let a = app("data003");
     seed(&a.store);
+    // A turn still running does not come back as running: the import ends it.
+    a.store.recover_interrupted().unwrap();
     let file = a.dir.0.join("all.jsonl");
     let before: Vec<_> = ARCHIVE_TABLES.iter().map(|t| dump(&a.store, t)).collect();
     a.store.export_archive(&file).unwrap();
@@ -573,4 +575,83 @@ fn fr_data_02_export_refuses_a_file_too_big_to_import() {
 
     assert_eq!(result.err(), Some(StoreError::ArchiveTooLarge(Limit::File)));
     assert!(!file.exists());
+}
+
+fn chat_file(messages: &[String], turns: &[String]) -> String {
+    let conversation = r#"{"table":"conversations","row":{"id":"c9","workspace_id":"w1","created_at":0,"updated_at":0}}"#;
+    let rows: Vec<&str> = [WORKSPACE, conversation]
+        .into_iter()
+        .chain(messages.iter().chain(turns).map(String::as_str))
+        .collect();
+    format!(
+        "{HEADER}\n{}\n{{\"end\":{}}}\n",
+        rows.join("\n"),
+        rows.len()
+    )
+}
+
+fn message_row(id: &str, role: &str, origin: &str, content: &str, status: &str) -> String {
+    let row = serde_json::json!({"table": "messages", "row": {
+        "id": id, "conversation_id": "c9", "role": role, "origin": origin,
+        "content_json": content, "status": status, "created_at": 0,
+    }});
+    row.to_string()
+}
+
+const SAID: &str = r#"[{"type":"text","text":"hi"}]"#;
+
+#[test]
+fn nfr_sec_13b_a_file_cannot_bring_in_a_message_the_app_could_not_have_written() {
+    let a = app("bad-message");
+    let good = message_row("m1", "user", "user", SAID, "complete");
+    let cases = [
+        ("system role", "system", "user", SAID),
+        ("tool role", "tool", "tool_result", SAID),
+        ("a user message from the model", "user", "model", SAID),
+        ("an answer from the user", "assistant", "user", SAID),
+        ("provider shape", "user", "user", r#"{"choices":[]}"#),
+        (
+            "unknown field",
+            "user",
+            "user",
+            r#"[{"type":"text","text":"x","cache_control":{}}]"#,
+        ),
+    ];
+
+    for (name, role, origin, content) in cases {
+        let bad = message_row("m2", role, origin, content, "complete");
+        let text = chat_file(&[good.clone(), bad], &[]);
+
+        let error = refused(&a.store, &a.dir.0, &text);
+
+        assert_eq!(error, StoreError::InvalidArchive, "{name}");
+        assert!(a.store.conversations().unwrap().is_empty(), "{name}");
+    }
+}
+
+#[test]
+fn nfr_rel_01_13b_imported_running_turns_and_streaming_answers_are_ended_at_once() {
+    let a = app("imported-running");
+    let file = a.dir.0.join("running.jsonl");
+    let messages = [
+        message_row("m1", "user", "user", SAID, "complete"),
+        message_row("m2", "assistant", "model", SAID, "streaming"),
+    ];
+    let turn = r#"{"table":"turns","row":{"id":"t1","conversation_id":"c9","user_message_id":"m1","status":"running","started_at":0}}"#;
+    std::fs::write(&file, chat_file(&messages, &[turn.into()])).unwrap();
+
+    import(&a.store, &file, ImportMode::Merge).unwrap();
+
+    assert_eq!(
+        dump_column(&a.store, "SELECT status FROM messages WHERE id = 'm2'"),
+        "partial"
+    );
+    assert_eq!(
+        dump_column(&a.store, "SELECT status || ' ' || error_code FROM turns"),
+        "error interrupted"
+    );
+}
+
+fn dump_column(store: &Store, sql: &str) -> String {
+    store.conn().query_row(sql, [], |r| r.get(0)).unwrap()
 }

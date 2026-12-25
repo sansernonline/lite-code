@@ -62,12 +62,18 @@ export interface ObsReader {
   traces(conversationId: string): Promise<TurnTrace[]>;
 }
 
+/** Fired on the window once a turn's trace is saved, for open cost and trace views. */
+export const TRACE_SAVED = "lite-code:trace-saved";
+
 export function tauriObs(invoke: Invoke) {
   return {
     costByModel: (conversationId: string) => invoke("usage_cost_by_model", { conversationId }) as Promise<ModelCost[]>,
     requests: (limit: number) => invoke("usage_record_list", { limit }) as Promise<UsageRow[]>,
     traces: (conversationId: string) => invoke("turn_trace_list", { conversationId }) as Promise<TurnTrace[]>,
     addUsage: async (record: UsageRecord) => void (await invoke("usage_record_add", { record })),
-    saveTrace: async (turnId: string, trace: TraceInput) => void (await invoke("turn_trace_save", { turnId, trace })),
+    saveTrace: async (turnId: string, trace: TraceInput) => {
+      await invoke("turn_trace_save", { turnId, trace });
+      globalThis.dispatchEvent?.(new Event(TRACE_SAVED));
+    },
   };
 }

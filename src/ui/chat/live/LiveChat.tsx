@@ -1,0 +1,139 @@
+/** The app: stored chats and real models. */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useStore } from "../../store";
+import type { ChatPageProps } from "../ChatPage";
+import { ChatView } from "../ChatView";
+import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
+import { ChatBanner } from "./ChatBanner";
+import { appChats, retryOf } from "./chat-store";
+import { liveMeter } from "./live-meter";
+import { liveMessage, threadView } from "./thread-view";
+import { useModels } from "./use-models";
+
+export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }: ChatPageProps) {
+  const chats = appChats();
+  const state = useStore(chats.store);
+  const [composer, setComposer] = useState(newComposer);
+  const [permId, setPermId] = useState("ask");
+  const [notice, setNotice] = useState("");
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  const key = chatId ?? "new";
+  const draft = state.drafts[key] ?? "";
+  const thread = chatId ? state.threads[chatId] : undefined;
+  const threadLoad = chatId ? (thread?.load ?? "loading") : "ready";
+  const rows = thread?.rows;
+  const models = useModels(chatId, rows);
+  const live = thread?.live ?? null;
+  const stored = useMemo(() => threadView(rows ?? [], null), [rows]);
+  // Stored bubbles keep their identity while an answer arrives, so only that one is drawn again.
+  const messages = useMemo(() => (live ? [...stored, liveMessage(live)] : stored), [stored, live]);
+  const isAvailable = composer.mode === "chat" && permId === "ask";
+
+  // Also when an import cleared the thread that is on screen.
+  const opened = useRef<string | null>(null);
+  const isMissing = !thread;
+  useEffect(() => {
+    if (!chatId || (opened.current === chatId && !isMissing)) return;
+    opened.current = chatId;
+    void chats.open(chatId);
+  }, [chatId, isMissing]);
+
+  const noModel = models.missing
+    ? `โมเดลที่เลือกไว้ (${models.missing}) ใช้ไม่ได้ตอนนี้ — เปิดปลายทางของมันแล้วกดลองอีกครั้ง หรือเลือกโมเดลอื่นที่ปุ่มโมเดล`
+    : "ยังไม่มีโมเดลให้ส่ง — เพิ่มการเชื่อมต่อก่อน";
+
+  // The first send of a chat mounts the page again; typing goes on where it was.
+  useEffect(() => {
+    if (live) inputRef.current?.focus();
+  }, []);
+
+  const refuse = (message: string) => {
+    setNotice(message);
+    inputRef.current?.focus();
+  };
+
+  const send = (text: string, isResume?: boolean) => {
+    if (!isAvailable) return refuse(NOT_AVAILABLE);
+    if (threadLoad !== "ready") return refuse("ยังอ่านข้อความของแชตนี้ไม่ได้ — รอสักครู่ หรือกดลองอีกครั้ง");
+    if (live) return refuse("กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน");
+    if (!models.choice) return refuse(`${noModel} · ข้อความที่พิมพ์ไว้ยังอยู่`);
+    if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
+    setNotice("");
+    models.remember(chatId);
+    void chats.send({ chatId, text, route: models.choice.route, isResume }, (id) => {
+      models.remember(id);
+      onOpenChat(id);
+    });
+  };
+
+  // "ลองต่อ" continues the cut answer; "ลองใหม่" asks the last question again.
+  const askAgain = (id: string) => {
+    const again = retryOf(rows ?? [], id);
+    if (again) send(again.text, again.isResume);
+  };
+  // One function for the life of the page, so an arriving answer does not redraw every other bubble.
+  const latest = useRef(askAgain);
+  latest.current = askAgain;
+  const retry = useCallback((id: string) => latest.current(id), []);
+
+  const change = (next: ComposerState, perm: string) => {
+    setComposer(next);
+    setPermId(perm);
+    setNotice(next.mode === "chat" && perm === "ask" ? "" : NOT_AVAILABLE);
+  };
+  const useStarter = (prompt: string, mode: Mode) => {
+    chats.setDraft(key, prompt);
+    change({ ...composer, mode }, permId);
+    inputRef.current?.focus();
+  };
+
+  const options = models.choices.map((c) => ({ id: c.id, name: c.label }));
+  // Without a choice the picker must not look as if the first model were chosen.
+  if (!models.choice) options.unshift({ id: "", name: options.length ? "เลือกโมเดล" : "ยังไม่มีโมเดล" });
+
+  return (
+    <ChatView
+      messages={messages}
+      requests={requests}
+      onDecide={onDecide}
+      onGo={onGo}
+      onRetry={retry}
+      onStarter={useStarter}
+      inputRef={inputRef}
+      banner={
+        <ChatBanner
+          models={models}
+          missingNote={models.missing && models.searching.length === 0 ? noModel : undefined}
+          onSaveAgain={
+            state.unsaved.some((u) => u.chatId === chatId) ? () => chatId && void chats.saveAgain(chatId) : undefined
+          }
+          threadLoad={threadLoad}
+          onReopen={() => chatId && void chats.open(chatId)}
+          onGo={onGo}
+        />
+      }
+      composer={{
+        composer,
+        onComposer: (next) => change(next, permId),
+        draft,
+        onDraft: (text) => {
+          chats.setDraft(key, text);
+          setNotice("");
+        },
+        models: options,
+        modelId: models.choice?.id ?? "",
+        onModel: models.pick,
+        permId,
+        onPerm: (perm) => change(composer, perm),
+        meter: liveMeter(draft, messages.length > 0, models.choice?.route),
+        money,
+        notice: notice || thread?.notice || state.notice,
+        onSend: () => send(draft),
+        onStop: live && chatId ? () => chats.stop(chatId) : undefined,
+        isPreview: false,
+        inputRef,
+      }}
+    />
+  );
+}

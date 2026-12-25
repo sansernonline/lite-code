@@ -11,8 +11,12 @@ export type ChatMessage =
       time: string;
       text: string;
       modelLabel: string;
-      usage: MessageUsage;
+      usage?: MessageUsage;
       status: MessageStatus;
+      /** What happened to an answer that did not finish. */
+      notice?: string;
+      /** The button beside the notice; `null` for none. */
+      retryLabel?: string | null;
     };
 
 type Props = { message: ChatMessage; money: MoneySetting; onRetry: (id: string) => void };
@@ -34,25 +38,30 @@ function MessageView({ message, money, onRetry }: Props) {
     );
   }
   const stats = messageStats(message, money);
+  const retryLabel = message.retryLabel === undefined ? "ลองต่อ" : message.retryLabel;
   return (
     <div className="msg">
       <div className="who">
         {message.modelLabel} · {message.time}
       </div>
-      <div className="bub">
-        {message.text.split("\n\n").map((paragraph, i) => (
-          <p key={i}>{paragraph}</p>
-        ))}
-      </div>
+      {(message.text || message.status === "streaming") && (
+        <div className="bub" aria-busy={message.status === "streaming" || undefined}>
+          {(message.text || "กำลังรอคำตอบ…").split("\n\n").map((paragraph, i) => (
+            <p key={i}>{paragraph}</p>
+          ))}
+        </div>
+      )}
       <div className="meta" aria-label="สถิติข้อความ">
         {stats.text}
       </div>
       {stats.notice && (
         <div className="mnotice" role="note">
           <span>{stats.notice}</span>
-          <button type="button" className="btn sm" onClick={() => onRetry(message.id)}>
-            ลองต่อ
-          </button>
+          {retryLabel && (
+            <button type="button" className="btn sm" onClick={() => onRetry(message.id)}>
+              {retryLabel}
+            </button>
+          )}
         </div>
       )}
     </div>

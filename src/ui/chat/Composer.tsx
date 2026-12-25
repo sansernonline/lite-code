@@ -2,10 +2,10 @@ import type { KeyboardEvent, RefObject } from "react";
 import { ChatIcon } from "./chat-icons";
 import { formatMoney, type MoneySetting } from "./logic/currency";
 import { LOOP_STOP_OPTIONS, loopStopNote, setMode, type ComposerState, type Mode } from "./logic/composer";
-import type { sendMeter } from "./logic/send-meter";
+import { Icon } from "../shell/icons";
 import { Picker, type PickItem } from "./Picker";
 
-export type ModelOption = { id: string; name: string; contextTokens: number; inputUsdMicrosPerM: number };
+export type ModelOption = { id: string; name: string };
 export const TASK_BUDGET_BAHT = 40;
 
 const MODES: (PickItem & { id: Mode })[] = [
@@ -39,10 +39,15 @@ type Props = {
   onModel: (id: string) => void;
   permId: string;
   onPerm: (id: string) => void;
-  meter: ReturnType<typeof sendMeter>;
+  /** `null`: not known. */
+  meter: { tokens: number; contextPct: number | null; costUsdMicros: number | null };
   money: MoneySetting;
   notice: string;
   onSend: () => void;
+  /** Given while an answer is arriving. */
+  onStop?: () => void;
+  /** The preview shows what agent and loop modes will say; the app has no engine for them yet. */
+  isPreview?: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
@@ -105,7 +110,7 @@ export function Composer(p: Props) {
   return (
     <div className="hcomp">
       <div className="cbox">
-        <ModeNote composer={p.composer} onComposer={p.onComposer} />
+        {p.isPreview !== false && <ModeNote composer={p.composer} onComposer={p.onComposer} />}
         <label className="vh" htmlFor="cin">
           ข้อความ
         </label>
@@ -134,16 +139,30 @@ export function Composer(p: Props) {
           />
           <Picker name="สิทธิ์" current={p.permId} items={PERMS} icon={<ChatIcon name="safe" />} onPick={p.onPerm} />
           <span className="spacer" />
-          <button type="button" className="btn pri sendbtn" aria-label="ส่ง" onClick={p.onSend}>
-            <ChatIcon name="send" />
-          </button>
+          {p.onStop ? (
+            <button
+              key="stop"
+              type="button"
+              className="btn pri sendbtn"
+              aria-label="หยุด"
+              title="หยุด"
+              onClick={p.onStop}
+            >
+              <Icon name="stop" />
+            </button>
+          ) : (
+            <button key="send" type="button" className="btn pri sendbtn" aria-label="ส่ง" onClick={p.onSend}>
+              <ChatIcon name="send" />
+            </button>
+          )}
         </div>
       </div>
       <div className="cmeter" role="group" aria-label="บริบทและค่าใช้จ่ายก่อนส่ง">
-        <Ring pct={p.meter.contextPct} />
+        <Ring pct={p.meter.contextPct ?? 0} />
         <span>
-          บริบท {pctText(p.meter.contextPct)}% · ส่งรอบนี้ ≈ {formatMoney(p.meter.costUsdMicros, p.money)} · ร่างนี้ ≈{" "}
-          {p.meter.tokens} โทเค็น
+          บริบท {p.meter.contextPct === null ? "—" : `${pctText(p.meter.contextPct)}%`} · ส่งรอบนี้{" "}
+          {p.meter.costUsdMicros === null ? "ไม่ทราบราคา" : `≈ ${formatMoney(p.meter.costUsdMicros, p.money)}`} ·
+          ร่างนี้ ≈ {p.meter.tokens} โทเค็น
         </span>
       </div>
       {p.notice && (

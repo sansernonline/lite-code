@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { approveBatch, decide } from "../../core/status/pending";
 import type { PendingDecision, PendingOutcome } from "../../core/status/models";
+import { liveCore } from "../app-source";
 import { ASK_DECISIONS, ASK_TEXT } from "./ask-data";
 
 // Two windows share one list through localStorage; every decision re-reads it first (FR-STAT-04, TC-STAT-020).
@@ -32,7 +33,7 @@ function save(list: readonly PendingDecision[]) {
 const titleOf = (id: string) => ASK_TEXT[id].title;
 
 export function useAsk() {
-  const [decisions, setDecisions] = useState(() => withStored(ASK_DECISIONS));
+  const [decisions, setDecisions] = useState(() => (liveCore() ? [] : withStored(ASK_DECISIONS)));
   const [notice, setNotice] = useState<string[]>([]);
 
   const commit = (next: PendingDecision[], messages: string[]) => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { chatStatus, finishItem, markChatSeen, resumeItem } from "../../core/status";
 import { pendingSummary } from "../../core/status/pending";
 import type { PendingDecision, WorkItem, WorkStatus } from "../../core/status/models";
+import { liveCore } from "../app-source";
 import { EXPIRED_FOLDERS, MOCK_AGENTS, PINNED_AND_OTHER, PROJECTS } from "../shell/mock-data";
 
 declare global {
@@ -23,6 +24,7 @@ const item = (id: string, status: WorkStatus, parentId: string | null = null): W
 
 // No backend yet: the work tree starts from mock data (chats and their agents).
 function initialItems(): WorkItem[] {
+  if (liveCore()) return [];
   const chats = [...PROJECTS.flatMap((p) => p.chats), ...PINNED_AND_OTHER].map((c) => item(c.id, c.status));
   const agents = MOCK_AGENTS.flatMap((a) => a.statuses.map((s, n) => item(`${a.chatId}-w${n + 1}`, s, a.chatId)));
   return [...chats, ...agents];

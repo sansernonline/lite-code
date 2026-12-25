@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { exportAll, importArchive } from "../../core/data/export/archive";
+import { exportAll, importArchive, type ImportMode } from "../../core/data/export/archive";
 import { appCore } from "../../core/providers/connections/tauri-client";
 import type { Invoke } from "../../core/secrets";
+import { liveCore } from "../app-source";
+import { appChats } from "../chat/live/chat-store";
 
 /** "ข้อมูลของคุณ" on the settings page (FR-DATA-02). */
 export function DataCard() {
@@ -16,6 +18,18 @@ export function DataCard() {
     setMessage(await work(core.invoke));
     setIsBusy(false);
   };
+
+  /** Running answers are stopped and stored before the data under them changes. */
+  const bringIn = (mode: ImportMode) =>
+    run(async (invoke) => {
+      const chats = liveCore() ? appChats() : undefined;
+      await chats?.pause();
+      try {
+        return await importArchive(invoke, mode);
+      } finally {
+        chats?.resume();
+      }
+    });
 
   return (
     <>
@@ -35,20 +49,10 @@ export function DataCard() {
           </div>
           <div className="fld">
             <div>
-              <button
-                type="button"
-                className="btn"
-                disabled={isBusy}
-                onClick={() => run((i) => importArchive(i, "merge"))}
-              >
+              <button type="button" className="btn" disabled={isBusy} onClick={() => bringIn("merge")}>
                 นำเข้าเพิ่มจากไฟล์
               </button>{" "}
-              <button
-                type="button"
-                className="btn danger"
-                disabled={isBusy}
-                onClick={() => run((i) => importArchive(i, "replace"))}
-              >
+              <button type="button" className="btn danger" disabled={isBusy} onClick={() => bringIn("replace")}>
                 นำเข้าแทนที่ทั้งหมด
               </button>
             </div>

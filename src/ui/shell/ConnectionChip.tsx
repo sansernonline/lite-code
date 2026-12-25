@@ -1,13 +1,13 @@
-import { MOCK_CONNECTION } from "./mock-data";
+import type { Chip } from "./chip";
 
-export const ConnectionChip = () => (
-  <button
-    type="button"
-    className="r9-cc"
-    aria-label={`การเชื่อมต่อ: ${MOCK_CONNECTION.name} · ${MOCK_CONNECTION.status}`}
-  >
-    <span className="r9-dot" aria-hidden="true" />
-    <b>{MOCK_CONNECTION.name}</b>
-    <span>{MOCK_CONNECTION.status}</span>
+type Props = Chip & { onOpen: () => void };
+
+const DOT: Record<NonNullable<Chip["tone"]>, string> = { ok: "r9-dot", warn: "r9-dot re", none: "r9-dot none" };
+
+export const ConnectionChip = ({ name, status, tone = "ok", onOpen }: Props) => (
+  <button type="button" className="r9-cc" aria-label={`การเชื่อมต่อ: ${name} · ${status}`} onClick={onOpen}>
+    <span className={DOT[tone]} aria-hidden="true" />
+    <b>{name}</b>
+    <span>{status}</span>
   </button>
 );

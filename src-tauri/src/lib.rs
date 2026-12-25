@@ -1,3 +1,4 @@
+mod chat;
 mod data;
 mod dialog;
 mod file_dialog;
@@ -45,6 +46,11 @@ pub fn run() {
             obs::usage_cost_by_model,
             obs::turn_trace_save,
             obs::turn_trace_list,
+            chat::conversation_list,
+            chat::conversation_create,
+            chat::message_list,
+            chat::turn_begin,
+            chat::message_save,
             data::data_export_all,
             data::data_import_archive
         ])

@@ -8,7 +8,8 @@ import { splitPinned, type ChatRef } from "./logic/sidebar";
 import { ConnectionChip } from "./ConnectionChip";
 import { BrandMark, Icon } from "./icons";
 import { StatusMark } from "../status/StatusMark";
-import { PINNED_AND_OTHER, PROJECTS, type ChatRow } from "./mock-data";
+import type { ChatRow } from "./mock-data";
+import type { ShellData } from "./shell-data";
 
 type Props = {
   os: Os;
@@ -16,6 +17,7 @@ type Props = {
   chatId: string | null;
   decisions: PendingDecision[];
   statusOf: (chatId: string) => WorkStatus;
+  data: ShellData;
   onGo: (id: string) => void;
   onOpenChat: (id: string) => void;
   onMore: () => void;
@@ -39,7 +41,8 @@ type RowProps = {
   approvals: number;
   isCurrent: boolean;
   onOpen: () => void;
-  onPin: () => void;
+  /** Left out where a pin would not be kept. */
+  onPin?: () => void;
 };
 
 function Row({ chat, status, approvals, isCurrent, onOpen, onPin }: RowProps) {
@@ -56,21 +59,23 @@ function Row({ chat, status, approvals, isCurrent, onOpen, onPin }: RowProps) {
         )}
         {word && <small className={TONE[status]}>{word}</small>}
       </button>
-      <button
-        type="button"
-        className={chat.pinned ? "ag-pinb on" : "ag-pinb"}
-        aria-pressed={chat.pinned}
-        aria-label={`${chat.pinned ? "เลิกปักหมุด" : "ปักหมุด"} ${chat.title}`}
-        onClick={onPin}
-      >
-        <Icon name="pin" />
-      </button>
+      {onPin && (
+        <button
+          type="button"
+          className={chat.pinned ? "ag-pinb on" : "ag-pinb"}
+          aria-pressed={chat.pinned}
+          aria-label={`${chat.pinned ? "เลิกปักหมุด" : "ปักหมุด"} ${chat.title}`}
+          onClick={onPin}
+        >
+          <Icon name="pin" />
+        </button>
+      )}
     </div>
   );
 }
 
-export function Rail({ os, view, chatId, decisions, statusOf, onGo, onOpenChat, onMore, onToggleRail }: Props) {
-  const [pinnedIds, setPinnedIds] = useState(() => new Set(PINNED_AND_OTHER.filter((c) => c.pinned).map((c) => c.id)));
+export function Rail({ os, view, chatId, decisions, statusOf, data, onGo, onOpenChat, onMore, onToggleRail }: Props) {
+  const [pinnedIds, setPinnedIds] = useState(() => new Set(data.others.filter((c) => c.pinned).map((c) => c.id)));
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({ billing: true, mig: true, docs: false });
   const [isShowingAll, setIsShowingAll] = useState(false);
   const [, settings] = RAIL_FOOTER;
@@ -82,9 +87,9 @@ export function Rail({ os, view, chatId, decisions, statusOf, onGo, onOpenChat, 
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const projectChats = PROJECTS.flatMap((p) => p.chats);
-  const { pinned, rest: unpinned } = splitPinned([...projectChats, ...PINNED_AND_OTHER].map(withPin));
-  const otherIds = new Set(PINNED_AND_OTHER.map((c) => c.id));
+  const projectChats = data.projects.flatMap((p) => p.chats);
+  const { pinned, rest: unpinned } = splitPinned([...projectChats, ...data.others].map(withPin));
+  const otherIds = new Set(data.others.map((c) => c.id));
   const others = unpinned.filter((c) => otherIds.has(c.id)) as ChatRow[];
   const shownOthers = isShowingAll ? others : others.slice(0, OTHER_LIMIT);
   const renderRow = (c: ChatRow) => (
@@ -95,7 +100,7 @@ export function Rail({ os, view, chatId, decisions, statusOf, onGo, onOpenChat, 
       approvals={pendingSummary(decisions, [c.id]).count}
       isCurrent={view === "home" && chatId === c.id}
       onOpen={() => onOpenChat(c.id)}
-      onPin={() => togglePin(c.id)}
+      onPin={data.isLive ? undefined : () => togglePin(c.id)}
     />
   );
 
@@ -142,41 +147,55 @@ export function Rail({ os, view, chatId, decisions, statusOf, onGo, onOpenChat, 
             {pinned.map((c) => renderRow(c as ChatRow))}
           </section>
         )}
-        <section aria-label="โปรเจกต์">
-          <p className="ag-sec">
-            โปรเจกต์
-            <button type="button" aria-label="สร้างโปรเจกต์ใหม่" title="สร้างโปรเจกต์ใหม่">
-              <Icon name="plus" />
-            </button>
-          </p>
-          {PROJECTS.map((p) => {
-            const chats = p.chats.filter((c) => !pinnedIds.has(c.id));
-            const waiting = chats.filter((c) => WAITING.includes(statusOf(c.id))).length;
-            const isOpen = openProjects[p.id];
-            return (
-              <div key={p.id}>
-                <button
-                  type="button"
-                  className="ag-proj"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpenProjects((o) => ({ ...o, [p.id]: !isOpen }))}
-                >
-                  <span className="chev" aria-hidden="true">
-                    ▶
-                  </span>
-                  <span className="ag-pj" style={{ ["--pj" as string]: `var(${p.tone})` }}>
-                    {p.initial}
-                  </span>
-                  <span>{p.name}</span>
-                  <small>{waiting ? `รออนุมัติ ${waiting}` : chats.length}</small>
-                </button>
-                <div className="ag-kids">{chats.map(renderRow)}</div>
-              </div>
-            );
-          })}
-        </section>
+        {data.projects.length > 0 && (
+          <section aria-label="โปรเจกต์">
+            <p className="ag-sec">
+              โปรเจกต์
+              <button type="button" aria-label="สร้างโปรเจกต์ใหม่" title="สร้างโปรเจกต์ใหม่">
+                <Icon name="plus" />
+              </button>
+            </p>
+            {data.projects.map((p) => {
+              const chats = p.chats.filter((c) => !pinnedIds.has(c.id));
+              const waiting = chats.filter((c) => WAITING.includes(statusOf(c.id))).length;
+              const isOpen = openProjects[p.id];
+              return (
+                <div key={p.id}>
+                  <button
+                    type="button"
+                    className="ag-proj"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenProjects((o) => ({ ...o, [p.id]: !isOpen }))}
+                  >
+                    <span className="chev" aria-hidden="true">
+                      ▶
+                    </span>
+                    <span className="ag-pj" style={{ ["--pj" as string]: `var(${p.tone})` }}>
+                      {p.initial}
+                    </span>
+                    <span>{p.name}</span>
+                    <small>{waiting ? `รออนุมัติ ${waiting}` : chats.length}</small>
+                  </button>
+                  <div className="ag-kids">{chats.map(renderRow)}</div>
+                </div>
+              );
+            })}
+          </section>
+        )}
         <section aria-label="แชตอื่น">
           <p className="ag-sec">แชตอื่น</p>
+          {data.chatList?.load === "loading" && <p className="hint">กำลังอ่านรายการแชต…</p>}
+          {data.chatList?.load === "failed" && (
+            <div className="hint" role="alert">
+              อ่านรายการแชตไม่ได้ — ข้อมูลยังอยู่ในเครื่อง{" "}
+              <button type="button" className="btn sm" onClick={data.chatList.retry}>
+                ลองอีกครั้ง
+              </button>
+            </div>
+          )}
+          {shownOthers.length === 0 && (data.chatList?.load ?? "ready") === "ready" && (
+            <p className="hint">ยังไม่มีแชต</p>
+          )}
           {shownOthers.map(renderRow)}
           {others.length > OTHER_LIMIT && (
             <button
@@ -193,7 +212,7 @@ export function Rail({ os, view, chatId, decisions, statusOf, onGo, onOpenChat, 
         </section>
       </div>
       <div className="railfoot">
-        <ConnectionChip />
+        <ConnectionChip {...data.chip} onOpen={() => onGo("conn")} />
         <button
           type="button"
           id="more-btn"

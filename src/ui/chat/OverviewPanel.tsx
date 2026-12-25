@@ -3,7 +3,8 @@ import { appObs } from "../obs/app-obs";
 import { ChatDetail } from "../obs/ChatDetail";
 import { costSummary } from "../obs/CostTable";
 import { USAGE_RECORDED } from "../../core/obs/record";
-import { useLoad } from "../obs/use-load";
+import { TRACE_SAVED } from "../../core/obs/store";
+import { useLoad, useReloadOn } from "../obs/use-load";
 import type { MoneySetting } from "./logic/currency";
 import { STATUS_CATALOG } from "../../core/status/catalog";
 import type { WorkStatus } from "../../core/status/models";
@@ -92,20 +93,20 @@ type Props = {
   money: MoneySetting;
   state: Exclude<OverviewState, "closed">;
   hasWork: boolean;
+  /** In the app: no figure or count that nothing measured. */
+  isLive: boolean;
   paused?: PausedTask;
   shortcut: string;
   onState: (next: OverviewState) => void;
   onGo: (page: string) => void;
 };
 
-export function OverviewPanel({ chatId, money, state, hasWork, paused, shortcut, onState, onGo }: Props) {
+export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, shortcut, onState, onGo }: Props) {
   const [isDetail, setIsDetail] = useState(false);
   // Read again on each open of the detail view, so it never shows a figure from before the last message.
   const cost = useLoad(() => appObs().costByModel(chatId), `${chatId} ${isDetail}`);
-  useEffect(() => {
-    window.addEventListener(USAGE_RECORDED, cost.reload);
-    return () => window.removeEventListener(USAGE_RECORDED, cost.reload);
-  }, [cost.reload]);
+  useReloadOn(USAGE_RECORDED, cost.reload);
+  useReloadOn(TRACE_SAVED, cost.reload);
   if (state === "mini") {
     return (
       <aside className="hins insmini" aria-label="แผงภาพรวม (ย่อ)">
@@ -121,8 +122,10 @@ export function OverviewPanel({ chatId, money, state, hasWork, paused, shortcut,
       </aside>
     );
   }
-  const percent = hasWork ? OVERVIEW.contextPercent : 0;
   const total = costSummary(cost.data, money);
+  const sample = hasWork ? OVERVIEW.contextPercent : 0;
+  // A model's window is not known, so only a new chat has a percentage in the app.
+  const percent = isLive && chatId ? null : sample;
   if (isDetail) {
     return (
       <aside className="hins ag-ov" aria-label="ภาพรวม">
@@ -207,14 +210,14 @@ export function OverviewPanel({ chatId, money, state, hasWork, paused, shortcut,
           </p>
           <div className="ag-launch">
             <Row icon="out" title="ไฟล์ที่ได้" detail="ผลงานจากทุกแชต" onClick={() => onGo("out")} />
-            <Row icon="loop" title="งานที่กำลังทำ" detail="2 งาน" onClick={() => onGo("run")} />
+            <Row icon="loop" title="งานที่กำลังทำ" detail={isLive ? "ดูรายการ" : "2 งาน"} onClick={() => onGo("run")} />
           </div>
         </>
       )}
       <div className="ag-ctx">
-        <Ring percent={percent} />
+        <Ring percent={percent ?? 0} />
         <span>
-          บริบท {percent}% · {total.text}
+          บริบท {percent === null ? "—" : `${percent}%`} · {total.text}
           {total.hint && <small className="ag-unknown">{total.hint}</small>}
         </span>
         <button type="button" className="btn sm ghost" onClick={() => setIsDetail(true)}>

@@ -117,3 +117,27 @@ describe("FR-UI-09_TC-UI-052_context_mismatch_marks_estimate_and_warns_once", ()
     expect(warn).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("FR-OBS-01_13b_the_speed_is_a_number_that_means_something", () => {
+  const speed = (tokensOut: number, totalMs: number) => {
+    const usage = { tokensIn: 1, tokensOut, totalMs, estimated: false, ttftMs: null, costUsdMicros: 0 };
+    const stats = messageStats({ modelLabel: "m", status: "complete", usage }, { currency: "THB", fxRate: 36 });
+    return stats.text.split(" · ").find((part) => part.includes("วินาที"));
+  };
+
+  it.each([
+    [3, 7800, "0.4 โทเค็น/วินาที"],
+    [25, 93000, "0.3 โทเค็น/วินาที"],
+    [1140, 10000, "114 โทเค็น/วินาที"],
+  ])("%i tokens in %i ms", (tokens, ms, shown) => {
+    expect(speed(tokens, ms)).toBe(shown);
+  });
+
+  it.each([
+    [0, 1000],
+    [5, 0],
+    [1, 100000],
+  ])("leaves it out for %i tokens in %i ms", (tokens, ms) => {
+    expect(speed(tokens, ms)).toBeUndefined();
+  });
+});

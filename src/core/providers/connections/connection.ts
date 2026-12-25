@@ -83,7 +83,9 @@ export type AddResult =
 const invalid = (message: string): AddResult => ({ ok: false, status: "invalid", message });
 
 const NAME_TAKEN = "ชื่อนี้ถูกใช้แล้ว — ตั้งชื่ออื่น";
-const BAD_URL = "ที่อยู่ปลายทางต้องขึ้นต้นด้วย https:// (หรือ http://localhost สำหรับโปรแกรมในเครื่อง)";
+const BAD_URL =
+  "ที่อยู่ปลายทางต้องขึ้นต้นด้วย https:// — โปรแกรมในเครื่องที่ใช้ http://localhost ให้เลือกค่าสำเร็จรูป Ollama หรือ LM Studio แล้วแก้ที่อยู่";
+const CANCELLED = "ยกเลิกการเพิ่มการเชื่อมต่อแล้ว ไม่มีอะไรถูกบันทึก";
 
 /** The codes `connection_add` refuses with. */
 const ADD_REFUSED: Record<string, string> = {
@@ -91,7 +93,7 @@ const ADD_REFUSED: Record<string, string> = {
   invalid_base_url: BAD_URL,
   invalid_name: "ชื่อว่างหรือยาวเกิน 100 ตัวอักษร — ตั้งชื่อใหม่",
   invalid_dialect: "ชนิดผู้ให้บริการไม่ตรงกับแบบตั้งค่าที่เลือก — เลือกใหม่แล้วลองอีกครั้ง",
-  refused_by_user: "ยกเลิกการเพิ่มการเชื่อมต่อแล้ว ไม่มีอะไรถูกบันทึก",
+  refused_by_user: `${CANCELLED} — ถ้าเป็นที่อยู่ที่คุณใส่เอง ใส่กุญแจอีกครั้ง กด “ทดสอบและบันทึก” แล้วตอบ Yes`,
 };
 
 /**
@@ -123,6 +125,11 @@ export async function addConnection(store: ConnectionStore, input: AddInput, dep
     throw error;
   };
   const { status, detail } = await storeKeyAndTest(connection, input.secret?.trim(), deps).catch(removeAndRethrow);
+  const cancel = async () => {
+    await remove();
+    return invalid(CANCELLED);
+  };
+  if (deps.signal?.aborted) return cancel();
   connection.status = status;
   connection.statusDetail = detail && redact(detail);
   if (status === "bad_credentials" || status === "unreachable") {
@@ -131,6 +138,7 @@ export async function addConnection(store: ConnectionStore, input: AddInput, dep
     return { ok: false, status, message: detail ?? "" };
   }
   await deps.invoke("connection_confirm", { connectionId: connection.id, status }).catch(removeAndRethrow);
+  if (deps.signal?.aborted) return cancel();
   store.add(connection);
   return { ok: true, connection };
 }

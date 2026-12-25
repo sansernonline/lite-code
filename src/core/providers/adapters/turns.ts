@@ -51,7 +51,8 @@ export function prepare(
     // Only what the user or the model wrote travels as their own words (FR-EXEC-12, NFR-SEC-09).
     const isTrusted = message.origin === "user" || message.origin === "model";
     const text = (value: string, signature?: string): Part[] =>
-      value || signature
+      // A provider may refuse a block of only spaces, and then every later send of the chat fails.
+      value.trim() || signature
         ? [{ type: "text", text: (isTrusted ? "" : label(message.origin)) + value, ...(signature && { signature }) }]
         : [];
     switch (block.type) {

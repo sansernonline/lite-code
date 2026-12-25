@@ -3,6 +3,7 @@
 mod archive;
 mod audit_log;
 mod autosave;
+mod chat;
 mod connections;
 mod error;
 mod key;
@@ -18,6 +19,9 @@ pub use archive::{ExportReport, ImportMode, ImportReport, ImportedConnection, AR
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
+#[cfg(test)]
+pub(crate) use chat::MAX_CONTENT_BYTES;
+pub use chat::{ChatMessage, ConversationSummary, MessageUsage, TurnStarted};
 pub use connections::ConnectionRow;
 pub use error::{Limit, StoreError};
 pub use params::MAX_PARAMS_BYTES;
