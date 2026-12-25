@@ -14,7 +14,8 @@ fn seed(store: &Store) {
     store
         .conn()
         .execute_batch(&format!(
-            "INSERT INTO drafts VALUES ('{conv}', 'ร่าง \n \"x\"', 1);
+            "INSERT INTO thread_toggles VALUES ('{conv}', 'tool', 'builtin:web', 0);
+             INSERT INTO drafts VALUES ('{conv}', 'ร่าง \n \"x\"', 1);
              INSERT INTO context_items (id, turn_id, item_type, category, included)
                VALUES ('i1', '{turn}', 'message', 'history', 1);
              INSERT INTO context_ledger_entries VALUES ('l1', '{turn}', 'history', 5, 1);
@@ -116,7 +117,8 @@ fn import(store: &Store, path: &Path, mode: ImportMode) -> Result<super::super::
 fn fr_data_02_every_table_of_the_schema_is_in_the_export() {
     let a = app("tables");
 
-    let exported: BTreeSet<String> = ARCHIVE_TABLES.iter().map(|t| t.to_string()).collect();
+    let covered = ARCHIVE_TABLES.iter().chain(crate::store::NOT_EXPORTED);
+    let exported: BTreeSet<String> = covered.map(|t| t.to_string()).collect();
 
     assert_eq!(schema_tables(&a.store), exported);
 }

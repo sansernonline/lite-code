@@ -11,7 +11,9 @@ mod scope;
 mod stop;
 mod tree;
 
-pub use files::{write_whole, TEMP_SUFFIX};
+#[cfg(test)]
+pub(crate) use files::write_pinned;
+pub use files::{write_checked, write_whole, TEMP_SUFFIX};
 pub use limits::{Limit, RateLimits};
 pub use runner::{ExecError, ProcessInfo, Runner, StopReport};
 pub use scope::ExecTool;

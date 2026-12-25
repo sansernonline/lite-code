@@ -10,10 +10,15 @@ mod rows;
 pub use export::ExportReport;
 pub use import::{ImportMode, ImportReport, ImportedConnection};
 
+/// Tables an export leaves out on purpose: approvals given on this machine never travel to another.
+#[cfg(test)]
+pub const NOT_EXPORTED: &[&str] = &["tool_policies"];
+
 /// Every table that holds data, parents before children. A test fails when the schema has one more.
 pub const ARCHIVE_TABLES: &[&str] = &[
     "workspaces",
     "conversations",
+    "thread_toggles",
     "messages",
     "turns",
     "context_items",

@@ -175,7 +175,9 @@ fn fr_exec_06_tc_exec_007_every_category_is_denied_on_every_channel_without_a_pr
 fn fr_exec_06_tc_exec_008_the_widest_settings_still_deny_and_refuse_deny_listed_allow_rules() {
     let mut config = PolicyConfig::with_caution(CautionLevel::AllowListed);
     config.add_allow(Rule::Path(".".into())).unwrap();
-    config.add_allow(Rule::Command("rm *".into())).unwrap();
+    config
+        .add_allow(Rule::Command("rm notes.txt".into()))
+        .unwrap();
     let request = shell("rm -rf /")
         .with_hook(HookVerdict::Allow)
         .with_brain_risk(RiskLevel::ReadOnly);

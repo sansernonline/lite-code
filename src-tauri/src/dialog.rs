@@ -1,5 +1,20 @@
 //! Native message boxes: what is asked or told here is out of the web view's reach.
 
+/// One question at a time: the web view cannot bury the user in dialogs until one gets a Yes.
+static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// `confirm_over`, answered "no" while another such question is open.
+pub fn ask_one(owner: isize, text: &str) -> bool {
+    one_question(|| confirm_over(owner, text))
+}
+
+fn one_question(ask: impl FnOnce() -> bool) -> bool {
+    let Ok(_only) = ASKING.try_lock() else {
+        return false;
+    };
+    ask()
+}
+
 /// `true` only on an explicit Yes; No is the default button.
 #[cfg(windows)]
 pub fn confirm_over(owner: isize, text: &str) -> bool {
@@ -34,4 +49,21 @@ pub fn confirm_over(_owner: isize, _text: &str) -> bool {
 #[cfg(not(windows))]
 pub fn error(text: &str) {
     eprintln!("{text}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fr_exec_17_s7_a_second_question_is_not_shown_while_one_is_open() {
+        let mut second = None;
+
+        let first = one_question(|| {
+            second = Some(one_question(|| true));
+            true
+        });
+
+        assert_eq!((first, second), (true, Some(false)));
+    }
 }

@@ -1,9 +1,11 @@
 mod backend;
+mod command_line;
 #[cfg(test)]
 mod fake;
 mod launcher;
 pub mod messages;
 mod network;
+mod network_path;
 mod paths;
 mod profile;
 mod switch;
@@ -15,10 +17,12 @@ pub use backend::{
     BlockKind, Blocked, CommandSpec, Confinement, Mechanism, NoBackend, Run, SandboxBackend,
     SandboxStatus, Step, WriteError,
 };
+pub use command_line::{command_of, shell_argv};
 #[cfg(test)]
 pub use fake::{FakeBackend, REMEDY};
 pub use launcher::{Gate, Job, Launcher, Mode, Refusal, Work};
 pub use network::NetAllowlist;
+pub(crate) use network_path::{names_network_path, text_of, Text};
 pub(crate) use paths::completes_repo;
 pub use paths::{FsRules, WriteRoots};
 pub use profile::{Outbound, Profile, SecretBinding};

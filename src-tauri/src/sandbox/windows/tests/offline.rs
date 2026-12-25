@@ -357,3 +357,50 @@ fn r6a_windows_makes_a_token_restricted_to_the_write_sids() {
 
     assert!(token.is_ok(), "{:?}", token.err());
 }
+
+/// Round 2 of the security gate: texts with `\\` that are not paths, and the paths that still are.
+#[test]
+fn r6a_a_regex_or_comment_is_not_a_network_path_and_a_share_still_is() {
+    let refused = |argv: &[&str]| {
+        let spec = runner::Spec {
+            argv: argv.iter().map(|a| a.to_string()).collect(),
+            cwd: PathBuf::from(r"C:\work"),
+            roots: Vec::new(),
+        };
+        runner::refuse_network_paths(&spec).is_err()
+    };
+    let code = |text: &str| refused(&["C:\\py\\python.exe", "-I", "-c", text]);
+    let script = |text: &str| refused(&["node.exe", "-e", text]);
+    let shell = |text: &str| refused(&["cmd", "/C", text]);
+    let fine_code = [
+        r"re.match('\\d', '1')",
+        "7 //2",
+        r"re.match('\\w\\d', 'a1')",
+        r"re.findall('\\d+\\s*', s)",
+        "//comment",
+    ];
+    let fine_shell = [r#"findstr "\\d+" a.txt"#, r#"findstr "\\w*x" a.txt"#];
+    let bad_code = [
+        r#"open("\\\\host\\share\\x")"#,
+        r#"open(r"\\host\share\x")"#,
+        r"open(r'\\host\\share')",
+        r#"open("//host/share/x")"#,
+        r#"open(r"\\?\UNC\host\share")"#,
+        r#"open(r"\\d\share")"#,
+        r#"open("\\\\d\\share")"#,
+    ];
+    let bad_shell = [
+        r"net view \\host",
+        r"dir \\host\share",
+        r"dir \\d",
+        r"copy \\host\s\f+b c",
+        r"dir\\host\share",
+    ];
+
+    assert_eq!(fine_code.map(code), [false; 5]);
+    assert_eq!(fine_code.map(script), [false; 5]);
+    assert_eq!(fine_shell.map(shell), [false; 2]);
+    assert_eq!(bad_code.map(code), [true; 7]);
+    assert_eq!(bad_code.map(script), [true; 7]);
+    assert_eq!(bad_shell.map(shell), [true; 5]);
+}

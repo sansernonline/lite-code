@@ -6,10 +6,11 @@ use super::runner::{Runner, StopReport};
 use crate::policy::ActorType;
 use crate::providers::Providers;
 use crate::store::{AuditEntry, Store};
+use crate::tools::{report_cancelled, Toolbox};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::sync::Mutex;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 #[derive(Debug, Serialize)]
 pub struct ResumeReport {
@@ -24,11 +25,27 @@ pub fn emergency_stop(
     runner: tauri::State<'_, Runner>,
     providers: tauri::State<'_, Providers>,
 ) -> Result<StopReport, String> {
-    stop_all(
+    stop_everything(
+        app.try_state::<Toolbox>().as_deref(),
         &runner,
         &providers,
         app.try_state::<Mutex<Store>>().as_deref(),
+        |name, payload| _ = app.emit(name, payload),
     )
+}
+
+/// The tools first, so nothing new is asked or fetched while the commands end.
+pub(crate) fn stop_everything(
+    tools: Option<&Toolbox>,
+    runner: &Runner,
+    providers: &Providers,
+    audit: Option<&Mutex<Store>>,
+    emit: impl Fn(&str, Value),
+) -> Result<StopReport, String> {
+    let cancelled = tools.map(|t| t.on_emergency_stop(runner));
+    let report = stop_all(runner, providers, audit);
+    report_cancelled(audit, &cancelled.unwrap_or_default(), emit);
+    report
 }
 
 #[tauri::command(async)]

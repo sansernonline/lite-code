@@ -3,7 +3,7 @@
 use super::gate::{evaluate, Action, DecidedBy, Decision, DenyReason, Request, Verdict};
 use super::rules::{Rule, RuleError};
 use super::PolicyConfig;
-use crate::store::{AuditEntry, Result, Store};
+use crate::store::{AuditEntry, AuditSink, Result};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::ops::Deref;
@@ -44,13 +44,13 @@ impl Deref for RecordedDecision {
 /// Evaluates and records in one step. An audit write that fails returns the error, so the caller
 /// never runs a command whose decision is not on record (fail closed).
 pub fn evaluate_and_record(
-    store: &Store,
+    store: &dyn AuditSink,
     request_id: &str,
     req: &Request,
     config: &PolicyConfig,
 ) -> Result<RecordedDecision> {
     let decision = evaluate(req, config);
-    let audit_seq = store.append_audit(&AuditEntry::for_decision(request_id, req, &decision))?;
+    let audit_seq = store.record_audit(&AuditEntry::for_decision(request_id, req, &decision))?;
     Ok(RecordedDecision {
         decision,
         audit_seq,

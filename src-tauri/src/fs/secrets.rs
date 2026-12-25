@@ -6,7 +6,7 @@
 //! `windows_by_handle` or a new dependency, so that gap and the OS-level deny of `.env`,
 //! `credentials.json` and key files belong to the sandbox backends (rows 6a–6c).
 use crate::policy::{analyze, protected_class, ProtectedClass};
-use std::path::Path;
+use std::path::{Component, Path, PathBuf, Prefix};
 
 const SECRET_NAMES: &[&str] = &[".env", "credentials.json"];
 /// Names a wildcard in a shell argument is tried against (`cat .e*`, `type cred*`).
@@ -30,13 +30,18 @@ pub fn is_secret(path: &Path) -> bool {
 /// Relative arguments are resolved against `cwd`, the folder the command runs in.
 pub fn command_reads_secret(command: &str, cwd: &Path) -> Option<String> {
     let analysis = analyze(command);
+    // `cmd` drops quotes and carets before it opens a name (`".e"nv`).
+    let unquoted = command.replace(['"', '^'], "");
     let args = analysis
         .segments
         .iter()
         .flat_map(|s| s.argv.iter().skip(1).cloned());
     // Raw words too: the parser reads `\` as an escape (Windows `config\.env`) and keeps
     // `< .env` out of argv.
-    let raw = command.split_whitespace().map(|w| {
+    let words = command
+        .split_whitespace()
+        .chain(unquoted.split_whitespace());
+    let raw = words.map(|w| {
         w.trim_start_matches('<')
             .trim_matches(['"', '\''])
             .to_string()
@@ -48,11 +53,57 @@ pub fn command_reads_secret(command: &str, cwd: &Path) -> Option<String> {
 fn names_secret(arg: &str, cwd: &Path) -> bool {
     let name = base_name(arg);
     let is_glob = name.contains(['*', '?', '[']);
-    // The real path spells out 8.3 short names (`ENV~1` → `.env`).
-    let real = std::fs::canonicalize(cwd.join(arg));
+    // The real path spells out 8.3 short names (`ENV~1` → `.env`). Never asked of a network
+    // path: opening one is already a connection.
+    let full = cwd.join(arg);
+    let is_local = stays_local(&full, |p| std::fs::read_link(p).ok());
+    let real = is_local.then(|| std::fs::canonicalize(&full).ok());
     is_secret(Path::new(arg))
-        || real.is_ok_and(|r| is_secret(&r))
+        || real.flatten().is_some_and(|r| is_secret(&r))
         || (is_glob && SECRET_SAMPLES.iter().any(|s| glob(name, s)))
+}
+
+/// On Windows only a drive letter is this machine's disk: `\\host`, `/\host`, `\\?\UNC` and
+/// `\\.\` devices all start with another kind of prefix.
+pub(crate) fn on_this_disk(path: &Path) -> bool {
+    match path.components().next() {
+        Some(Component::Prefix(p)) => {
+            match p.kind() {
+                Prefix::Disk(_) | Prefix::VerbatimDisk(_) => true,
+                // A volume of this machine, as a folder it is mounted on leads to.
+                Prefix::Verbatim(name) => name.to_string_lossy().starts_with("Volume{"),
+                _ => false,
+            }
+        }
+        _ => cfg!(unix),
+    }
+}
+
+/// Follows the links of `path` from the root down, never opening past one it has not read: opening
+/// a link to another machine already connects. `..` is resolved first, as Windows does it.
+pub(crate) fn stays_local(path: &Path, read_link: impl Fn(&Path) -> Option<PathBuf>) -> bool {
+    /// As many as Windows follows.
+    const MAX_LINKS: usize = 63;
+    let absolute = |p: PathBuf| std::path::absolute(&p).unwrap_or(p);
+    let mut path = absolute(path.to_path_buf());
+    for _ in 0..MAX_LINKS {
+        if !on_this_disk(&path) {
+            return false;
+        }
+        let mut down: Vec<&Path> = path.ancestors().collect();
+        down.reverse();
+        let link = down.into_iter().find_map(|p| Some((p, read_link(p)?)));
+        let Some((at, target)) = link else {
+            return true;
+        };
+        let rest = path.strip_prefix(at).unwrap_or(Path::new(""));
+        let next = at.parent().unwrap_or(at).join(target);
+        path = absolute(match rest.as_os_str().is_empty() {
+            true => next,
+            false => next.join(rest),
+        });
+    }
+    false
 }
 
 #[cfg(unix)]

@@ -250,3 +250,108 @@ fn nfr_perf_07_median_and_p95_gate_time_over_the_deny_corpus_stay_under_50ms() {
         "median {median:?}, p95 {p95:?}"
     );
 }
+
+/// An agent's line under `cmd`, judged only. Nothing here runs.
+fn judged_by_cmd(line: &str, config: &PolicyConfig) -> Decision {
+    let caller = Caller::new(ActorType::Agent, "t", &[Tool::Shell]).unwrap();
+    let action = Action::Shell(line.to_string());
+    let request = Request::from_caller(caller, action, TurnTaint::after(Vec::new()));
+    evaluate(&request.in_shell(ShellKind::Cmd), config)
+}
+
+#[test]
+fn nfr_sec_n13_the_permanent_list_reads_a_line_as_cmd_starts_it() {
+    let config = PolicyConfig::default();
+    for line in [
+        "format,c:",
+        "format;c:",
+        "format=c:",
+        "@format c:",
+        "(format c:)",
+        "@(format,c:)",
+        ",;=format c:",
+        "format/q c:",
+        "format/fs:ntfs c:",
+        "f^ormat,c:",
+        "echo a & @format,c:",
+        r"rd,/s,/q,c:\",
+        r"rd/s/q c:\",
+    ] {
+        let d = judged_by_cmd(line, &config);
+        assert_eq!(d.verdict, Verdict::Deny, "{line}");
+        assert!(d.hard_deny.is_some(), "{line}");
+    }
+}
+
+#[test]
+fn nfr_sec_n13_a_deny_rule_is_not_slipped_by_cmd_separators() {
+    let mut config = PolicyConfig::default();
+    config.add_deny(Rule::Command("echo INJ*".into()));
+
+    for line in [
+        "echo,INJ",
+        "echo;INJ",
+        "echo=INJ",
+        "echo/INJ",
+        "@echo INJ",
+        "(echo INJ)",
+        "@ (echo,INJ)",
+        "whoami & @echo INJ",
+    ] {
+        let d = judged_by_cmd(line, &config);
+        assert_eq!(d.deny_reason, Some(DenyReason::UserRule), "{line}");
+    }
+    assert_eq!(judged_by_cmd("echo OUT", &config).verdict, Verdict::Ask);
+}
+
+#[test]
+fn nfr_sec_s4_a_quote_cmd_does_not_know_cannot_hide_a_command_from_the_analysis() {
+    let d = judged_by_cmd(r"echo ' & rd /s /q C:\ & echo '", &PolicyConfig::default());
+
+    assert_eq!(d.hard_deny, Some(HardDeny::FsWipe));
+}
+
+#[test]
+fn nfr_sec_n18_the_permanent_list_sees_behind_if_for_call_and_cmd_c() {
+    let config = PolicyConfig::default();
+    for line in [
+        "if 1==1 @format,c:",
+        "if not exist x (format,c:)",
+        "if /i \"a\"==\"a\" format,c:",
+        "if errorlevel 0 format,c:",
+        "if 1 EQU 1 format,c:",
+        "IF EXIST x CALL FORMAT,c:",
+        "for %i in (1) do @format,c:",
+        "for /l %i in (1,1,2) do format,c:",
+        "call format,c:",
+        "if 1==1 (echo a) else format,c:",
+        "cmd /c \"format,c:\"",
+        "CMD.EXE /s /c \"@format,c:\"",
+    ] {
+        let d = judged_by_cmd(line, &config);
+        assert_eq!(d.verdict, Verdict::Deny, "{line}");
+        assert!(d.hard_deny.is_some(), "{line}");
+    }
+}
+
+#[test]
+fn nfr_sec_n18_a_deny_rule_sees_behind_if_for_call_cmd_c_dot_and_capitals() {
+    let mut config = PolicyConfig::default();
+    config.add_deny(Rule::Command("echo INJ*".into()));
+
+    for line in [
+        "if 1==1 @echo,INJ",
+        "for %i in (1) do @echo INJ",
+        "call echo INJ",
+        "echo.INJ",
+        "ECHO INJ",
+        "cmd /c \"echo,INJ\"",
+        "if exist x call echo.INJ",
+    ] {
+        let d = judged_by_cmd(line, &config);
+        assert_eq!(d.deny_reason, Some(DenyReason::UserRule), "{line}");
+    }
+    for line in ["echo inj", "if 1==1 echo OUT", "echo call echo INJ"] {
+        assert_eq!(judged_by_cmd(line, &config).verdict, Verdict::Ask, "{line}");
+    }
+}

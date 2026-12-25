@@ -255,7 +255,7 @@ impl WriteRoots {
     /// The common-layer write for backends without a handle-based broker (the test fake).
     pub fn write_own(&self, path: &Path, text: &str) -> Result<(), WriteError> {
         let real = self.check_own_write(path).map_err(WriteError::Blocked)?;
-        crate::proc::write_whole(&real, text.as_bytes()).map_err(WriteError::Io)
+        crate::proc::write_checked(&real, text.as_bytes()).map_err(WriteError::Io)
     }
 
     fn inside(&self, path: &Path) -> Result<(PathBuf, &PathBuf), Blocked> {

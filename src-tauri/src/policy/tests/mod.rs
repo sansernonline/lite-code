@@ -13,6 +13,7 @@ mod perf;
 mod trace;
 
 mod regression;
+mod rules;
 
 pub fn agent() -> Caller {
     Caller::new(

@@ -4,6 +4,7 @@ use super::backend::{
     Blocked, CommandSpec, Confinement, Mechanism, Run, SandboxBackend, SandboxStatus, Step,
     WriteError,
 };
+use super::command_of;
 use super::profile::{Outbound, Profile};
 use crate::proc::{run_tree, Stop};
 use std::io;
@@ -119,15 +120,8 @@ impl SandboxBackend for FakeBackend {
 }
 
 fn unconfined(command: &CommandSpec, profile: &Profile) -> io::Result<process::Command> {
-    let (program, args) = command
-        .argv
-        .split_first()
-        .ok_or(io::ErrorKind::InvalidInput)?;
-    let mut child = process::Command::new(program);
-    child
-        .args(args)
-        .current_dir(&command.cwd)
-        .envs(profile.sandbox_env());
+    let mut child = command_of(&command.argv)?;
+    child.current_dir(&command.cwd).envs(profile.sandbox_env());
     Ok(child)
 }
 

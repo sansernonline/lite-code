@@ -2,7 +2,9 @@
 use crate::dialog;
 use crate::keychain::{app_secret_store, SecretStore};
 use crate::providers::remove_unfinished;
+use crate::sandbox::platform_backend;
 use crate::store::{Store, StoreError};
+use crate::tools::Toolbox;
 use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::sync::Mutex;
@@ -17,6 +19,12 @@ pub fn open_app_data(app: &tauri::App) {
     };
     let (store, lock) = open(&dir, &app_secret_store()).unwrap_or_else(|e| fail(e, &dir));
     app.manage(store);
+    let checkpoints = dir.join("checkpoints");
+    if lock.is_some() {
+        // Their index lived in the memory of the last run.
+        let _ = std::fs::remove_dir_all(&checkpoints);
+    }
+    app.manage(Toolbox::new(platform_backend(), checkpoints));
     if let Some(lock) = lock {
         app.manage(OnlyInstance(lock));
     }

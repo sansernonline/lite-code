@@ -75,6 +75,26 @@ impl AuditRow {
     }
 }
 
+/// Where the gate and the launcher write. A shared store is locked for each row only, so a long
+/// command never holds the database.
+pub trait AuditSink {
+    fn record_audit(&self, entry: &AuditEntry) -> Result<i64>;
+}
+
+impl AuditSink for Store {
+    fn record_audit(&self, entry: &AuditEntry) -> Result<i64> {
+        self.append_audit(entry)
+    }
+}
+
+impl AuditSink for std::sync::Mutex<Store> {
+    fn record_audit(&self, entry: &AuditEntry) -> Result<i64> {
+        self.lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .append_audit(entry)
+    }
+}
+
 impl Store {
     /// Masks secrets (NFR-SEC-02) before hashing, so the chain covers exactly what is stored.
     pub fn append_audit(&self, e: &AuditEntry) -> Result<i64> {

@@ -9,8 +9,11 @@ use super::origin::{ExternalSource, TurnTaint, UserText};
 use super::paths::ProtectedClass;
 use super::risk::RiskLevel;
 use super::rules::{CautionLevel, PolicyConfig};
-use super::shell::ShellKind;
+use super::shell::{
+    as_cmd_reads, as_cmd_starts, cmd_commands, is_plain_cmd_line, ShellKind, Slash,
+};
 use serde::Serialize;
+use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -250,6 +253,10 @@ pub struct Decision {
     pub parse_failed: bool,
     pub opaque: Vec<String>,
     pub commands: Vec<String>,
+    /// Asked whatever was allowed for a run: destructive, admin, protected, history, or the
+    /// user's ask-always level. Outside content is judged separately by the caller.
+    #[serde(skip)]
+    pub must_ask: bool,
 }
 
 /// Not public outside `policy`: anything that runs a command goes through `evaluate_and_record`, so
@@ -269,11 +276,43 @@ pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
             messages::CAPABILITY_MISSING.into(),
         );
     }
-    readings(req)
+    let judged = readings(req)
         .iter()
         .map(|a| decide(req, config, a))
         .reduce(stricter)
-        .expect("every request has at least one reading")
+        .expect("every request has at least one reading");
+    refusal_readings(req).iter().fold(judged, |judged, a| {
+        let read = decide(req, config, a);
+        let is_stricter = read.verdict == Verdict::Deny || read.must_ask && !judged.must_ask;
+        match judged.verdict != Verdict::Deny && is_stricter {
+            true => read,
+            false => judged,
+        }
+    })
+}
+
+/// How `cmd` finds each program. These may refuse a line or insist on asking; a rule's match is
+/// judged on the other readings only, so `--format=x` still matches the rule typed that way.
+fn refusal_readings(req: &Request) -> Vec<Analysis> {
+    let Action::Shell(line) = &req.action else {
+        return Vec::new();
+    };
+    if req.shell != ShellKind::Cmd {
+        return Vec::new();
+    }
+    let readings: BTreeSet<String> = [Slash::Switch, Slash::Space]
+        .into_iter()
+        .flat_map(|slash| {
+            let mut read = cmd_commands(line, slash);
+            read.push(as_cmd_starts(line, slash));
+            read
+        })
+        .filter(|read| read != line)
+        .collect();
+    readings
+        .iter()
+        .map(|read| analyze_in(&as_cmd_reads(read), ShellKind::Cmd))
+        .collect()
 }
 
 /// Every way the line can be read. Under bash an unquoted `\` is an escape, but the same text run
@@ -286,6 +325,14 @@ fn readings(req: &Request) -> Vec<Analysis> {
                 analyze_in(line, ShellKind::Bash),
                 analyze_in(line, ShellKind::Pwsh),
             ]
+        }
+        Action::Shell(line) if req.shell == ShellKind::Cmd => {
+            let mut readings = vec![analyze_in(line, ShellKind::Cmd)];
+            let as_cmd = as_cmd_reads(line);
+            if as_cmd != *line {
+                readings.push(analyze_in(&as_cmd, ShellKind::Cmd));
+            }
+            readings
         }
         Action::Shell(line) => vec![analyze_in(line, req.shell)],
     }
@@ -355,6 +402,8 @@ fn decide(req: &Request, config: &PolicyConfig, a: &Analysis) -> Decision {
         );
         return d.deny(DenyReason::HookBlocked, 4, messages::HOOK_BLOCKED.into());
     }
+    let judged = a.risk.max(req.brain_risk.unwrap_or(a.risk));
+    d.must_ask = config.caution == CautionLevel::AskAlways || always_asks(a, judged);
     let (verdict, by, note) = approval(config, a, req, d.final_risk);
     d.verdict = verdict;
     d.decided_by = by;
@@ -391,7 +440,7 @@ fn layer2_deny(
         d.rule_id = Some(format!("protected.{}", serde_json_name(class)));
         return Some((DenyReason::ProtectedPath, messages::protected_write(path)));
     }
-    let rule = config.denied_by(a)?;
+    let rule = config.denied_by(a, req.shell)?;
     let pattern = match rule {
         super::rules::Rule::Path(p) | super::rules::Rule::Command(p) => p.clone(),
     };
@@ -416,6 +465,11 @@ fn serde_json_name(class: &ProtectedClass) -> &'static str {
     }
 }
 
+/// Asked whatever the user allowed: destructive, admin, protected read or git history.
+fn always_asks(a: &Analysis, level: RiskLevel) -> bool {
+    level == RiskLevel::Destructive || a.elevated || a.protected_read.is_some() || a.always_ask
+}
+
 /// Layer 4 (FR-EXEC-17, BR-EXEC-130). Destructive, outside-content, admin, protected-read and
 /// history-destroying (FR-VCS-04) requests always ask. Only file reads skip the question by default; every command run and file
 /// write asks unless an allow rule or hook matches in the AllowListed level. The SRS wins over
@@ -427,12 +481,7 @@ fn approval(
     level: RiskLevel,
 ) -> (Verdict, DecidedBy, &'static str) {
     let ask = (Verdict::Ask, DecidedBy::User, "the user decides");
-    if level == RiskLevel::Destructive
-        || req.turn.is_tainted()
-        || a.elevated
-        || a.protected_read.is_some()
-        || a.always_ask
-    {
+    if req.turn.is_tainted() || always_asks(a, level) {
         return (
             Verdict::Ask,
             DecidedBy::User,
@@ -447,7 +496,8 @@ fn approval(
             "file reads run without asking",
         ),
         CautionLevel::AllowListed
-            if config.allowed_by(a).is_some() || req.hook == Some(HookVerdict::Allow) =>
+            if may_skip_by_rule(req) && config.allowed_by(a, req.shell).is_some()
+                || req.hook == Some(HookVerdict::Allow) =>
         {
             (
                 Verdict::Allow,
@@ -456,6 +506,13 @@ fn approval(
             )
         }
         _ => ask,
+    }
+}
+
+fn may_skip_by_rule(req: &Request) -> bool {
+    match &req.action {
+        Action::Shell(line) if req.shell == ShellKind::Cmd => is_plain_cmd_line(line),
+        _ => true,
     }
 }
 
@@ -479,6 +536,7 @@ impl Decision {
             parse_failed: false,
             opaque: Vec::new(),
             commands: Vec::new(),
+            must_ask: false,
         }
     }
 

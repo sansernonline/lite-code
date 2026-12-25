@@ -127,9 +127,12 @@ fn rust_sources(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
     }
 }
 
-// CON-07: the app calls providers and never listens. Only `providers/` may hold the outbound client.
+// CON-07: the app never listens. Only `providers/` and the web tool (FR-TOOL-01), which checks every
+// address it resolves, may call out.
 const OUTBOUND_CLIENT: &str = "reqwest";
 const OUTBOUND_DIR: &str = "providers";
+const WEB_TOOL: &str = "tools/web.rs";
+const WEB_TOOL_APIS: [&str; 2] = [OUTBOUND_CLIENT, "ToSocketAddrs"];
 
 const NETWORK_APIS: &[&str] = &[
     "TcpListener",
@@ -159,9 +162,11 @@ fn fr_data_05_tc_data_006_shipped_rust_code_has_no_listener_or_network_client() 
         .flat_map(|f| {
             let text = std::fs::read_to_string(f).unwrap();
             let is_client = f.starts_with(src.join(OUTBOUND_DIR));
+            let is_web_tool = *f == src.join(WEB_TOOL);
             NETWORK_APIS
                 .iter()
                 .filter(move |api| !(is_client && **api == OUTBOUND_CLIENT))
+                .filter(move |api| !(is_web_tool && WEB_TOOL_APIS.contains(api)))
                 .filter(move |api| text.contains(*api))
                 .map(move |api| format!("{}: {api}", f.display()))
         })

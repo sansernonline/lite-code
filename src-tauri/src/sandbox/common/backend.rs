@@ -171,11 +171,34 @@ pub(crate) fn read_in_background(
 ) -> mpsc::Receiver<String> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
-        let mut bytes = Vec::new();
-        if let Some(mut pipe) = pipe {
-            let _ = pipe.read_to_end(&mut bytes);
-        }
-        let _ = tx.send(String::from_utf8_lossy(&bytes).into_owned());
+        let bytes = pipe.map(|p| read_capped(p, MAX_PIPE_BYTES));
+        let _ = tx.send(String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned());
     });
     rx
+}
+
+/// What one output stream of a command may hold in memory.
+const MAX_PIPE_BYTES: u64 = 1024 * 1024;
+
+/// Keeps the first `cap` bytes and reads the rest away, so a loud command never blocks on a full
+/// pipe.
+fn read_capped(mut pipe: impl Read, cap: u64) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let _ = pipe.by_ref().take(cap).read_to_end(&mut bytes);
+    let _ = io::copy(&mut pipe, &mut io::sink());
+    bytes
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nfr_perf_s8_output_past_the_cap_is_drained_and_dropped() {
+        let mut long = io::repeat(b'a').take(MAX_PIPE_BYTES * 3);
+
+        let kept = read_capped(&mut long, MAX_PIPE_BYTES);
+
+        assert_eq!((kept.len() as u64, long.limit()), (MAX_PIPE_BYTES, 0));
+    }
 }

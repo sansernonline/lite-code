@@ -13,7 +13,7 @@ use crate::policy::{
     Verdict,
 };
 use crate::proc::Stop;
-use crate::store::{AuditEntry, Store, StoreError};
+use crate::store::{AuditEntry, AuditSink, StoreError};
 use serde_json::{json, Value};
 use std::io;
 use std::path::Path;
@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 /// The policy and the audit log the run-time re-check uses.
 pub struct Gate<'a> {
-    pub store: &'a Store,
+    pub store: &'a dyn AuditSink,
     pub policy: &'a PolicyConfig,
 }
 
@@ -221,7 +221,7 @@ impl<'a> Launcher<'a> {
     fn record(&self, entry: &AuditEntry) -> Result<(), Refusal> {
         self.gate
             .store
-            .append_audit(entry)
+            .record_audit(entry)
             .map_err(Refusal::Audit)?;
         Ok(())
     }

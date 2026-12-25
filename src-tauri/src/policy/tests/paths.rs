@@ -5,8 +5,9 @@ use crate::policy::paths::short_name_of;
 fn widest() -> PolicyConfig {
     let mut config = PolicyConfig::with_caution(CautionLevel::AllowListed);
     config.add_allow(Rule::Path(".".into())).unwrap();
-    config.add_allow(Rule::Command("echo *".into())).unwrap();
-    config.add_allow(Rule::Command("tee *".into())).unwrap();
+    config.add_allow(Rule::Command("echo x".into())).unwrap();
+    let tee = Rule::Command("tee -a notes.txt".into());
+    config.add_allow(tee).unwrap();
     config
 }
 
@@ -148,7 +149,8 @@ fn fr_exec_18_protected_paths_survive_spelling_tricks() {
 #[test]
 fn fr_exec_18_reading_a_private_key_always_asks() {
     let mut config = PolicyConfig::with_caution(CautionLevel::AllowListed);
-    config.add_allow(Rule::Command("cat *".into())).unwrap();
+    let cat = Rule::Command("cat ~/.ssh/id_ed25519".into());
+    config.add_allow(cat).unwrap();
 
     let d = evaluate(&shell("cat ~/.ssh/id_ed25519"), &config);
 

@@ -40,7 +40,16 @@ pub fn run_raw(
         ])
         .arg(format!("{STEPS_ARG}{encoded}"))
         .current_dir(cwd);
-    start(child, profile, confinement, (DEADLINE, &Stop::new()))
+    let argv = std::iter::once(child.get_program())
+        .chain(child.get_args())
+        .map(|a| a.to_string_lossy().into_owned())
+        .collect();
+    start(
+        (child, argv),
+        profile,
+        confinement,
+        (DEADLINE, &Stop::new()),
+    )
 }
 
 /// The child's `out` lines from a `run_raw` run.

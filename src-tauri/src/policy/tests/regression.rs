@@ -54,9 +54,9 @@ fn fr_exec_17_tc_exec_026_network_commands_are_never_covered_by_a_folder_rule() 
 
 #[test]
 fn fr_exec_17_tc_exec_026_redirects_of_an_allowed_command_are_checked_against_folder_rules() {
-    let echo_only = allow_listed(&[Rule::Command("echo *".into())]);
+    let echo_only = allow_listed(&[Rule::Command("echo x".into())]);
     let echo_and_build =
-        allow_listed(&[Rule::Command("echo *".into()), Rule::Path("build".into())]);
+        allow_listed(&[Rule::Command("echo x".into()), Rule::Path("build".into())]);
 
     assert_eq!(verdict("echo x > /etc/hosts", &echo_only), Verdict::Ask);
     assert_eq!(verdict("echo x > ~/notes.txt", &echo_only), Verdict::Ask);
@@ -66,7 +66,7 @@ fn fr_exec_17_tc_exec_026_redirects_of_an_allowed_command_are_checked_against_fo
 
 #[test]
 fn fr_exec_18_tc_exec_027_windows_spellings_of_protected_paths_are_denied_through_the_parser() {
-    let config = allow_listed(&[Rule::Path(".".into()), Rule::Command("echo *".into())]);
+    let config = allow_listed(&[Rule::Path(".".into()), Rule::Command("echo x".into())]);
 
     for command in [
         r"echo x > C:\r\GIT~1\config",
@@ -98,11 +98,13 @@ fn fr_vcs_04_tc_vcs_004_history_destroying_git_commands_cannot_be_allow_listed()
 #[test]
 fn fr_vcs_04_tc_vcs_004_branch_delete_asks_even_under_a_broad_git_rule() {
     let config = allow_listed(&[
-        Rule::Command("git branch*".into()),
+        Rule::Command("git branch feature".into()),
         Rule::Path("build".into()),
     ]);
 
-    assert_eq!(verdict("git branch -D main", &config), Verdict::Ask);
+    // No rule can name the delete itself, so a hook's "allow" stands in for one.
+    let hooked = shell("git branch -D main").with_hook(HookVerdict::Allow);
+    assert_eq!(evaluate(&hooked, &config).verdict, Verdict::Ask);
     assert_eq!(
         verdict("touch build/x && git branch -D main", &config),
         Verdict::Ask

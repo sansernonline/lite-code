@@ -90,6 +90,8 @@ pub struct Profile {
     pub env: BTreeMap<String, String>,
 }
 
+const NO_CWD_SEARCH: &str = "NoDefaultCurrentDirectoryInExePath";
+
 impl Profile {
     /// The environment inside: each secret's variable holds its placeholder, never the value.
     pub fn sandbox_env(&self) -> BTreeMap<String, String> {
@@ -97,6 +99,10 @@ impl Profile {
         for s in &self.secrets {
             env.insert(s.env_name.clone(), s.placeholder());
         }
+        // `cmd` looks for a program in the current folder before `PATH`, so a file there would
+        // stand in for it. Set last: no variable of the call switches it back.
+        env.retain(|name, _| !name.eq_ignore_ascii_case(NO_CWD_SEARCH));
+        env.insert(NO_CWD_SEARCH.into(), "1".into());
         env
     }
 

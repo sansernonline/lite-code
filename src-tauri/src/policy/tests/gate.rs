@@ -236,14 +236,12 @@ fn fr_exec_07_tc_exec_038_pipeline_is_parsed_and_read_only() {
 #[test]
 fn fr_exec_08_admin_commands_always_ask_even_when_allow_listed() {
     let mut config = PolicyConfig::with_caution(CautionLevel::AllowListed);
-    config
-        .add_allow(Rule::Command("sudo apt update".into()))
-        .unwrap();
+    // No typed rule can name `sudo` (row 14a N14), so a hook's "allow" stands in for one.
+    let ruled = config.add_allow(Rule::Command("sudo apt update".into()));
+    let hooked = shell("sudo apt update").with_hook(HookVerdict::Allow);
 
-    assert_eq!(
-        evaluate(&shell("sudo apt update"), &config).verdict,
-        Verdict::Ask
-    );
+    assert!(ruled.is_err());
+    assert_eq!(evaluate(&hooked, &config).verdict, Verdict::Ask);
 }
 
 #[test]

@@ -1,0 +1,347 @@
+//! One call from the model and one decision from the user (FR-TOOL-06, 07, 10, 11).
+use super::input::Input;
+use super::messages;
+use super::spec::Func;
+use super::state::{Pending, Toolbox, MAX_OPEN};
+use crate::policy::{
+    evaluate_and_record, is_hidden_char, Action, ActorType, Caller, Decision, ExternalSource,
+    FileOp, PolicyConfig, Request, ShellKind, Tool, TurnTaint, Verdict,
+};
+use crate::proc::messages::STOPPED_REQUEST;
+use crate::proc::Runner;
+use crate::store::Store;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::{Mutex, MutexGuard};
+use std::time::{SystemTime, UNIX_EPOCH};
+use uuid::Uuid;
+
+const MAX_ID_CHARS: usize = 200;
+pub(super) const SHELL: ShellKind = if cfg!(windows) {
+    ShellKind::Cmd
+} else {
+    ShellKind::Bash
+};
+
+/// The app's parts a call needs.
+#[derive(Clone, Copy)]
+pub struct Host<'a> {
+    pub store: &'a Mutex<Store>,
+    pub runner: &'a Runner,
+    pub policy: &'a Mutex<PolicyConfig>,
+}
+
+impl Host<'_> {
+    pub(super) fn db(&self) -> MutexGuard<'_, Store> {
+        self.store.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(super) fn rules(&self) -> PolicyConfig {
+        self.policy
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Call {
+    pub conversation_id: String,
+    /// One run of the model loop; "allow for this run" ends with it.
+    pub run_id: String,
+    pub call_id: String,
+    pub name: String,
+    pub args: Value,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolResult {
+    pub origin: &'static str,
+    pub content: String,
+    pub truncated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub http_status: Option<u16>,
+}
+
+/// API-SPEC `tool_call.state`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    tag = "state"
+)]
+pub enum Outcome {
+    Done { result: ToolResult },
+    AwaitingApproval { pending_id: String },
+    Denied { message: String },
+}
+
+pub(super) fn denied(message: impl Into<String>) -> Outcome {
+    Outcome::Denied {
+        message: message.into(),
+    }
+}
+
+/// An error the model reads and may correct (FR-AGT-05).
+pub(super) fn failed(content: impl Into<String>) -> Outcome {
+    Outcome::Done {
+        result: ToolResult {
+            origin: "tool_result",
+            content: content.into(),
+            truncated: false,
+            exit_code: None,
+            http_status: None,
+        },
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Answer {
+    Approve,
+    Reject,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Scope {
+    ThisCall,
+    ThisRun,
+    AlwaysForTool,
+    AlwaysForPath,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ApprovalPolicy {
+    AskEvery,
+    AllowThisRun,
+    AllowAlways,
+}
+
+/// A call the gate and the policy let through, with the pending id its approval is bound to.
+pub(super) struct Approved {
+    pub pending_id: String,
+    pub by_user: bool,
+}
+
+/// What the gate and the policy say about a call they do not refuse.
+pub(super) enum Gate {
+    Ask(Option<u8>),
+    Go(Approved),
+}
+
+impl Toolbox {
+    /// What a model asked for. It can never approve: the most it gets is a pending request.
+    pub fn call(&self, host: Host, call: &Call) -> Result<Outcome, String> {
+        if host.runner.is_halted() {
+            return Ok(denied(STOPPED_REQUEST));
+        }
+        let ids = [&call.conversation_id, &call.run_id, &call.call_id];
+        if ids.iter().any(|id| id.chars().count() > MAX_ID_CHARS) {
+            return Ok(failed(messages::TOO_LARGE));
+        }
+        let Some(func) = Func::parse(&call.name) else {
+            return Ok(failed(messages::UNKNOWN_TOOL));
+        };
+        if !self.has_chat(host, &call.conversation_id)? {
+            return Ok(denied(messages::UNKNOWN_CHAT));
+        }
+        if self.is_off(host, &call.conversation_id, func.group())? {
+            return Ok(denied(messages::TOOL_OFF));
+        }
+        let mut input = match Input::parse(func, &call.args) {
+            Ok(input) => input,
+            Err(message) => return Ok(failed(message)),
+        };
+        self.settle(&call.conversation_id, &mut input);
+        let gate = match self.gate(host, call, func, &input)? {
+            Ok(gate) => gate,
+            Err(refusal) => return Ok(denied(refusal)),
+        };
+        if let Some(refused) = self.preflight(host, &call.conversation_id, &input)? {
+            return Ok(refused);
+        }
+        match gate {
+            Gate::Go(approved) => Ok(self.execute(host, call, &input, approved)),
+            Gate::Ask(risk) => Ok(self.ask(host, call, func, input, risk)),
+        }
+    }
+
+    /// Fills in what the model left open, so the request names what will really happen.
+    fn settle(&self, conversation: &str, input: &mut Input) {
+        if let Input::Shell { cwd, .. } | Input::Code { cwd, .. } = input {
+            if cwd.is_none() {
+                *cwd = self.default_folder(conversation);
+            }
+        }
+    }
+
+    /// The inner `Err` is a refusal no answer of the user can change.
+    fn gate(
+        &self,
+        host: Host,
+        call: &Call,
+        func: Func,
+        input: &Input,
+    ) -> Result<Result<Gate, String>, String> {
+        let (sources, is_allowed) = {
+            let mut state = self.state();
+            let run = state.run(&call.conversation_id, &call.run_id, &self.checkpoints);
+            let is_allowed = run.allowed.contains(&func);
+            (state.sources_of(&call.conversation_id), is_allowed)
+        };
+        // Lite Code's own "written" answers carry nothing from outside.
+        let own = ExternalSource::ToolResult(Func::Write.key().into());
+        let outside: Vec<_> = sources.into_iter().filter(|s| *s != own).collect();
+        let is_outside = !outside.is_empty();
+        let policy = self.policy_of(&host.db(), func);
+        let pending_id = Uuid::now_v7().to_string();
+        let go = |by_user| {
+            Gate::Go(Approved {
+                pending_id: pending_id.clone(),
+                by_user,
+            })
+        };
+
+        let Some(action) = self.action(input) else {
+            // The web: no command and no file, but it sends an address out.
+            let may = is_allowed || policy == ApprovalPolicy::AllowAlways;
+            return Ok(Ok(if may && !is_outside {
+                go(true)
+            } else {
+                Gate::Ask(None)
+            }));
+        };
+        // Reading never asks because of what was read before it (BR-EXEC-090).
+        let taint = if func.only_reads() { &[] } else { &outside[..] };
+        let decision = self.evaluate(host, request(func, action, taint))?;
+        let risk = Some(decision.final_risk.as_db() as u8);
+        Ok(Ok(match decision.verdict {
+            Verdict::Deny => return Ok(Err(decision.message.unwrap_or_default())),
+            _ if func.only_reads() => {
+                let may = is_allowed || policy == ApprovalPolicy::AllowAlways;
+                match decision.verdict == Verdict::Allow && may {
+                    true => go(false),
+                    false => Gate::Ask(risk),
+                }
+            }
+            // Only a path or pattern the user typed allows a write or a command.
+            Verdict::Allow if func != Func::Code => go(false),
+            _ if is_allowed && !decision.must_ask && !is_outside => go(true),
+            _ => Gate::Ask(risk),
+        }))
+    }
+
+    fn action(&self, input: &Input) -> Option<Action> {
+        let shown = |p: &std::path::Path| p.display().to_string();
+        Some(match input {
+            Input::Read { path } | Input::List { path } | Input::Search { path, .. } => {
+                Action::File(FileOp::Read(shown(path)))
+            }
+            Input::Write { path, .. } => Action::File(FileOp::Write(shown(path))),
+            Input::Shell { command, .. } => Action::Shell(command.clone()),
+            Input::Code { code, language, .. } => {
+                Action::Shell(super::run::code_line(*language, code))
+            }
+            Input::Web { .. } => return None,
+        })
+    }
+
+    /// The gate's decision, on record before anything happens (fail closed).
+    fn evaluate(&self, host: Host, request: Request) -> Result<Decision, String> {
+        let id = Uuid::now_v7().to_string();
+        let rules = host.rules();
+        let recorded = evaluate_and_record(host.store, &id, &request, &rules)
+            .map_err(|_| messages::STORE_FAILED)?;
+        Ok((*recorded).clone())
+    }
+
+    pub(super) fn ask(
+        &self,
+        host: Host,
+        call: &Call,
+        func: Func,
+        input: Input,
+        risk: Option<u8>,
+    ) -> Outcome {
+        let mut state = self.state();
+        // Under the lock the emergency stop closes requests with, so none slips past it.
+        if host.runner.is_halted() {
+            return denied(STOPPED_REQUEST);
+        }
+        if state.open.len() >= MAX_OPEN {
+            return denied(messages::TOO_MANY_PENDING);
+        }
+        let pending_id = Uuid::now_v7().to_string();
+        state.open.push(Pending {
+            pending_id: pending_id.clone(),
+            conversation_id: call.conversation_id.clone(),
+            run_id: call.run_id.clone(),
+            call_id: call.call_id.clone(),
+            tool_key: func.key(),
+            args: call.args.clone(),
+            title: title(&input),
+            risk,
+            waiting_since: now_ms(),
+            func,
+            input,
+        });
+        Outcome::AwaitingApproval { pending_id }
+    }
+}
+
+/// Who every tool call comes from.
+pub(super) fn agent() -> Caller {
+    Caller::new(
+        ActorType::Agent,
+        "builtin",
+        &[Tool::Shell, Tool::FileRead, Tool::FileWrite],
+    )
+    .expect("an agent is not the user")
+}
+
+/// The agent's request, tainted by what the chat has read.
+pub(super) fn request(func: Func, action: Action, sources: &[ExternalSource]) -> Request {
+    // A program goes to its interpreter as one argument, never through `cmd`, so it is not read
+    // the way `cmd` reads a line.
+    let shell = match (func, SHELL) {
+        (Func::Code, ShellKind::Cmd) => ShellKind::Pwsh,
+        _ => SHELL,
+    };
+    let taint = TurnTaint::after(sources.to_vec());
+    Request::from_caller(agent(), action, taint).in_shell(shell)
+}
+
+/// One line for the user, with everything that could hide or reorder it spelled out.
+fn title(input: &Input) -> String {
+    let folder = |cwd: &Option<std::path::PathBuf>| match cwd {
+        Some(cwd) => format!(" (ในโฟลเดอร์ {})", cwd.display()),
+        None => String::new(),
+    };
+    let text = match input {
+        Input::Read { path } => format!("อ่านไฟล์ {}", path.display()),
+        Input::Write { path, .. } => format!("เขียนไฟล์ {}", path.display()),
+        Input::List { path } => format!("ดูรายการในโฟลเดอร์ {}", path.display()),
+        Input::Search { path, .. } => format!("ค้นในโฟลเดอร์ {}", path.display()),
+        Input::Shell { command, cwd, .. } => format!("รันคำสั่ง {command}{}", folder(cwd)),
+        Input::Web { url } => format!("เปิดหน้าเว็บ {url}"),
+        Input::Code { cwd, .. } => format!("รันโปรแกรมที่โมเดลเขียน{}", folder(cwd)),
+    };
+    text.chars()
+        .map(|c| match is_hidden_char(c) {
+            true => format!("\\u{{{:04X}}}", u32::from(c)),
+            false => c.to_string(),
+        })
+        .collect()
+}
+
+pub(super) fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}

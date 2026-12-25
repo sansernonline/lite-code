@@ -133,6 +133,16 @@ impl Runner {
         launcher.write_file(&job, text).map_err(ExecError::Refused)
     }
 
+    /// Holds new work at once, before the waiting part of `emergency_stop`.
+    pub fn halt(&self) {
+        self.state.lock().unwrap().halted = true;
+    }
+
+    /// The emergency stop holds until `resume_all`; tools that run nothing here ask this too.
+    pub fn is_halted(&self) -> bool {
+        self.state.lock().unwrap().halted
+    }
+
     /// The stop button of one command (FR-EXEC-10); `false` when it already ended.
     pub fn stop(&self, run_id: u64) -> bool {
         let state = self.state.lock().unwrap();

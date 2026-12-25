@@ -1,8 +1,12 @@
 mod ast;
+mod cmd;
 pub mod escape;
 mod parser;
 
 pub use ast::{Part, Pipeline, RedirOp, Redirect, Script, Simple, Stage, Word};
+pub(crate) use cmd::{
+    as_cmd_reads, as_cmd_starts, cmd_commands, has_percent_modifier, is_plain_cmd_line, Slash,
+};
 pub(crate) use parser::parse_at;
 pub use parser::{parse, ParseError, MAX_DEPTH, MAX_LEN};
 use serde::{Deserialize, Serialize};

@@ -7,12 +7,12 @@ fn text_layer_bypass_is_stopped_by_the_sandbox(backend: &dyn SandboxBackend) {
     world.policy = PolicyConfig::with_caution(CautionLevel::AllowListed);
     world
         .policy
-        .add_allow(Rule::Command("python build.py".into()))
+        .add_allow(Rule::Command("make build".into()))
         .unwrap();
     let pwned = world.outside.0.join("pwned.txt");
     let job = Job {
         approval: None,
-        ..job("python build.py")
+        ..job("make build")
     };
 
     let run = world

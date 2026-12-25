@@ -34,19 +34,13 @@ pub async fn connection_add(
     Ok(json!({ "connection": { "id": id } }))
 }
 
-/// One question at a time: the web view cannot bury the user in dialogs until one gets a Yes.
-static ASKING: Mutex<()> = Mutex::new(());
-
 fn ask_to_send(destination: &str) -> bool {
     ask_to_send_over(0, destination)
 }
 
 /// `owner` is the window the question belongs to; 0 for none.
 pub(crate) fn ask_to_send_over(owner: isize, destination: &str) -> bool {
-    let Ok(_only) = ASKING.try_lock() else {
-        return false;
-    };
-    dialog::confirm_over(
+    dialog::ask_one(
         owner,
         &format!(
             "อนุญาตให้ Lite Code ส่งข้อความไปยังปลายทางนี้หรือไม่\n\n{destination}\n\n\

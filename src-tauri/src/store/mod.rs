@@ -10,14 +10,17 @@ mod key;
 mod migrations;
 mod params;
 mod raw_log;
+mod tools;
 mod trace;
 mod usage;
 mod working_context;
 
+#[cfg(test)]
+pub(crate) use archive::NOT_EXPORTED;
 pub use archive::{ExportReport, ImportMode, ImportReport, ImportedConnection, ARCHIVE_TABLES};
 #[cfg(test)]
 pub(crate) use audit_log::hmac_sha256;
-pub use audit_log::{AuditEntry, AuditRow, AUDIT_KEY};
+pub use audit_log::{AuditEntry, AuditRow, AuditSink, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
 #[cfg(test)]
 pub(crate) use chat::MAX_CONTENT_BYTES;

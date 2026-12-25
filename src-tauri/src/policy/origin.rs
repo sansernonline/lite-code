@@ -149,6 +149,11 @@ impl TurnTaint {
         Self { sources }
     }
 
+    /// A later call of a run that has read `sources`, judged without the user's words.
+    pub(crate) fn after(sources: Vec<ExternalSource>) -> Self {
+        Self { sources }
+    }
+
     pub fn is_tainted(&self) -> bool {
         !self.sources.is_empty()
     }

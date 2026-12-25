@@ -44,3 +44,22 @@ pub fn allow_rule_history_destroying(pattern: &str) -> String {
 /// NFR-SEC-10 / API-SPEC `command_simulate.disclaimer`; the FSD gives no wording (proposal).
 pub const SIMULATE_DISCLAIMER: &str =
     "ผลนี้มาจากการอ่านข้อความคำสั่ง ซึ่งไม่ใช่ขอบเขตความปลอดภัย — ขอบเขตจริงคือ sandbox ระดับระบบปฏิบัติการ";
+
+pub const ALLOW_RULE_HIDDEN: &str =
+    "รายการมีการขึ้นบรรทัดใหม่หรืออักขระที่มองไม่เห็น จึงไม่เพิ่ม — พิมพ์ใหม่เป็นบรรทัดเดียว";
+
+pub fn allow_rule_any_program(pattern: &str) -> String {
+    format!(
+        "เพิ่ม “{pattern}” ไม่ได้ — ต้องขึ้นต้นด้วยชื่อโปรแกรมเต็ม (ไม่มี *) ที่ไม่ใช่ shell ตัวแปลภาษา หรือตัวเรียกโปรแกรมอื่น เพราะจะอนุญาตได้ทุกคำสั่ง — พิมพ์เช่น “npm test *” หรือ “whoami”"
+    )
+}
+
+pub fn allow_rule_wildcard(pattern: &str) -> String {
+    format!(
+        "เพิ่ม “{pattern}” ไม่ได้ — พิมพ์คำสั่งเต็มทั้งบรรทัด หรือใช้รูปที่รับ: “npm test *” “npm run <ชื่อ> *” (pnpm และ yarn เช่นกัน) “cargo test *” “cargo check *” “cargo build *” “cargo clippy *” “go test *” “dotnet test *” “git status *” “git add *” โดย * ต้องอยู่ท้ายสุดและเว้นวรรคข้างหน้า"
+    )
+}
+
+pub fn allow_rule_too_long(limit: usize) -> String {
+    format!("เพิ่มไม่ได้: กฎยาวเกิน {limit} ตัวอักษร — พิมพ์ให้สั้นลง")
+}

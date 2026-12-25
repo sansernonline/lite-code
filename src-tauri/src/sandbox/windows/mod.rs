@@ -96,13 +96,15 @@ impl SandboxBackend for WindowsBackend {
         confinement: Confinement,
         stop: &Stop,
     ) -> io::Result<Run> {
-        let (program, args) = command
-            .argv
-            .split_first()
-            .ok_or(io::ErrorKind::InvalidInput)?;
-        let mut child = Command::new(program);
-        child.args(args).current_dir(&command.cwd);
-        start(child, profile, confinement, (command.deadline, stop))
+        let mut child = command_of(&command.argv)?;
+        child.current_dir(&command.cwd);
+        let argv = command.argv.clone();
+        start(
+            (child, argv),
+            profile,
+            confinement,
+            (command.deadline, stop),
+        )
     }
 
     fn write_file(&self, path: &Path, text: &str, profile: &Profile) -> Result<(), WriteError> {
@@ -117,7 +119,7 @@ impl SandboxBackend for WindowsBackend {
                 target: path.display().to_string(),
             }));
         }
-        crate::proc::write_whole(&real, text.as_bytes()).map_err(WriteError::Io)
+        crate::proc::write_checked(&real, text.as_bytes()).map_err(WriteError::Io)
     }
 
     fn probe(
@@ -138,7 +140,7 @@ impl SandboxBackend for WindowsBackend {
 
 /// Starts `child` under the run's confinement; the one-time waiver runs it as the user.
 fn start(
-    mut child: Command,
+    (mut child, argv): (Command, Vec<String>),
     profile: &Profile,
     confinement: Confinement,
     run: (std::time::Duration, &Stop),
@@ -155,10 +157,6 @@ fn start(
     refuse_too_deep(&before)?;
     project::ensure(&account, &rules, &mut |_| {})?;
     project::protect_existing(&account, &rules, &before)?;
-    let argv: Vec<String> = std::iter::once(child.get_program())
-        .chain(child.get_args())
-        .map(|a| a.to_string_lossy().into_owned())
-        .collect();
     let cwd = child
         .get_current_dir()
         .map_or_else(std::env::current_dir, |d| Ok(d.to_path_buf()))?;

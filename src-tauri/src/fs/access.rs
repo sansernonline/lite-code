@@ -11,7 +11,7 @@ use crate::policy::{protected_class, Caller};
 use crate::store::{self, AuditEntry, Store};
 use serde::Serialize;
 use serde_json::json;
-use std::io::{self, BufRead, BufReader};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -82,23 +82,8 @@ pub enum Decision {
     Deny,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchHit {
-    pub path: PathBuf,
-    pub line_no: usize,
-    pub line: String,
-}
-
-/// Stops a broad needle from filling memory; `is_truncated` tells the caller more were left out.
-pub const MAX_SEARCH_HITS: usize = 1_000;
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SearchResult {
-    pub hits: Vec<SearchHit>,
-    pub is_truncated: bool,
-}
+/// One file sent to a model is read up to here.
+pub(crate) const MAX_LOAD_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Default)]
 pub struct FileAccess {
@@ -120,7 +105,8 @@ impl FileAccess {
         Ok(access)
     }
 
-    /// Raw bytes stay inside this module tree; content for a model goes through `send_to_model`.
+    /// Raw bytes, for tests; content for a model goes through `send_to_model`.
+    #[cfg(test)]
     pub(super) fn read(&self, s: &Session, path: &Path) -> Result<Vec<u8>, FsError> {
         allowed(self.check(s, FileOpKind::Read, path)?)?;
         std::fs::read(path).map_err(FsError::Io)
@@ -200,17 +186,21 @@ impl FileAccess {
         path: &Path,
         route: DataRoute,
     ) -> Result<Masked, FsError> {
+        self.check_send(s, path, route)?;
+        load_for(path, route)
+    }
+
+    /// The part of `send_to_model` that needs the store; `load_for` follows it.
+    pub(crate) fn check_send(
+        &self,
+        s: &Session,
+        path: &Path,
+        route: DataRoute,
+    ) -> Result<(), FsError> {
         if route == DataRoute::Cloud {
             self.cloud_allowed(s, path)?;
         }
-        let text = String::from_utf8_lossy(&self.read(s, path)?).into_owned();
-        match route {
-            DataRoute::OnDevice => Ok(Masked {
-                text,
-                counts: Default::default(),
-            }),
-            DataRoute::Cloud => mask_for_cloud(&text, mask).map_err(FsError::Denied),
-        }
+        allowed(self.check(s, FileOpKind::Read, path)?)
     }
 
     /// Audited as `grant_change`; a grant whose audit row fails is taken back (fail closed).
@@ -232,17 +222,22 @@ impl FileAccess {
         Ok(revoked)
     }
 
-    fn cloud_allowed(&self, s: &Session, path: &Path) -> Result<(), FsError> {
+    pub(crate) fn cloud_allowed(&self, s: &Session, path: &Path) -> Result<(), FsError> {
         if s.mode == ModelMode::LocalOnly {
             return Err(FsError::Denied(messages::LOCAL_ONLY_MODE.into()));
         }
-        let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-        if self.grants.is_local_only(&real, s.conversation, s.now) {
+        if self.is_kept_local(path, s.conversation, s.now) {
             return Err(FsError::Denied(messages::local_only_path(
                 &path.to_string_lossy(),
             )));
         }
         Ok(())
+    }
+
+    /// FR-FS-13: `path` is under a grant that says local-only.
+    pub(super) fn is_kept_local(&self, path: &Path, conversation: Option<&str>, now: i64) -> bool {
+        let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        self.grants.is_local_only(&real, conversation, now)
     }
 
     /// Entries of a granted folder; secret files are left out, not just refused (TC-FS-006).
@@ -255,46 +250,6 @@ impl FileAccess {
             .collect();
         paths.sort();
         Ok(paths)
-    }
-
-    /// Lines containing `needle` under a granted folder, at most `MAX_SEARCH_HITS`. Secret files
-    /// and symlinks are skipped, so no secret text and no path outside the grant reaches the
-    /// result. Cloud-bound hits pass the same gate as `send_to_model`: local-only files drop out,
-    /// and the whole file is masked before its lines are matched (a PEM body needs its header).
-    pub fn search(
-        &self,
-        s: &Session,
-        dir: &Path,
-        needle: &str,
-        route: DataRoute,
-    ) -> Result<SearchResult, FsError> {
-        if needle.is_empty() {
-            return Err(FsError::Denied(messages::EMPTY_SEARCH.into()));
-        }
-        allowed(self.check(s, FileOpKind::List, dir)?)?;
-        let is_cloud = route == DataRoute::Cloud;
-        if is_cloud {
-            self.cloud_allowed(s, dir)?;
-        }
-        let mut files = Vec::new();
-        files_in(dir, &mut files);
-        let mut hits = Vec::new();
-        for path in files {
-            let room = MAX_SEARCH_HITS + 1 - hits.len();
-            if room == 0 {
-                break;
-            }
-            // The raw scan reads line by line and filters out most files before any masking.
-            let raw = search_file(&path, needle, room);
-            if !is_cloud || raw.is_empty() {
-                hits.extend(raw);
-            } else if self.cloud_allowed(s, &path).is_ok() {
-                hits.extend(search_masked(&path, needle, room)?);
-            }
-        }
-        let is_truncated = hits.len() > MAX_SEARCH_HITS;
-        hits.truncate(MAX_SEARCH_HITS);
-        Ok(SearchResult { hits, is_truncated })
     }
 
     /// TC-FS-005 step 2: a shell command naming a secret file is refused and recorded. `None`
@@ -337,11 +292,28 @@ impl FileAccess {
     }
 }
 
-fn allowed(access: Access) -> Result<(), FsError> {
+pub(super) fn allowed(access: Access) -> Result<(), FsError> {
     match access {
         Access::Allow => Ok(()),
         Access::Ask => Err(FsError::NeedsApproval),
         Access::Deny(reason) => Err(FsError::Denied(reason)),
+    }
+}
+
+/// The content of a file already checked, never more than `MAX_LOAD_BYTES` of it.
+pub(crate) fn load_for(path: &Path, route: DataRoute) -> Result<Masked, FsError> {
+    let mut bytes = Vec::new();
+    let file = std::fs::File::open(path).map_err(FsError::Io)?;
+    file.take(MAX_LOAD_BYTES)
+        .read_to_end(&mut bytes)
+        .map_err(FsError::Io)?;
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    match route {
+        DataRoute::OnDevice => Ok(Masked {
+            text,
+            counts: Default::default(),
+        }),
+        DataRoute::Cloud => mask_for_cloud(&text, mask).map_err(FsError::Denied),
     }
 }
 
@@ -412,59 +384,4 @@ fn record(
         details: json!({ "verdict": verdict, "reason": reason, "grantId": grant_id, "conversationId": s.conversation }),
     };
     s.store.append_audit(&entry).map_err(FsError::Audit)
-}
-
-fn files_in(dir: &Path, files: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    for path in entries.filter_map(|e| e.ok().map(|e| e.path())) {
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
-            continue;
-        };
-        if meta.is_symlink() || secrets::is_secret(&path) {
-            continue;
-        }
-        if meta.is_dir() {
-            files_in(&path, files);
-        } else {
-            files.push(path);
-        }
-    }
-}
-
-/// Line by line, so a large file never sits in memory whole.
-fn search_file(path: &Path, needle: &str, room: usize) -> Vec<SearchHit> {
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let lines = BufReader::new(file).lines().map_while(Result::ok);
-    hits_in(path, lines, needle, room)
-}
-
-fn search_masked(path: &Path, needle: &str, room: usize) -> Result<Vec<SearchHit>, FsError> {
-    let Ok(bytes) = std::fs::read(path) else {
-        return Ok(Vec::new());
-    };
-    let masked = mask_for_cloud(&String::from_utf8_lossy(&bytes), mask).map_err(FsError::Denied)?;
-    let lines = masked.text.lines().map(str::to_string);
-    Ok(hits_in(path, lines, needle, room))
-}
-
-fn hits_in(
-    path: &Path,
-    lines: impl Iterator<Item = String>,
-    needle: &str,
-    room: usize,
-) -> Vec<SearchHit> {
-    lines
-        .enumerate()
-        .filter(|(_, l)| l.contains(needle))
-        .take(room)
-        .map(|(i, line)| SearchHit {
-            path: path.to_path_buf(),
-            line_no: i + 1,
-            line,
-        })
-        .collect()
 }

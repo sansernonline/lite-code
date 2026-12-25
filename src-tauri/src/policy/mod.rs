@@ -27,7 +27,9 @@ pub use origin::{
 };
 pub use paths::{normalize, protected_class, ProtectedClass};
 pub use risk::RiskLevel;
-pub use rules::{CautionLevel, PolicyConfig, Rule, RuleError};
+pub use rules::is_hidden_char;
+pub use rules::{tidy, CautionLevel, PolicyConfig, Rule, RuleError};
+pub(crate) use shell::has_percent_modifier;
 pub use shell::ShellKind;
 
 #[cfg(test)]

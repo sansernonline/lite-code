@@ -11,6 +11,7 @@ pub mod providers;
 pub mod sandbox;
 mod startup;
 pub mod store;
+mod tools;
 
 use tauri::Manager;
 
@@ -46,6 +47,17 @@ pub fn run() {
             obs::usage_cost_by_model,
             obs::turn_trace_save,
             obs::turn_trace_list,
+            tools::command::tool_list,
+            tools::command::tool_call,
+            tools::command::tool_policy_set,
+            tools::command::thread_tool_set,
+            tools::command::pending_list,
+            tools::command::pending_get,
+            tools::command::pending_summary,
+            tools::command::pending_decide,
+            tools::command::policy_rule_list,
+            tools::command::policy_rule_upsert,
+            tools::command::policy_rule_delete,
             chat::conversation_list,
             chat::conversation_create,
             chat::message_list,
