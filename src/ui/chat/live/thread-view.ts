@@ -18,6 +18,7 @@ const CUT_SHORT: Record<string, string> = {
   max_tokens: "คำตอบยาวถึงความยาวสูงสุดแล้ว จึงหยุดก่อนจบ",
   context_full: `บริบทเต็ม คำตอบจึงหยุดก่อนจบ — ${LONGER}`,
   refusal: "โมเดลปฏิเสธ หรือผู้ให้บริการกรองคำตอบ — ลองถามใหม่ด้วยคำอื่น หรือเลือกโมเดลอื่น",
+  tool_limit: "โมเดลเรียกเครื่องมือครบจำนวนรอบสูงสุดของคำถามเดียวแล้ว จึงหยุด — พิมพ์ให้ทำต่อ หรือแบ่งงานให้เล็กลง",
 };
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
@@ -42,23 +43,40 @@ function outcome(
   message: StoredMessage,
   text: string,
   isLast: boolean,
+  canGoOn: boolean,
 ): Pick<Answer, "status" | "notice" | "retryLabel"> {
   // Only the end of the chat can be asked again.
-  const retry = (label: string) => (isLast ? label : null);
+  const retry = isLast ? (canGoOn ? "ลองต่อ" : "ลองใหม่") : null;
   if (message.status === "complete") {
     const isEmpty = !text && !blocksOf(message).some((block) => block.type === "tool_use");
     const notice = CUT_SHORT[message.errorCode ?? ""] ?? (isEmpty ? EMPTY_ANSWER : undefined);
     if (!notice) return { status: "complete" };
-    return { status: "complete", notice, retryLabel: isEmpty ? retry("ลองใหม่") : null };
+    return { status: "complete", notice, retryLabel: isEmpty ? retry : null };
   }
   if (message.turnStatus === "cancelled") return { status: "stopped", notice: STOPPED, retryLabel: null };
-  if (!text) return { status: "failed", notice: reason(message, false), retryLabel: retry("ลองใหม่") };
-  return { status: "stream_dropped", notice: reason(message, true), retryLabel: retry("ลองต่อ") };
+  if (!text) return { status: "failed", notice: reason(message, false), retryLabel: retry };
+  return { status: "stream_dropped", notice: reason(message, true), retryLabel: retry };
 }
 
-function answer(message: StoredMessage, isLast: boolean): Answer {
+const textOfTurn = (turn: readonly StoredMessage[]) =>
+  turn
+    .filter((m) => m.role === "assistant")
+    .map(textOf)
+    .filter(Boolean)
+    .join("\n\n");
+
+/** Words or results already there: a retry goes on from them, so no call runs a second time. */
+export const hasSomethingToKeep = (turn: readonly StoredMessage[]) =>
+  !!textOfTurn(turn) || turn.some((m) => m.role === "tool");
+
+/** A turn's answers and tool results show as one bubble, which speaks for its last answer. */
+function answer(turn: readonly StoredMessage[], isLast: boolean): Answer {
+  const answers = turn.filter((m) => m.role === "assistant");
+  let message = answers.at(-1) ?? turn[0];
+  // The app closed between a tool's result and the model's next words.
+  if (turn.at(-1)!.role === "tool" && message.turnStatus !== "running") message = { ...message, status: "partial" };
   const { usage } = message;
-  const text = textOf(message);
+  const text = textOfTurn(turn);
   return {
     id: message.id,
     kind: "ai",
@@ -69,7 +87,7 @@ function answer(message: StoredMessage, isLast: boolean): Answer {
       usage && usage.tokensIn !== null && usage.tokensOut !== null
         ? { ...usage, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, totalMs: usage.totalMs ?? 0 }
         : undefined,
-    ...outcome(message, text, isLast),
+    ...outcome(message, text, isLast, hasSomethingToKeep(turn)),
   };
 }
 
@@ -88,11 +106,28 @@ const unanswered = ({ id, createdAt }: StoredMessage): ChatMessage => ({
   retryLabel: "ลองใหม่",
 });
 
+/** A result, and what follows a call or its result, belong to the same bubble. */
+const goesOn = (before: StoredMessage, next: StoredMessage) =>
+  next.role !== "user" &&
+  (next.role === "tool" || before.role === "tool" || blocksOf(before).some((block) => block.type === "tool_use"));
+
+/** Each user message alone, and each answer with everything that belongs to it. */
+export function turnsOf(rows: readonly StoredMessage[]) {
+  const turns: StoredMessage[][] = [];
+  for (const message of rows) {
+    const open = turns.at(-1);
+    if (open && goesOn(open.at(-1)!, message)) open.push(message);
+    else turns.push([message]);
+  }
+  return turns;
+}
+
 export function threadView(rows: readonly StoredMessage[], live: LiveAnswer | null): ChatMessage[] {
-  const stored = rows.map((message, i): ChatMessage => {
-    if (message.role === "user")
-      return { id: message.id, kind: "me", time: clock(message.createdAt), text: textOf(message) };
-    return answer(message, !live && i === rows.length - 1);
+  const turns = turnsOf(rows);
+  const stored = turns.map((turn, i): ChatMessage => {
+    const [first] = turn;
+    if (first.role === "user") return { id: first.id, kind: "me", time: clock(first.createdAt), text: textOf(first) };
+    return answer(turn, !live && i === turns.length - 1);
   });
   if (live) return [...stored, liveMessage(live)];
   const last = rows.at(-1);

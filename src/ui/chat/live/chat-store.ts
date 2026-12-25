@@ -2,11 +2,14 @@
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute } from "../../../core/chat/turn";
+import type { Step } from "../../../core/chat/turn-log";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
 import { appLog } from "../../app-log";
 import { liveCore } from "../../app-source";
 import { createStore } from "../../store";
+import { hasSomethingToKeep, turnsOf } from "./thread-view";
+import { createToolStore } from "./tool-store";
 
 export interface LiveAnswer {
   text: string;
@@ -19,12 +22,14 @@ export interface Thread {
   live: LiveAnswer | null;
   notice: string;
 }
-/** An answer the database does not have yet: kept, and shown, until it does. */
+/** A turn's messages the database does not have yet: kept, and shown, until it does. */
 export interface Unsaved {
   chatId: string;
   turnId: string;
   questionId: string;
-  answer: StoredMessage;
+  rows: StoredMessage[];
+  /** Writes what is left; `false` when it still cannot. */
+  save: () => Promise<boolean>;
 }
 export interface ChatsState {
   unsaved: Unsaved[];
@@ -52,6 +57,7 @@ const IMPORTING = "กำลังนำเข้าข้อมูล — ร�
 // The stop button takes the send button's place; a second press of a double press is not a stop.
 const STOP_GUARD_MS = 400;
 const NOT_SAVED = "บันทึกคำตอบลงเครื่องไม่สำเร็จ — คัดลอกเก็บไว้ก่อนปิดแอป";
+const WAITING = "โมเดลขอใช้เครื่องมือและกำลังรออนุมัติ — กดหยุดเพื่อยกเลิก";
 const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
 const TITLE_CHARS = 80;
 const EMPTY: Thread = { load: "ready", rows: [], live: null, notice: "" };
@@ -68,16 +74,34 @@ const row = (patch: Pick<StoredMessage, "id" | "role" | "contentJson"> & Partial
   ...patch,
 });
 
-/** The last answer with text: what follows it can only be failed tries to go on. */
+const callsTools = (message: StoredMessage) => blocksOf(message).some((block) => block.type === "tool_use");
+
+/**
+ * The last answer with text: what follows it can only be failed tries to go on. Not past a tool's
+ * result, which the history must keep.
+ */
 function cutAt(rows: readonly StoredMessage[]) {
-  for (let i = rows.length - 1; i >= 0; i--) if (rows[i].role === "assistant" && textOf(rows[i])) return i;
+  for (let i = rows.length - 1; i >= 0 && rows[i].role !== "tool"; i--)
+    if (rows[i].role === "assistant" && textOf(rows[i]) && !callsTools(rows[i])) return i;
   return -1;
 }
 
+/** What a finished turn holds, as the database would give it back. */
+const rowsOf = (turnId: string, steps: readonly Step[], modelLabel: string, errorCode: string | null) =>
+  steps.map((step, i) =>
+    row({
+      id: `unsaved-${turnId}-${i}`,
+      contentJson: JSON.stringify(step.blocks),
+      ...(step.kind === "answer"
+        ? { role: "assistant", status: step.status, modelLabel, errorCode }
+        : { role: "tool", origin: step.origin }),
+    }),
+  );
+
 /** What "ลองต่อ" or "ลองใหม่" under the message `id` sends. */
 export function retryOf(rows: readonly StoredMessage[], id: string) {
-  const answer = rows.find((m) => m.id === id);
-  if (answer && textOf(answer)) return { text: "", isResume: true };
+  const turn = turnsOf(rows).find((messages) => messages.some((m) => m.id === id));
+  if (turn && hasSomethingToKeep(turn)) return { text: "", isResume: true };
   const question = [...rows].reverse().find((m) => m.role === "user");
   if (!question) return null;
   const isContinuation = textOf(question) === RESUME_TEXT && cutAt(rows) >= 0;
@@ -93,10 +117,13 @@ export function createChats(core: TauriCore) {
     unsaved: [],
   });
   const history = tauriHistory(core.invoke);
+  const toolStore = createToolStore(core);
   const deps = {
     client: tauriClient(core),
     obs: tauriObs(core.invoke),
     saveAnswer: history.saveAnswer,
+    saveResult: history.saveResult,
+    access: { tools: toolStore.tools, approvals: toolStore.approvals },
     log: appLog,
   };
   const running = new Map<string, AbortController>();
@@ -124,9 +151,12 @@ export function createChats(core: TauriCore) {
   /** `rows` with each answer that is not stored yet in its place. */
   function withUnsaved(chatId: string, rows: readonly StoredMessage[]) {
     const all = [...rows];
-    for (const { questionId, answer } of store.get().unsaved.filter((u) => u.chatId === chatId)) {
+    for (const { questionId, rows: kept } of store.get().unsaved.filter((u) => u.chatId === chatId)) {
       const at = all.findIndex((m) => m.id === questionId) + 1;
-      if (at > 0) all.splice(at, all[at]?.role === "assistant" ? 1 : 0, answer);
+      if (at === 0) continue;
+      let end = at;
+      while (end < all.length && all[end].role !== "user") end++;
+      all.splice(at, end - at, ...kept);
     }
     return all;
   }
@@ -196,7 +226,10 @@ export function createChats(core: TauriCore) {
         partial: cut && textOf(cut),
       },
       deps,
-      (answer) => setThread(id, { live: { ...live, text: answer } }),
+      {
+        onText: (answer) => setThread(id, { live: { ...live, text: answer }, notice: "" }),
+        onWait: () => setThread(id, { notice: WAITING }),
+      },
     );
     running.delete(id);
     await settle({ chatId: id, turnId, questionId: messageId }, result, route.modelLabel);
@@ -214,30 +247,25 @@ export function createChats(core: TauriCore) {
 
   /** The database is the record of what happened; what could not be saved stays on screen. */
   async function settle(
-    { chatId, turnId, questionId }: Omit<Unsaved, "answer">,
+    { chatId, turnId, questionId }: Pick<Unsaved, "chatId" | "turnId" | "questionId">,
     result: Awaited<ReturnType<typeof runTurn>>,
     modelLabel: string,
   ) {
     if (!result.isSent) return setThread(chatId, { live: null, notice: NOT_STARTED });
-    const answer = row({
-      id: `unsaved-${turnId}`,
-      role: "assistant",
-      contentJson: JSON.stringify(result.blocks),
-      status: result.status,
-      modelLabel,
-      errorCode: result.stopReason,
-    });
+    const made = rowsOf(turnId, result.steps, modelLabel, result.stopReason);
+    const notice = result.warnings.join(" · ");
     // An import may have cleared the thread meanwhile.
     const shown = () => store.get().threads[chatId]?.rows ?? [];
     if (!result.isSaved) {
-      store.set((s) => ({ unsaved: [...s.unsaved, { chatId, turnId, questionId, answer }] }));
+      const item = { chatId, turnId, questionId, rows: made, save: result.saveAgain };
+      store.set((s) => ({ unsaved: [...s.unsaved, item] }));
       return setThread(chatId, { rows: withUnsaved(chatId, shown()), live: null, notice: NOT_SAVED });
     }
     try {
-      setThread(chatId, { rows: withUnsaved(chatId, await history.messages(chatId)), live: null });
+      setThread(chatId, { rows: withUnsaved(chatId, await history.messages(chatId)), live: null, notice });
     } catch (error) {
       appLog.error("messages not read", { code: String(error) });
-      setThread(chatId, { rows: [...shown(), answer], live: null, notice: NOT_READ });
+      setThread(chatId, { rows: [...shown(), ...made], live: null, notice: NOT_READ });
     }
   }
 
@@ -250,13 +278,7 @@ export function createChats(core: TauriCore) {
 
   async function saveUnsaved(chatId: string) {
     for (const item of store.get().unsaved.filter((u) => u.chatId === chatId)) {
-      const { turnId, answer } = item;
-      try {
-        await history.saveAnswer(turnId, blocksOf(answer), answer.status, answer.modelLabel ?? "");
-      } catch (error) {
-        appLog.error("answer not saved", { code: String(error) });
-        return setThread(chatId, { notice: NOT_SAVED });
-      }
+      if (!(await item.save())) return setThread(chatId, { notice: NOT_SAVED });
       store.set((s) => ({ unsaved: s.unsaved.filter((u) => u !== item) }));
     }
     setThread(chatId, { notice: "" });
@@ -271,7 +293,10 @@ export function createChats(core: TauriCore) {
   /** "หยุดทุกงาน": the core stops what it holds too, and writes it to the audit log. */
   const stopEverything = () => {
     stopAll();
-    void core.invoke("emergency_stop", {}).catch((error) => appLog.error("stop not recorded", { code: String(error) }));
+    void core
+      .invoke("emergency_stop", {})
+      .catch((error) => appLog.error("stop not recorded", { code: String(error) }))
+      .then(toolStore.refresh);
   };
   /** Before an import, which ends unfinished turns: all answers are stopped and stored; no sends until `resume`. */
   const pause = async () => {
@@ -295,7 +320,20 @@ export function createChats(core: TauriCore) {
     return ids;
   };
 
-  return { store, loadList, open, send, stop, stopEverything, saveAgain, pause, resume, setDraft, reload };
+  return {
+    store,
+    tools: toolStore,
+    loadList,
+    open,
+    send,
+    stop,
+    stopEverything,
+    saveAgain,
+    pause,
+    resume,
+    setDraft,
+    reload,
+  };
 }
 
 let app: ReturnType<typeof createChats> | undefined;

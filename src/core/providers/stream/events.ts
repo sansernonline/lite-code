@@ -12,14 +12,19 @@ export type ErrorClass =
   | "timeout"
   | "stream_cut"
   | "unreachable"
-  | "bad_response";
+  | "bad_response"
+  /** Lite Code's own: the turn's messages could not be stored. */
+  | "save_failed";
 
-export type StopReason = "end" | "max_tokens" | "tool_use" | "paused" | "refusal" | "context_full" | "other";
+/** `tool_limit` is Lite Code's own: the turn used all its rounds. */
+export type StopReason =
+  "end" | "max_tokens" | "tool_use" | "paused" | "refusal" | "context_full" | "tool_limit" | "other";
 
 export type StreamEvent =
   | ({ type: "text"; text: string } & Signed)
   | ({ type: "reasoning"; text: string; isRedacted?: boolean } & Signed)
-  | ({ type: "tool_use"; callId: string; name: string; args: unknown } & Signed)
+  /** `isInvalid`: the arguments could not be read, so `args` is empty and the call must not run. */
+  | ({ type: "tool_use"; callId: string; name: string; args: unknown; isInvalid?: boolean } & Signed)
   | { type: "usage"; inputTokens: number; outputTokens: number; isEstimated: boolean }
   | { type: "warning"; message: string }
   | { type: "done"; stopReason: StopReason }

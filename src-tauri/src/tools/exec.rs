@@ -159,6 +159,13 @@ impl Toolbox {
         if let Some(refusal) = self.private_refusal(host, &call.conversation_id, input) {
             return denied(refusal);
         }
+        // On disk before anything happens: after a crash it must not read as "not run".
+        let started = host
+            .db()
+            .mark_call_started(&call.conversation_id, &call.call_id);
+        if started.is_err() {
+            return denied(messages::STORE_FAILED);
+        }
         let raw = match input {
             Input::Read { path } => self.read(host, call, path),
             Input::List { path } => self.list(host, call, path),
@@ -190,14 +197,21 @@ impl Toolbox {
             Input::Web { url } => self.fetch(host, url),
         };
         match raw {
-            Ok(raw) => self.finish(call, raw),
+            Ok(raw) => self.finish(host, call, raw),
             Err(outcome) => outcome,
         }
     }
 
     /// The one way out: masked (nothing goes if the masker fails), cut, labelled, and remembered
     /// as outside content of this chat.
-    pub(super) fn finish(&self, call: &Call, raw: Raw) -> Outcome {
+    pub(super) fn finish(&self, host: Host, call: &Call, raw: Raw) -> Outcome {
+        // Lite Code's own "written" answers carry nothing from outside.
+        let is_outside = raw.source != ExternalSource::ToolResult(Func::Write.key().into());
+        let chat = &call.conversation_id;
+        // On the chat before the content leaves, whatever the screen does with it next.
+        if is_outside && host.db().mark_outside_content(chat).is_err() {
+            return denied(messages::STORE_FAILED);
+        }
         self.state().taint(&call.conversation_id, raw.source);
         let masked = |text: &str| mask_for_cloud(text, mask).map(|m| m.text);
         let (mut content, notes) = match (masked(&raw.text), masked(&raw.notes)) {
@@ -245,7 +259,9 @@ impl Toolbox {
     }
 
     /// The paths the user granted this chat.
-    fn granted(&self, conversation: &str) -> Vec<(PathBuf, GrantLevel, bool)> {
+    fn granted(&self, host: Host, conversation: &str) -> Vec<(PathBuf, GrantLevel, bool)> {
+        let workspace = host.db().conversation_workspace(conversation);
+        let workspace = workspace.ok().flatten();
         let grants = self.files.grants().list(now_ms());
         grants
             .into_iter()
@@ -255,12 +271,14 @@ impl Toolbox {
                 let chat = g.conversation_id.as_deref();
                 chat.is_none_or(|c| c == conversation)
             })
+            .filter(|g| g.workspace_id.is_none() || g.workspace_id == workspace)
+            .filter(|g| is_where_it_was(&g.path))
             .map(|g| (g.path, g.level, g.is_dir))
             .collect()
     }
 
-    pub(super) fn writable(&self, conversation: &str) -> Vec<PathBuf> {
-        let granted = self.granted(conversation).into_iter();
+    pub(super) fn writable(&self, host: Host, conversation: &str) -> Vec<PathBuf> {
+        let granted = self.granted(host, conversation).into_iter();
         granted
             .filter(|(_, level, _)| *level != GrantLevel::ReadOnly)
             .map(|(path, ..)| path)
@@ -268,9 +286,10 @@ impl Toolbox {
     }
 
     /// The granted folder a command starts in when the model names none.
-    pub(super) fn default_folder(&self, conversation: &str) -> Option<PathBuf> {
-        let mut folders = self.granted(conversation).into_iter();
+    pub(super) fn default_folder(&self, host: Host, conversation: &str) -> Option<PathBuf> {
+        let mut folders = self.granted(host, conversation).into_iter();
         let (path, ..) = folders.find(|(.., is_dir)| *is_dir)?;
+        // Without the `\\?\` spelling, which `cmd` cannot start in.
         Some(real(&path.to_string_lossy()).unwrap_or(path))
     }
 
@@ -282,7 +301,7 @@ impl Toolbox {
         cwd: Option<&Path>,
     ) -> Option<PathBuf> {
         let Some(cwd) = cwd else {
-            return self.default_folder(conversation);
+            return self.default_folder(host, conversation);
         };
         let checked = self.in_session(host, conversation, None, |s| {
             self.files.check(s, FileOpKind::List, cwd)
@@ -338,4 +357,11 @@ pub(super) fn fs_message(error: FsError) -> String {
         FsError::Audit(_) => messages::STORE_FAILED.into(),
         FsError::NeedsApproval => messages::REJECTED.into(),
     }
+}
+
+/// A granted folder that now leads elsewhere (swapped for a link) is not the one that was granted.
+pub(super) fn is_where_it_was(granted: &Path) -> bool {
+    // `real` refuses a network target before anything opens it, and drops the `\\?\` spelling.
+    let resolved = real(&granted.to_string_lossy()).map(std::fs::canonicalize);
+    matches!(resolved, Ok(Ok(now)) if now == granted)
 }

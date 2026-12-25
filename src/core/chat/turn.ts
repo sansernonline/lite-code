@@ -1,15 +1,18 @@
-/** One question to one model: streamed, traced, recorded, and stored as it arrives. */
+/** One question to one model: streamed, traced, recorded, and stored as it happens. */
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
 import type { TraceInput } from "../obs/store";
 import { tracedTurn } from "../obs/turn";
 import type { Connection, ProviderClient } from "../providers/connections/types";
-import { createAnswer, resumeChat } from "../providers/stream/answer";
-import { streamChat, type ChatDeps, type ChatTarget } from "../providers/stream/chat";
+import type { ChatDeps, ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
-import type { CanonicalMessage, CanonicalRequest, ContentBlock } from "../schema/content";
+import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
 import type { MessageStatus } from "../schema/message";
+import { definitionsOf } from "../tools/commands";
+import { ARE_TOOLS_OFFERED } from "../tools/offered";
 import type { History } from "./history";
+import { toolLoop, type LoopInput, type ToolAccess } from "./tool-loop";
+import { createTurnLog, type Step } from "./turn-log";
 
 /** A model through one connection, with what is recorded about it. */
 export interface ChatRoute {
@@ -41,11 +44,13 @@ export interface TurnDeps {
     saveTrace: (turnId: string, trace: TraceInput) => Promise<void>;
   };
   saveAnswer: History["saveAnswer"];
+  saveResult: History["saveResult"];
+  /** Left out where there are no tools. */
+  access?: ToolAccess;
   log: Pick<ReturnType<typeof createLogger>, "error">;
 }
 
-// A crash or a closed window loses at most this much of an answer (NFR-REL-01).
-const SAVE_EVERY_MS = 1000;
+const TOOLS_NOT_READ = "อ่านรายการเครื่องมือไม่ได้ จึงส่งโดยไม่มีเครื่องมือ";
 // simple: 4 characters per token, as `estimateTokens`; the trace shows it as the context's size.
 const CHARS_PER_TOKEN = 4;
 
@@ -63,8 +68,8 @@ function plan({ turnId, messages, route, signal }: TurnInput) {
   };
 }
 
-function events(input: TurnInput, deps: TurnDeps) {
-  const { conversationId, turnId, route, signal, partial } = input;
+function events(input: TurnInput, deps: TurnDeps, loop: Omit<LoopInput, "target" | "chat">) {
+  const { conversationId, turnId, route, signal } = input;
   const { connection, model, quirks, modelLabel, routeId, priceInMicros, priceOutMicros } = route;
   const target: ChatTarget = { connection, model, quirks };
   const record = {
@@ -83,52 +88,80 @@ function events(input: TurnInput, deps: TurnDeps) {
     plan(input),
     (request, onSend) => {
       const chat: ChatDeps = { client: deps.client, signal, record, onSend };
-      return partial ? resumeChat(target, request, partial, chat) : streamChat(target, request, chat);
+      return toolLoop({ ...loop, target, chat }, request);
     },
     { saveTrace: deps.obs.saveTrace, log: deps.log },
   );
 }
 
+export interface TurnProgress {
+  onText: (text: string) => void;
+  /** A tool call is waiting for the user. */
+  onWait?: () => void;
+}
+
 /** Never throws: a failure is part of the answer, and `isSaved` says whether it reached the database. */
-export async function runTurn(input: TurnInput, deps: TurnDeps, onText: (text: string) => void) {
-  const answer = createAnswer();
-  let saving = Promise.resolve(true);
-  const save = (status: MessageStatus) => {
-    const blocks: ContentBlock[] = structuredClone(answer.blocks);
-    // One after another, so an earlier write can never land on top of a later one.
-    saving = saving.then(() =>
-      deps.saveAnswer(input.turnId, blocks, status, input.route.modelLabel).then(
-        () => true,
-        (error) => {
-          deps.log.error("answer not saved", { code: String(error) });
-          return false;
-        },
-      ),
-    );
-  };
+export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onWait }: TurnProgress) {
+  const { conversationId, turnId, signal, partial } = input;
+  const { modelLabel } = input.route;
+  const log = createTurnLog(
+    (step) =>
+      step.kind === "answer"
+        ? deps.saveAnswer(turnId, step.blocks, step.status, modelLabel)
+        : deps.saveResult(turnId, step.blocks, step.origin),
+    (error) => deps.log.error("answer not saved", { code: String(error) }),
+  );
+  const steps: Step[] = [{ kind: "answer", round: 1, blocks: [], status: "streaming" }];
+  const warnings = new Set<string>();
+  const outcome = (isSaved: boolean, isSent: boolean, stopReason: string | null) => ({
+    steps,
+    isSaved,
+    isSent,
+    stopReason,
+    warnings: [...warnings],
+    saveAgain: log.flush,
+  });
 
   // The answer's place is stored first: a crash before any text still leaves something to retry, and
   // the core takes no first answer once the turn has ended.
-  save("streaming");
-  if (!(await saving)) return { blocks: [], status: "error" as const, isSaved: false, isSent: false };
+  if (!(await log.push(steps[0]))) return outcome(false, false, null);
 
-  let savedAt = 0;
+  const access = ARE_TOOLS_OFFERED ? deps.access : undefined;
+  let definitions: ToolDefinition[] = [];
+  try {
+    definitions = definitionsOf((await access?.tools.list(conversationId)) ?? null);
+  } catch (error) {
+    deps.log.error("tools not read", { code: String(error) });
+    warnings.add(TOOLS_NOT_READ);
+  }
+
+  const loop = {
+    conversationId,
+    turnId,
+    signal,
+    partial,
+    definitions,
+    access,
+    log,
+    onStep: (index: number, step: Step) => void (steps[index] = step),
+    onText,
+    onWait,
+  };
   let stopReason: string | null = null;
   try {
-    for await (const event of events(input, deps)) {
-      answer.apply(event);
+    for await (const event of events(input, deps, loop)) {
       if (event.type === "done") stopReason = event.stopReason;
-      if (event.type !== "text") continue;
-      onText(answer.text);
-      if (Date.now() - savedAt < SAVE_EVERY_MS) continue;
-      savedAt = Date.now();
-      save("streaming");
+      if (event.type === "warning") warnings.add(event.message);
     }
   } catch (error) {
     deps.log.error("answer failed", { cause: String(error) });
-    answer.apply(errorEvent("bad_response"));
+    const last = steps.at(-1)!;
+    const blocks = last.kind === "answer" ? last.blocks : [];
+    const hasText = blocks.some((b: ContentBlock) => b.type === "text");
+    const round = last.kind === "answer" ? last.round : 1;
+    const failed: Step = { kind: "answer", round, blocks, status: hasText ? "partial" : "error" };
+    steps[last.kind === "answer" ? steps.length - 1 : steps.length] = failed;
+    void log.push(failed);
   }
-  const status = answer.status === "streaming" ? "partial" : answer.status;
-  save(status);
-  return { blocks: answer.blocks, status, isSaved: await saving, isSent: true, stopReason };
+  return outcome(await log.flush(), true, stopReason);
 }

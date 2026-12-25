@@ -57,7 +57,7 @@ impl Toolbox {
         rules: &'a crate::policy::PolicyConfig,
         conversation: &str,
     ) -> Result<Launcher<'a>, Outcome> {
-        let roots = self.writable(conversation);
+        let roots = self.writable(host, conversation);
         let write_roots = WriteRoots::new(&roots).map_err(|e| denied(messages::run_failed(&e)))?;
         let gate = Gate {
             store: host.store,

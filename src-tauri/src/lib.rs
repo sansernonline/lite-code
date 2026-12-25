@@ -55,6 +55,10 @@ pub fn run() {
             tools::command::pending_get,
             tools::command::pending_summary,
             tools::command::pending_decide,
+            tools::command::grant_list,
+            tools::command::grant_create,
+            tools::command::grant_update,
+            tools::command::grant_revoke,
             tools::command::policy_rule_list,
             tools::command::policy_rule_upsert,
             tools::command::policy_rule_delete,
@@ -63,6 +67,7 @@ pub fn run() {
             chat::message_list,
             chat::turn_begin,
             chat::message_save,
+            chat::tool_message_save,
             data::data_export_all,
             data::data_import_archive
         ])

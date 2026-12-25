@@ -280,7 +280,9 @@ impl FileAccess {
         if op.changes_files() && protected_class(&real.to_string_lossy()).is_some() {
             return (Access::Deny(messages::protected_write(&shown)), None);
         }
-        let Some(grant) = self.grants.find(&real, s.conversation, s.now) else {
+        let chat = s.conversation;
+        let workspace = chat.and_then(|c| s.store.conversation_workspace(c).ok().flatten());
+        let Some(grant) = self.grants.find(&real, chat, workspace.as_deref(), s.now) else {
             return (Access::Deny(messages::no_grant(&shown)), None);
         };
         let access = match (op.changes_files(), grant.level) {

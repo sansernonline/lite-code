@@ -345,13 +345,14 @@ fn nfr_sec_n18_a_deny_rule_sees_behind_if_for_call_cmd_c_dot_and_capitals() {
         "call echo INJ",
         "echo.INJ",
         "ECHO INJ",
+        "echo inj",
         "cmd /c \"echo,INJ\"",
         "if exist x call echo.INJ",
     ] {
         let d = judged_by_cmd(line, &config);
         assert_eq!(d.deny_reason, Some(DenyReason::UserRule), "{line}");
     }
-    for line in ["echo inj", "if 1==1 echo OUT", "echo call echo INJ"] {
+    for line in ["if 1==1 echo OUT", "echo call echo INJ"] {
         assert_eq!(judged_by_cmd(line, &config).verdict, Verdict::Ask, "{line}");
     }
 }

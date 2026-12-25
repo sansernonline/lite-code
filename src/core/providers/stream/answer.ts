@@ -49,7 +49,10 @@ export function createAnswer() {
     },
     apply(event: StreamEvent) {
       if (event.type === "text" || event.type === "reasoning") append(blocks, event);
-      if (event.type === "tool_use") blocks.push({ ...event });
+      if (event.type === "tool_use") {
+        const { isInvalid: _, ...block } = event;
+        blocks.push(block);
+      }
       if (event.type === "usage") answer.usage = addUsage(answer.usage, event);
       if (event.type === "done") [answer.status, answer.error, answer.isCancelled] = ["complete", null, false];
       if (event.type === "cancelled") [answer.status, answer.isCancelled] = ["partial", true];

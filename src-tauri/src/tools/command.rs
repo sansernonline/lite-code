@@ -2,16 +2,19 @@
 //! and the settings commands carry the user's own clicks.
 use super::engine::{Answer, ApprovalPolicy, Call, Host, Outcome, Scope};
 use super::events;
+use super::grants::{CreateGrant, UpdateGrant};
 use super::messages;
 use super::state::{Pending, Toolbox};
-use crate::dialog;
+use crate::fs::{Grant, GrantExpiry, GrantLevel, GrantView};
 use crate::policy::command::PolicyState;
 use crate::policy::ActorType;
 use crate::policy::{tidy, CautionLevel, PolicyConfig, Rule};
 use crate::proc::Runner;
 use crate::store::{AuditEntry, Store};
+use crate::{dialog, file_dialog};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -142,6 +145,86 @@ pub async fn pending_decide(
 }
 
 #[tauri::command]
+pub async fn grant_list(
+    workspace_id: Option<String>,
+    conversation_id: Option<String>,
+    app: AppHandle,
+) -> Result<Vec<GrantView>, String> {
+    work(app, move |tools, host, _| {
+        let chat = conversation_id.as_deref();
+        tools.grant_list(host, workspace_id.as_deref(), chat)
+    })
+    .await
+}
+
+/// The folder is chosen in a box core opens; there is no argument for a path.
+#[tauri::command]
+pub async fn grant_create(
+    workspace_id: Option<String>,
+    level: GrantLevel,
+    expiry: GrantExpiry,
+    conversation_id: Option<String>,
+    local_only: Option<bool>,
+    app: AppHandle,
+) -> Result<Option<Grant>, String> {
+    let wanted = CreateGrant {
+        workspace_id,
+        level,
+        expiry,
+        conversation_id,
+        local_only: local_only.unwrap_or(false),
+    };
+    work(app, move |tools, host, app| {
+        let owner = crate::data::window_of(app);
+        tools.grant_create(
+            host,
+            wanted,
+            || pick_one_folder(owner),
+            |text| dialog::ask_one(owner, text),
+        )
+    })
+    .await
+}
+
+/// One folder box at a time.
+fn pick_one_folder(owner: isize) -> Result<Option<PathBuf>, String> {
+    static OPEN: Mutex<()> = Mutex::new(());
+    let _only = OPEN.try_lock().map_err(|_| "busy")?;
+    Ok(file_dialog::pick_folder(owner)?)
+}
+
+#[tauri::command]
+pub async fn grant_update(
+    grant_id: String,
+    level: Option<GrantLevel>,
+    expiry: Option<GrantExpiry>,
+    conversation_id: Option<String>,
+    local_only: Option<bool>,
+    app: AppHandle,
+) -> Result<Grant, String> {
+    let wanted = UpdateGrant {
+        grant_id,
+        level,
+        expiry,
+        conversation_id,
+        local_only,
+    };
+    work(app, move |tools, host, app| {
+        let owner = crate::data::window_of(app);
+        tools.grant_update(host, wanted, |text| dialog::ask_one(owner, text))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn grant_revoke(grant_id: String, app: AppHandle) -> Result<bool, String> {
+    work(app, move |tools, host, _| {
+        tools.grant_revoke(host, &grant_id)
+    })
+    .await
+}
+
+#[tauri::command]
 pub fn policy_rule_list(policy: tauri::State<'_, PolicyState>) -> Vec<Rule> {
     let config = policy.0.lock().unwrap_or_else(|e| e.into_inner());
     config.allow_rules().to_vec()
@@ -157,14 +240,31 @@ pub enum TypedRule {
 impl TypedRule {
     fn rule(self) -> Rule {
         match self {
-            // The gate judges real paths, so the rule is kept as one when it exists.
-            Self::Path(p) => Rule::Path(match super::input::real(&p) {
-                Ok(real) => real.display().to_string(),
-                Err(_) => p,
-            }),
+            Self::Path(p) => Rule::Path(p),
             Self::Command(c) => tidy(Rule::Command(c)),
         }
     }
+}
+
+/// The gate judges real paths, so a folder rule is kept as one: an 8.3 name or a link names its
+/// target of today, not whatever it is pointed at later. A folder not made yet keeps its name under
+/// the nearest one that is there. A network path stays as typed, and is never opened.
+fn as_real(rule: Rule) -> Rule {
+    let Rule::Path(text) = rule else {
+        return rule;
+    };
+    let resolved = Path::new(&text).ancestors().find_map(|parent| {
+        let real = super::input::real(parent.to_str()?).ok()?;
+        let rest = Path::new(&text).strip_prefix(parent).ok()?;
+        Some(match rest.as_os_str().is_empty() {
+            true => real,
+            false => real.join(rest),
+        })
+    });
+    Rule::Path(match resolved {
+        Some(path) => path.display().to_string(),
+        None => text,
+    })
 }
 
 /// TC-TOOL-010: the one way to switch a question off, for what the user typed, after a native
@@ -183,7 +283,7 @@ pub(super) fn add_rule(
     ask: impl FnOnce(&str) -> bool,
 ) -> Result<(), String> {
     // A newline is not a space: a hidden character still reaches the check below.
-    let rule = tidy(rule);
+    let rule = as_real(tidy(rule));
     // Refused rules are recorded and never reach the question.
     let checked = PolicyConfig::default().add_allow(rule.clone());
     let shown = match &rule {
@@ -212,6 +312,7 @@ pub async fn policy_rule_delete(rule: TypedRule, app: AppHandle) -> Result<(), S
 pub(super) fn delete_rule(host: Host, rule: Rule) -> Result<(), String> {
     let mut config = host.policy.lock().unwrap_or_else(|e| e.into_inner());
     config.remove_allow(&rule);
+    config.remove_allow(&as_real(rule.clone()));
     drop(config);
     let (Rule::Path(text) | Rule::Command(text)) = rule;
     let entry = AuditEntry {

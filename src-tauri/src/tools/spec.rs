@@ -129,7 +129,10 @@ impl Func {
                 &["path", "query"],
             ),
             Self::Shell => (
-                "Run a command line in the sandbox. The user is asked first.",
+                match cfg!(windows) {
+                    true => "Run a cmd command line in the sandbox. The user is asked first. A program in the current folder needs .\\ in front.",
+                    false => "Run a command line in the sandbox. The user is asked first.",
+                },
                 json!({
                     "command": text("Command line"),
                     "cwd": text("Absolute folder to run in"),

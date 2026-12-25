@@ -5,7 +5,14 @@ export const RISK_LEVELS = ["read_only", "reversible_change", "irreversible_chan
 export const VERDICTS = ["allow", "ask", "deny"] as const;
 export const CAUTION_LEVELS = ["ask_always", "balanced", "allow_listed"] as const;
 export const DECIDED_BY = ["policy", "allowlist", "user"] as const;
-export const DENY_REASONS = ["capability_missing", "hard_deny", "protected_path", "user_rule", "hook_blocked"] as const;
+export const DENY_REASONS = [
+  "capability_missing",
+  "hard_deny",
+  "protected_path",
+  "user_rule",
+  "hook_blocked",
+  "too_many_commands",
+] as const;
 export const HARD_DENY_CATEGORIES = [
   "fs_wipe",
   "block_device",

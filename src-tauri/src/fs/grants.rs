@@ -3,7 +3,7 @@
 //! to the very next access of a running turn.
 use super::messages;
 use crate::policy::protected_class;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -12,7 +12,7 @@ use uuid::Uuid;
 const HOUR_MS: i64 = 60 * 60 * 1000;
 
 /// `grant_level`: read only · read and write, ask first · read and write, no question.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GrantLevel {
     ReadOnly,
@@ -21,13 +21,57 @@ pub enum GrantLevel {
 }
 
 /// `grant_expiry` (FR-FS-02).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GrantExpiry {
     Conversation,
+    #[serde(rename(deserialize = "1h"))]
     OneHour,
+    #[serde(rename(deserialize = "24h"))]
     TwentyFourHours,
     UntilRevoked,
+}
+
+/// The words of the `grants` table, which are not the API's.
+impl GrantLevel {
+    const DB: [(Self, &'static str); 3] = [
+        (Self::ReadOnly, "read_only"),
+        (Self::RwAsk, "read_write_ask"),
+        (Self::RwNoask, "read_write_noask"),
+    ];
+
+    pub(crate) fn as_db(self) -> &'static str {
+        Self::DB[self as usize].1
+    }
+
+    pub(crate) fn from_db(text: &str) -> Option<Self> {
+        Self::DB.iter().find(|(_, db)| *db == text).map(|(v, _)| *v)
+    }
+}
+
+impl GrantExpiry {
+    const DB: [(Self, &'static str); 4] = [
+        (Self::Conversation, "conversation"),
+        (Self::OneHour, "one_hour"),
+        (Self::TwentyFourHours, "twenty_four_hours"),
+        (Self::UntilRevoked, "until_revoked"),
+    ];
+
+    pub(crate) fn as_db(self) -> &'static str {
+        Self::DB[self as usize].1
+    }
+
+    pub(crate) fn from_db(text: &str) -> Option<Self> {
+        Self::DB.iter().find(|(_, db)| *db == text).map(|(v, _)| *v)
+    }
+
+    pub(crate) fn ends_at(self, now: i64) -> Option<i64> {
+        match self {
+            Self::OneHour => Some(now + HOUR_MS),
+            Self::TwentyFourHours => Some(now + 24 * HOUR_MS),
+            Self::Conversation | Self::UntilRevoked => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -51,6 +95,8 @@ pub struct NewGrant<'a> {
 #[serde(rename_all = "camelCase")]
 pub struct Grant {
     pub id: String,
+    /// The workspace whose chats it serves; `None` serves every chat.
+    pub workspace_id: Option<String>,
     /// Canonical: symlinks resolved, so a check compares real paths only.
     pub path: PathBuf,
     pub is_dir: bool,
@@ -90,6 +136,10 @@ impl Grant {
         }
     }
 
+    fn is_of(&self, workspace: Option<&str>) -> bool {
+        self.workspace_id.is_none() || self.workspace_id.as_deref() == workspace
+    }
+
     fn serves(&self, conversation: Option<&str>) -> bool {
         self.expiry_kind != GrantExpiry::Conversation
             || self.conversation_id.as_deref() == conversation
@@ -101,6 +151,14 @@ pub struct Grants(Arc<RwLock<Vec<Grant>>>);
 
 impl Grants {
     pub fn create(&self, new: NewGrant, now: i64) -> io::Result<String> {
+        let grant = self.plan(new, now)?;
+        let id = grant.id.clone();
+        self.put(grant);
+        Ok(id)
+    }
+
+    /// The grant `create` would add, checked but not yet in force.
+    pub(crate) fn plan(&self, new: NewGrant, now: i64) -> io::Result<Grant> {
         let path = std::fs::canonicalize(new.path)
             .map_err(|_| invalid(messages::path_not_found(&new.path.to_string_lossy())))?;
         if protected_class(&path.to_string_lossy()).is_some() {
@@ -110,20 +168,37 @@ impl Grants {
         if is_conversation && new.conversation_id.is_none() {
             return Err(invalid(messages::CONVERSATION_MISSING.into()));
         }
-        let grant = Grant {
+        Ok(Grant {
             id: Uuid::now_v7().to_string(),
+            workspace_id: None,
             is_dir: path.is_dir(),
             path,
             level: new.level,
             expiry_kind: new.expiry,
-            expires_at: expires_at(new.expiry, now),
+            expires_at: new.expiry.ends_at(now),
             conversation_id: new.conversation_id.map(str::to_string),
             revoked_at: None,
             local_only: new.local_only,
-        };
-        let id = grant.id.clone();
-        self.write().push(grant);
-        Ok(id)
+        })
+    }
+
+    /// Adds or replaces by id. A workspace has one grant in force per folder, as its table has.
+    pub(crate) fn put(&self, grant: Grant) {
+        let mut grants = self.write();
+        grants.retain(|g| g.id != grant.id);
+        if grant.workspace_id.is_some() {
+            grants.retain(|g| {
+                g.workspace_id != grant.workspace_id
+                    || g.path != grant.path
+                    || g.revoked_at.is_some()
+            });
+        }
+        grants.push(grant);
+    }
+
+    /// The data they were given over has been replaced.
+    pub(crate) fn clear(&self) {
+        self.write().clear();
     }
 
     /// FR-FS-10: takes effect on the next check, including turns already running.
@@ -157,11 +232,18 @@ impl Grants {
 
     /// The active grant closest to `real` (the deepest path wins, so a narrower grant can lower
     /// what a folder grant allows).
-    pub(super) fn find(&self, real: &Path, conversation: Option<&str>, now: i64) -> Option<Grant> {
+    pub(super) fn find(
+        &self,
+        real: &Path,
+        conversation: Option<&str>,
+        workspace: Option<&str>,
+        now: i64,
+    ) -> Option<Grant> {
         let grants = self.0.read().unwrap_or_else(|e| e.into_inner());
         grants
             .iter()
             .filter(|g| g.status(now) == GrantStatus::Active && g.serves(conversation))
+            .filter(|g| g.is_of(workspace))
             .filter(|g| g.covers(real))
             .max_by_key(|g| g.path.components().count())
             .cloned()
@@ -181,14 +263,6 @@ impl Grants {
 
     fn write(&self) -> std::sync::RwLockWriteGuard<'_, Vec<Grant>> {
         self.0.write().unwrap_or_else(|e| e.into_inner())
-    }
-}
-
-fn expires_at(expiry: GrantExpiry, now: i64) -> Option<i64> {
-    match expiry {
-        GrantExpiry::OneHour => Some(now + HOUR_MS),
-        GrantExpiry::TwentyFourHours => Some(now + 24 * HOUR_MS),
-        GrantExpiry::Conversation | GrantExpiry::UntilRevoked => None,
     }
 }
 

@@ -111,30 +111,47 @@ pub fn as_cmd_starts(line: &str, slash: Slash) -> String {
     out
 }
 
+/// Texts read out of other texts (`for /f`, `cmd /c`) for one line: more than a person nests.
+const MAX_TEXTS: usize = 64;
+
 /// Each command of a line without what only decides whether or how often it runs (`if …`,
-/// `for … do`, `call`, `cmd /c "…"`), read as `cmd` starts it. For refusals only.
-pub fn cmd_commands(line: &str, slash: Slash) -> Vec<String> {
+/// `for … do`, `call`, `cmd /c "…"`), read as `cmd` starts it. For refusals only. `None` when
+/// reading it all is more work than a line may ask for.
+pub fn cmd_commands(line: &str, slash: Slash) -> Option<Vec<String>> {
     let mut found = Vec::new();
-    collect_commands(line, slash, 0, &mut found);
-    found
+    collect_commands(line, slash, 0, &mut { MAX_TEXTS }, &mut found)?;
+    Some(found)
 }
 
-fn collect_commands(line: &str, slash: Slash, depth: usize, found: &mut Vec<String>) {
+fn collect_commands(
+    line: &str,
+    slash: Slash,
+    depth: usize,
+    texts_left: &mut usize,
+    found: &mut Vec<String>,
+) -> Option<()> {
     /// `cmd /c` inside `cmd /c`; deeper is not worth reading for a refusal.
     const MAX_DEPTH: usize = 3;
+    *texts_left = texts_left.checked_sub(1)?;
+    if depth < MAX_DEPTH {
+        for source in for_f_commands(line)? {
+            collect_commands(source, slash, depth + 1, texts_left, found)?;
+        }
+    }
     for words in split_commands(line) {
-        let words = what_runs(&words);
-        let command = as_cmd_starts(&words.join(" "), slash);
+        let raw = what_runs(&words).join(" ");
+        let command = as_cmd_starts(&raw, slash);
         let command = echo_dot(command.trim());
         if depth < MAX_DEPTH {
-            if let Some(inner) = quoted_for_cmd(&command) {
-                collect_commands(inner, slash, depth + 1, found);
+            if let Some(inner) = text_for_cmd(&raw, &command) {
+                collect_commands(inner, slash, depth + 1, texts_left, found)?;
             }
         }
         if !command.is_empty() {
             found.push(command);
         }
     }
+    Some(())
 }
 
 /// The words of each command: split at unquoted `&` and `|`, and at the `else` of an `if`. Spaces,
@@ -178,6 +195,7 @@ fn what_runs(mut words: &[String]) -> Vec<String> {
         words = match head_of(first).as_str() {
             "" | "call" => &words[1..],
             "if" => after_condition(&words[1..]),
+            "start" => after_start(&words[1..]),
             "for" => {
                 let end = words.iter().position(|w| w.eq_ignore_ascii_case("do"));
                 &words[end.map_or(words.len(), |at| at + 1)..]
@@ -185,6 +203,24 @@ fn what_runs(mut words: &[String]) -> Vec<String> {
             _ => return words.to_vec(),
         };
     }
+}
+
+/// An optional quoted title and the switches of `start`; the program follows.
+fn after_start(mut words: &[String]) -> &[String] {
+    let mut has_title = false;
+    while let Some(word) = words.first() {
+        let taken = match word.to_ascii_lowercase().as_str() {
+            "/d" | "/node" | "/affinity" => 2,
+            w if w.starts_with('/') => 1,
+            w if !has_title && w.starts_with('"') => {
+                has_title = true;
+                1
+            }
+            _ => break,
+        };
+        words = &words[taken.min(words.len())..];
+    }
+    words
 }
 
 /// `[/i] [not]` then `exist x`, `errorlevel n`, `a==b` or `a EQU b`.
@@ -223,15 +259,47 @@ fn echo_dot(command: &str) -> String {
     }
 }
 
-/// The text between the quotes of `cmd /c "…"`.
-fn quoted_for_cmd(command: &str) -> Option<&str> {
-    let (program, rest) = command.split_once(' ')?;
+/// What follows `cmd /c` or `cmd /k`, quoted or not. `command` names the program as `cmd` finds it;
+/// `raw` keeps the `==` of an `if`.
+fn text_for_cmd<'a>(raw: &'a str, command: &str) -> Option<&'a str> {
+    let program = command.split(' ').next()?;
     let name = program.rsplit('\\').next()?.to_ascii_lowercase();
     if name != "cmd" && name != "cmd.exe" {
         return None;
     }
-    let lower = rest.to_ascii_lowercase();
-    let flag = lower.find("/c").or_else(|| lower.find("/k"))?;
-    let text = rest[flag + 2..].trim().strip_prefix('"')?;
-    Some(text.strip_suffix('"').unwrap_or(text))
+    let lower = raw.to_ascii_lowercase();
+    let from = lower.find("cmd")?;
+    let flag = from
+        + lower[from..]
+            .find("/c")
+            .or_else(|| lower[from..].find("/k"))?;
+    let text = raw[flag + 2..].trim();
+    Some(match text.strip_prefix('"') {
+        Some(quoted) => quoted.strip_suffix('"').unwrap_or(quoted),
+        None => text,
+    })
+}
+
+/// The command lines `for /f` runs: `('…')`, or in back quotes with `usebackq`. `None` for more
+/// openings than `MAX_TEXTS`: each one is searched to the end of the line.
+fn for_f_commands(line: &str) -> Option<Vec<&str>> {
+    let lower = line.to_ascii_lowercase();
+    if !lower.contains("for") || !lower.contains("/f") {
+        return Some(Vec::new());
+    }
+    let opening = |(at, _): (usize, &str)| {
+        let inside = line[at + 1..].trim_start();
+        let quote = inside.chars().next().filter(|c| matches!(c, '\'' | '`'))?;
+        Some((quote, &inside[1..]))
+    };
+    let openings = line.match_indices('(').filter_map(opening);
+    let openings: Vec<_> = openings.take(MAX_TEXTS + 1).collect();
+    (openings.len() <= MAX_TEXTS).then(|| openings.into_iter().filter_map(for_f_source).collect())
+}
+
+/// The command up to the quote that closes it in front of a `)`.
+fn for_f_source((quote, body): (char, &str)) -> Option<&str> {
+    let mut ends = body.match_indices(quote);
+    let (end, _) = ends.find(|(end, _)| body[end + 1..].trim_start().starts_with(')'))?;
+    Some(&body[..end])
 }

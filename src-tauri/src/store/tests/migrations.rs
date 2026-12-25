@@ -173,3 +173,30 @@ fn nfr_rel_01_a_database_of_the_previous_release_gains_connections_and_params() 
     assert_eq!(store.load_params("c").unwrap().unwrap(), "{}");
     assert!(store.connections().unwrap().is_empty());
 }
+
+#[test]
+fn d151_s28_a_chat_that_already_holds_tool_results_is_marked_by_the_migration() {
+    let dir = TempDir::new("mark-old");
+    let mut conn = keyed_connection(&dir);
+    migrate(&mut conn, &dir.db(), &MIGRATIONS[..15], 0).unwrap();
+    conn.execute_batch(
+        "INSERT INTO workspaces (id, name, created_at, updated_at) VALUES ('w1', 'w', 0, 0);
+         INSERT INTO conversations (id, workspace_id, title, created_at, updated_at)
+         VALUES ('tooled', 'w1', 't', 0, 0), ('plain', 'w1', 't', 0, 0);
+         INSERT INTO messages (id, conversation_id, role, origin, content_json, created_at)
+         VALUES ('m1', 'tooled', 'tool', 'tool_result', '[]', 0),
+                ('m2', 'plain', 'user', 'user', '[]', 0);",
+    )
+    .unwrap();
+
+    migrate(&mut conn, &dir.db(), MIGRATIONS, 0).unwrap();
+
+    let marked: String = conn
+        .query_row(
+            "SELECT group_concat(id) FROM conversations WHERE has_outside_content = 1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(marked, "tooled");
+}

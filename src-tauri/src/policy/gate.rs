@@ -200,6 +200,7 @@ pub enum DenyReason {
     ProtectedPath,
     UserRule,
     HookBlocked,
+    TooManyCommands,
 }
 
 /// `command_requests.decided_by` (DATA-DICTIONARY 4.6.3). `User` means the user still has to answer.
@@ -276,6 +277,17 @@ pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
             messages::CAPABILITY_MISSING.into(),
         );
     }
+    if is_overlong(req) {
+        let mut d = Decision::start(req);
+        d.layer(1, LayerOutcome::Pass, None, "caller may use this tool");
+        let note = "too many commands on one line to read";
+        d.layer(2, LayerOutcome::Deny, None, note);
+        return d.deny(
+            DenyReason::TooManyCommands,
+            2,
+            messages::TOO_MANY_COMMANDS.into(),
+        );
+    }
     let judged = readings(req)
         .iter()
         .map(|a| decide(req, config, a))
@@ -291,6 +303,26 @@ pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
     })
 }
 
+/// Each command of a `cmd` line is read several ways, so a huge or deeply nested line holds the app
+/// up. Separators are counted even when quoted: simpler, and far above what a person writes.
+fn is_overlong(req: &Request) -> bool {
+    /// What `cmd.exe` itself takes on one line.
+    const MAX_CHARS: usize = 8191;
+    const MAX_SEPARATORS: usize = 200;
+    /// Each `cmd /c` inside another is one more line to read.
+    const MAX_SHELLS: usize = 8;
+    let Action::Shell(line) = &req.action else {
+        return false;
+    };
+    req.shell == ShellKind::Cmd
+        && (line.chars().count() > MAX_CHARS
+            || line.matches(['&', '|', '\n']).count() > MAX_SEPARATORS
+            || line.to_lowercase().matches("cmd").count() > MAX_SHELLS
+            || [Slash::Switch, Slash::Space]
+                .into_iter()
+                .any(|slash| cmd_commands(line, slash).is_none()))
+}
+
 /// How `cmd` finds each program. These may refuse a line or insist on asking; a rule's match is
 /// judged on the other readings only, so `--format=x` still matches the rule typed that way.
 fn refusal_readings(req: &Request) -> Vec<Analysis> {
@@ -303,7 +335,8 @@ fn refusal_readings(req: &Request) -> Vec<Analysis> {
     let readings: BTreeSet<String> = [Slash::Switch, Slash::Space]
         .into_iter()
         .flat_map(|slash| {
-            let mut read = cmd_commands(line, slash);
+            // A line too deep to read was refused before this.
+            let mut read = cmd_commands(line, slash).unwrap_or_default();
             read.push(as_cmd_starts(line, slash));
             read
         })

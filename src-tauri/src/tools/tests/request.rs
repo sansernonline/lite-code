@@ -123,7 +123,7 @@ fn fr_tool_01_the_notes_about_a_run_survive_the_cut() {
         ..Raw::tool(Func::Shell, "a".repeat(MAX_RESULT_CHARS + 10))
     };
 
-    let result = done(rig.tools.finish(&call, raw));
+    let result = done(rig.tools.finish(rig.host(), &call, raw));
 
     assert!(result.truncated);
     assert!(result.content.ends_with(note), "the note was cut off");
@@ -145,7 +145,7 @@ fn fr_tool_01_a_result_shorter_than_the_limit_keeps_its_notes_after_the_output()
         ..Raw::tool(Func::Shell, "out".into())
     };
 
-    let result = done(rig.tools.finish(&call, raw));
+    let result = done(rig.tools.finish(rig.host(), &call, raw));
 
     assert_eq!(
         (result.content.as_str(), result.truncated),

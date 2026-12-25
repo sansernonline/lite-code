@@ -72,6 +72,8 @@ export function tauriHistory(invoke: Invoke) {
       }>,
     saveAnswer: async (turnId: string, blocks: ContentBlock[], status: MessageStatus, modelLabel: string) =>
       void (await invoke("message_save", { turnId, contentJson: JSON.stringify(blocks), status, modelLabel })),
+    saveResult: async (turnId: string, blocks: ContentBlock[], origin: ContentOrigin) =>
+      void (await invoke("tool_message_save", { turnId, contentJson: JSON.stringify(blocks), origin })),
   };
 }
 export type History = ReturnType<typeof tauriHistory>;

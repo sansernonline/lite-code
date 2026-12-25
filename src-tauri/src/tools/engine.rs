@@ -151,6 +151,7 @@ impl Toolbox {
         if !self.has_chat(host, &call.conversation_id)? {
             return Ok(denied(messages::UNKNOWN_CHAT));
         }
+        self.recall_history(host, &call.conversation_id);
         if self.is_off(host, &call.conversation_id, func.group())? {
             return Ok(denied(messages::TOOL_OFF));
         }
@@ -158,7 +159,7 @@ impl Toolbox {
             Ok(input) => input,
             Err(message) => return Ok(failed(message)),
         };
-        self.settle(&call.conversation_id, &mut input);
+        self.settle(host, &call.conversation_id, &mut input);
         let gate = match self.gate(host, call, func, &input)? {
             Ok(gate) => gate,
             Err(refusal) => return Ok(denied(refusal)),
@@ -172,11 +173,25 @@ impl Toolbox {
         }
     }
 
+    /// D151 after a restart: a chat whose stored history holds outside content has read it, as far
+    /// as this run of the app can tell. Looked at before the chat's first call stores anything, and
+    /// taken as read when it cannot be looked at.
+    fn recall_history(&self, host: Host, conversation: &str) {
+        if self.state().recalled.contains(conversation) {
+            return;
+        }
+        let has_outside = host.db().has_outside_content(conversation).unwrap_or(true);
+        let mut state = self.state();
+        if state.recalled.insert(conversation.into()) && has_outside {
+            state.taint(conversation, ExternalSource::ToolResult("history".into()));
+        }
+    }
+
     /// Fills in what the model left open, so the request names what will really happen.
-    fn settle(&self, conversation: &str, input: &mut Input) {
+    fn settle(&self, host: Host, conversation: &str, input: &mut Input) {
         if let Input::Shell { cwd, .. } | Input::Code { cwd, .. } = input {
             if cwd.is_none() {
-                *cwd = self.default_folder(conversation);
+                *cwd = self.default_folder(host, conversation);
             }
         }
     }

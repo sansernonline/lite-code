@@ -12,7 +12,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -63,6 +63,8 @@ pub(super) struct State {
     /// Outside content each chat has read: it stays in the history the model sees, so later runs
     /// count as tainted too (FR-EXEC-12, D151).
     sources: HashMap<String, Vec<ExternalSource>>,
+    /// Chats whose stored history has been looked at since the app started.
+    pub recalled: HashSet<String>,
     order: VecDeque<(String, String)>,
 }
 
@@ -118,6 +120,8 @@ impl State {
     }
 }
 
+pub type Events = Arc<dyn Fn(&str, Value) + Send + Sync>;
+
 /// The app's one set of built-in tools.
 pub struct Toolbox {
     pub(super) files: FileAccess,
@@ -129,6 +133,10 @@ pub struct Toolbox {
     /// Runs before each file of a search.
     #[cfg(test)]
     pub(super) on_file: Option<fn(super::engine::Host)>,
+    /// One change of grants at a time, so a revoke is never written over.
+    grant_writes: Mutex<()>,
+    /// Where events for the screen go.
+    events: OnceLock<Events>,
     state: Mutex<State>,
     web_stop: Mutex<CancellationToken>,
 }
@@ -143,9 +151,24 @@ impl Toolbox {
             search_path: std::env::var_os("PATH"),
             #[cfg(test)]
             on_file: None,
+            grant_writes: Mutex::default(),
+            events: OnceLock::new(),
             state: Mutex::default(),
             web_stop: Mutex::default(),
         }
+    }
+
+    /// Set once, before the grants of the last run are taken up.
+    pub(crate) fn on_events(&self, events: Events) {
+        let _ = self.events.set(events);
+    }
+
+    pub(super) fn events(&self) -> Option<&Events> {
+        self.events.get()
+    }
+
+    pub(super) fn grant_writes(&self) -> MutexGuard<'_, ()> {
+        self.grant_writes.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     pub(super) fn state(&self) -> MutexGuard<'_, State> {
@@ -157,6 +180,15 @@ impl Toolbox {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
+    }
+
+    /// An import changed what is stored: histories are looked at again, and after a replace the
+    /// folders granted over the old data are gone.
+    pub(crate) fn on_data_imported(&self, is_replaced: bool) {
+        self.state().recalled.clear();
+        if is_replaced {
+            self.files.grants().clear();
+        }
     }
 
     /// EXEC-010-E6: every open request is cancelled (and returned), every allowance for a run is

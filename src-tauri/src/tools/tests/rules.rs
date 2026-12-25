@@ -1,6 +1,6 @@
 //! The rules the user typed.
 use super::*;
-use crate::tools::command::delete_rule;
+use crate::tools::command::{add_rule, delete_rule};
 use crate::tools::messages;
 
 #[test]
@@ -173,4 +173,79 @@ fn fr_exec_17_n14_a_rule_is_kept_and_shown_with_its_spaces_collapsed() {
     assert!(shown.borrow().contains("npm test *"), "{}", shown.borrow());
     let kept = rig.policy.lock().unwrap().allow_rules().to_vec();
     assert_eq!(kept, [Rule::Command("npm test *".into())]);
+}
+
+/// `link` becomes a junction to `target`; an earlier junction there goes first.
+#[cfg(windows)]
+fn junction(link: &Path, target: &Path) {
+    let _ = std::fs::remove_dir(link);
+    let made = std::process::Command::new("cmd")
+        .args(["/C", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+}
+
+/// The same difference as an 8.3 name: the typed spelling is not the real path.
+#[cfg(windows)]
+#[test]
+fn fr_exec_17_a_typed_path_rule_is_kept_as_the_real_path() {
+    let rig = Rig::new("realrule");
+    let (first, second) = (rig.ws.0.join("first"), rig.ws.0.join("second"));
+    std::fs::create_dir(&first).unwrap();
+    std::fs::create_dir(&second).unwrap();
+    let link = rig.ws.0.join("link");
+    junction(&link, &first);
+    let typed = Rule::Path(link.join("not").join("yet").display().to_string());
+    let mut shown = String::new();
+    add_rule(rig.host(), typed.clone(), |text| {
+        shown = text.into();
+        true
+    })
+    .unwrap();
+    std::fs::create_dir_all(first.join("not").join("yet")).unwrap();
+    std::fs::create_dir_all(second.join("not").join("yet")).unwrap();
+    let file = |dir: &Path| dir.join("not").join("yet").join("a.txt");
+
+    done(rig.call("r1", Func::Write, write(&file(&first), "1")));
+    assert!(shown.contains(r"first\not\yet"), "{shown}");
+
+    junction(&link, &second);
+    let carried = rig.call("r2", Func::Write, write(&file(&link), "2"));
+    assert!(is_question(&carried));
+
+    delete_rule(rig.host(), typed).unwrap();
+    let left = rig.policy.lock().unwrap().allow_rules().to_vec();
+    assert_eq!(left.len(), 1, "the typed spelling now names another folder");
+    delete_rule(rig.host(), left[0].clone()).unwrap();
+    assert!(rig.policy.lock().unwrap().allow_rules().is_empty());
+}
+
+/// S28: core marks the chat itself, so a screen that never saves the result changes nothing.
+#[test]
+fn d151_s28_a_result_marks_the_chat_even_if_the_screen_never_saves_it() {
+    let mut rig = Rig::new("marked");
+    rig.rule(Rule::Command("git status *".into()), true)
+        .unwrap();
+    let file = rig.file("a.txt", "from a file");
+    done(rig.call("r0", Func::Read, at(&file)));
+
+    let checkpoints = rig._checkpoints.0.clone();
+    rig.tools = Toolbox::new(Box::new(FakeBackend::default()), checkpoints);
+    let grant = NewGrant {
+        path: &rig.ws.0,
+        level: GrantLevel::RwAsk,
+        expiry: GrantExpiry::UntilRevoked,
+        conversation_id: None,
+        local_only: false,
+    };
+    rig.tools.files.grants().create(grant, 0).unwrap();
+
+    let line = shell("git status x");
+    let clean = new_conversation(&rig.store.lock().unwrap(), "clean");
+    let untouched = rig.call_in(&clean, "r1", Func::Shell, line.clone());
+    assert!(!is_question(&untouched), "{untouched:?}");
+    assert!(is_question(&rig.call("r1", Func::Shell, line)));
 }

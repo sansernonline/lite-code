@@ -4,7 +4,7 @@ use super::audit::{audit_row, data_audit, Chain};
 use super::read::{read_archive, values};
 use super::rows::{exists, free_name, insert};
 use super::{columns, Column, ARCHIVE_TABLES, MAX_CONNECTIONS};
-use crate::store::chat::{check_imported, end_interrupted};
+use crate::store::chat::{check_imported, end_interrupted, Interrupted};
 use crate::store::usage::is_bounded;
 use crate::store::{ConnectionRow, Limit, Result, Store, StoreError};
 use rusqlite::types::Value as Sql;
@@ -52,6 +52,8 @@ struct Importer<'a> {
     columns: Vec<Vec<Column>>,
     /// A digest per row, so the memory is bounded by the row limit and not by what ids hold.
     seen: HashSet<u128>,
+    /// Chats that got anything from the file.
+    touched: HashSet<String>,
     store: &'a Store,
     chain: Chain,
     report: ImportReport,
@@ -91,8 +93,19 @@ impl Importer<'_> {
             "messages" => check_message(columns, &values)?,
             _ => {}
         }
-        match insert(self.conn, table, &self.columns[index], &values)? {
-            true => self.report.imported += 1,
+        let chat_column = match table {
+            "conversations" => "id",
+            _ => "conversation_id",
+        };
+        let chat = columns.iter().zip(&values).find_map(|(c, v)| match v {
+            Some(Sql::Text(id)) if c.name == chat_column => Some(id.clone()),
+            _ => None,
+        });
+        match insert(self.conn, table, columns, &values)? {
+            true => {
+                self.report.imported += 1;
+                self.touched.extend(chat);
+            }
             false => self.report.skipped += 1,
         }
         Ok(())
@@ -177,14 +190,25 @@ impl Store {
                 .map(|t| columns(&tx, t))
                 .collect::<Result<_>>()?,
             seen: HashSet::new(),
+            touched: HashSet::new(),
             store: self,
             chain: Chain::default(),
             report: ImportReport::default(),
         };
         read_archive(path, |table, row| importer.row(table, row))?;
         let Importer {
-            chain, mut report, ..
+            chain,
+            mut report,
+            touched,
+            ..
         } = importer;
+        // Whatever origin a file writes, what it brings is someone else's words (D151).
+        for chat in touched {
+            tx.execute(
+                "UPDATE conversations SET has_outside_content = 1 WHERE id = ?1",
+                [chat],
+            )?;
+        }
         for connection in connections {
             if self.connection(&connection.row.id)?.is_some() {
                 report.skipped += 1;
@@ -195,7 +219,7 @@ impl Store {
             report.imported += 1;
         }
         // Nothing that was mid-answer when the file was written is still arriving here.
-        end_interrupted(&tx)?;
+        end_interrupted(&tx, Interrupted::InAnArchive)?;
         self.restore_audit(&tx, path, &chain, &mut report)?;
         let is_broken = tx
             .query_row("SELECT 1 FROM pragma_foreign_key_check", [], |_| Ok(()))

@@ -28,6 +28,13 @@ pub(super) fn resolved(pending_id: &str, answer: Answer) -> Value {
     json!({ "pendingId": pending_id, "resolution": resolution })
 }
 
+/// API-SPEC `grant:expired`: the grant expired or was revoked.
+pub(super) const GRANT_ENDED: &str = "grant:expired";
+
+pub(super) fn grant_ended(grant_id: &str) -> Value {
+    json!({ "grantId": grant_id })
+}
+
 /// One audit row and one event for each request the emergency stop cancelled.
 pub fn report_cancelled(
     store: Option<&Mutex<Store>>,

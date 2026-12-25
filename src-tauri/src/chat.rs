@@ -41,6 +41,18 @@ pub fn turn_begin(
 }
 
 #[tauri::command(async)]
+pub fn tool_message_save(
+    turn_id: String,
+    content_json: String,
+    origin: String,
+    store: Database,
+) -> std::result::Result<(), String> {
+    with(store, |s| {
+        s.save_tool_result(&turn_id, &content_json, &origin)
+    })
+}
+
+#[tauri::command(async)]
 pub fn message_save(
     turn_id: String,
     content_json: String,

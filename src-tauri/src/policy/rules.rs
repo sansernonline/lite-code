@@ -73,10 +73,15 @@ impl PolicyConfig {
     }
 
     pub(crate) fn denied_by(&self, a: &Analysis, shell: ShellKind) -> Option<&Rule> {
-        let line = |s: &Segment| fold_program(&s.argv.join(" "), shell);
+        // `cmd` mostly ignores case, and reading a deny rule wider only makes it stricter.
+        let fold = |text: &str| match shell {
+            ShellKind::Cmd => text.to_lowercase(),
+            _ => text.to_string(),
+        };
+        let line = |s: &Segment| fold(&s.argv.join(" "));
         self.deny.iter().find(|rule| match rule {
             Rule::Command(p) => {
-                let p = fold_program(p, shell);
+                let p = fold(p);
                 a.segments.iter().any(|s| glob(&p, &line(s)))
             }
             Rule::Path(p) => a.writes.iter().any(|w| under(w, p)),
@@ -253,7 +258,7 @@ fn is_open_start(start: &str) -> bool {
         ("npm" | "pnpm" | "yarn", ["test"]) => true,
         ("npm" | "pnpm" | "yarn", ["run", name]) => {
             let in_a_name = |c: char| c.is_alphanumeric() || "-_:.".contains(c);
-            !name.starts_with('-') && name.chars().all(in_a_name)
+            !name.starts_with('-') && name.chars().all(in_a_name) && !runs_anything(name)
         }
         ("cargo", ["test" | "check" | "build" | "clippy"]) => true,
         ("go" | "dotnet", ["test"]) => true,

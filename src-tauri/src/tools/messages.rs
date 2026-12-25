@@ -59,6 +59,60 @@ pub const RUN_NEEDS_REQUEST: &str =
 pub const STREAM_NAME: &str = "ชื่อไฟล์มีเครื่องหมาย : (สตรีมซ่อน) — ใช้ชื่อไฟล์ธรรมดา";
 pub const UNKNOWN_CHAT: &str = "ไม่พบแชตนี้ — เปิดแชตจากรายการแชตหรือเริ่มแชตใหม่ แล้วลองอีกครั้ง";
 
+pub const GRANT_NOT_CONFIRMED: &str = "ไม่ได้ให้สิทธิ์เพิ่ม — สิทธิ์เดิมยังคงอยู่เท่าเดิม";
+pub const GRANT_NOT_FOUND: &str = "ไม่พบสิทธิ์นี้ หรือหมดอายุ/ถูกเพิกถอนแล้ว — ให้สิทธิ์ใหม่";
+pub const UNKNOWN_WORKSPACE: &str = "ไม่พบพื้นที่ทำงานนี้ — เปิดแชตจากรายการแชตแล้วลองอีกครั้ง";
+pub const REVOKE_NOT_STORED: &str =
+    "เพิกถอนแล้วในตอนนี้ แต่บันทึกลงเครื่องไม่ได้ สิทธิ์อาจกลับมาเมื่อเปิดแอปใหม่ — ปิดแล้วเปิดแอปและตรวจที่ ไฟล์ที่อนุญาต";
+
+pub const GRANT_CHANGED: &str =
+    "สิทธิ์ของโฟลเดอร์นี้เปลี่ยนไประหว่างรอคำตอบ จึงไม่ได้บันทึก — ตรวจที่ ไฟล์ที่อนุญาต แล้วทำใหม่";
+
+fn terms(grant: &crate::fs::Grant) -> (&'static str, &'static str) {
+    use crate::fs::{GrantExpiry, GrantLevel};
+    let level = match grant.level {
+        GrantLevel::ReadOnly => "อ่านอย่างเดียว",
+        GrantLevel::RwAsk => "อ่านและเขียน (ถามก่อนเขียน)",
+        GrantLevel::RwNoask => "อ่านและเขียนโดยไม่ถาม",
+    };
+    let until = match grant.expiry_kind {
+        GrantExpiry::Conversation => "จนจบบทสนทนานี้",
+        GrantExpiry::OneHour => "1 ชั่วโมง",
+        GrantExpiry::TwentyFourHours => "24 ชั่วโมง",
+        GrantExpiry::UntilRevoked => "จนกว่าคุณจะเพิกถอน",
+    };
+    (level, until)
+}
+
+/// `old` is what this grant ends; `picked` is the folder chosen when it leads somewhere else.
+pub fn grant_warning(
+    grant: &crate::fs::Grant,
+    old: Option<&crate::fs::Grant>,
+    picked: Option<&std::path::Path>,
+) -> String {
+    let (level, until) = terms(grant);
+    let models = match grant.local_only {
+        true => "ส่งเนื้อหาให้เฉพาะโมเดลในเครื่อง",
+        false => "ส่งเนื้อหาให้โมเดลบนคลาวด์ได้",
+    };
+    let elsewhere = picked.map_or(String::new(), |picked| {
+        format!("\n\nที่คุณเลือกคือ {} ซึ่งพาไปยังโฟลเดอร์ด้านบน", picked.display())
+    });
+    let replaced = old.map_or(String::new(), |old| {
+        let (level, until) = terms(old);
+        let whose = match &old.conversation_id {
+            Some(chat) if Some(chat) != grant.conversation_id.as_ref() => " ของอีกแชตหนึ่ง",
+            _ => "",
+        };
+        format!("\nแทนสิทธิ์เดิม{whose}: {level} · {until}")
+    });
+    format!(
+        "ให้ agent เข้าถึงโฟลเดอร์นี้หรือไม่\n\n{}{elsewhere}\n\nสิทธิ์: {level}\nนาน: {until}\n{models}{replaced}\n\n\
+         ถ้าคุณไม่ได้ขอเอง ให้ตอบ No",
+        grant.path.display()
+    )
+}
+
 pub fn not_run(cause: &str) -> String {
     format!("{cause} — ไม่มีอะไรถูกเขียนหรือรัน")
 }

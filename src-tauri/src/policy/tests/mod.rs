@@ -13,6 +13,7 @@ mod perf;
 mod trace;
 
 mod regression;
+mod row14b;
 mod rules;
 
 pub fn agent() -> Caller {

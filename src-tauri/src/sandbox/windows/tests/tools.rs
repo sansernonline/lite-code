@@ -15,9 +15,15 @@ fn ok_in_sandbox(line: &str) -> Run {
 fn d129_cmd_builtins_and_batch_files_run_in_the_sandbox() {
     need_setup!("d129_cmd");
 
-    let runs = ["dir", "hi.cmd", "type a.txt"].map(|line| ok_in_sandbox(line).exit_code);
+    let runs = ["dir", ".\\hi.cmd", "type a.txt"].map(|line| ok_in_sandbox(line).exit_code);
+    let bare = ok_in_sandbox("hi.cmd");
 
     assert_eq!(runs, [Some(0); 3]);
+    // D157: the working folder is not searched for a bare name.
+    assert!(
+        bare.exit_code != Some(0) && !bare.stdout.contains("hi-from-batch"),
+        "{bare:?}"
+    );
 }
 
 #[test]

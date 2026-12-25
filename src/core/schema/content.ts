@@ -43,6 +43,8 @@ export interface CanonicalRequest {
   /** Base64 bytes of the images the messages refer to by `blobId`. */
   blobs?: Record<string, string>;
   tools?: ToolDefinition[];
+  /** Sends earlier calls and results as labelled text, for a request that offers no tool. */
+  flattenTools?: boolean;
   /** Name of a tool the model must call. */
   requiredTool?: string;
   params: InferenceParams;

@@ -8,6 +8,7 @@ mod engine;
 mod events;
 mod exec;
 mod files;
+mod grants;
 mod input;
 mod local_addr;
 mod messages;

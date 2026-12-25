@@ -7,7 +7,9 @@ use crate::store::{Store, StoreError};
 use crate::tools::Toolbox;
 use std::fs::{File, OpenOptions};
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::Mutex;
+use tauri::Emitter;
 use tauri::Manager;
 
 /// Held for as long as the app runs.
@@ -24,7 +26,15 @@ pub fn open_app_data(app: &tauri::App) {
         // Their index lived in the memory of the last run.
         let _ = std::fs::remove_dir_all(&checkpoints);
     }
-    app.manage(Toolbox::new(platform_backend(), checkpoints));
+    let tools = Toolbox::new(platform_backend(), checkpoints);
+    let screen = app.handle().clone();
+    tools.on_events(Arc::new(move |event, payload| {
+        let _ = screen.emit(event, payload);
+    }));
+    if let Ok(store) = app.state::<Mutex<Store>>().lock() {
+        tools.restore_grants(&store);
+    }
+    app.manage(tools);
     if let Some(lock) = lock {
         app.manage(OnlyInstance(lock));
     }

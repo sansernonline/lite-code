@@ -8,7 +8,7 @@ export const COMPACTION_FAILED =
   "สรุปบริบทไม่สำเร็จ จึงยังไม่ได้ส่ง — ข้อความทั้งหมดยังอยู่ครบ ลองใหม่ หรือเลือกโมเดลที่หน้าต่างบริบทใหญ่กว่า";
 
 // Ends that look finished but are not; the chat reads them back from the trace.
-const CUT_SHORT = ["max_tokens", "context_full", "refusal"];
+export const CUT_SHORT = ["max_tokens", "context_full", "refusal", "tool_limit"];
 
 export interface TurnPlan {
   turnId: string;

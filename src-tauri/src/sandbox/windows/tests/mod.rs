@@ -1,6 +1,6 @@
 use super::*;
 use crate::sandbox::tests::{file_job, job, os_backend_lock, os_backend_ready, World};
-use crate::sandbox::{platform_backend, Refusal, Work};
+use crate::sandbox::{platform_backend, shell_argv, Refusal, Work};
 use std::time::Duration;
 
 mod attacks;
@@ -22,7 +22,7 @@ pub(crate) use need_setup;
 
 fn cmd(world: &World, line: &str) -> Work {
     Work::Command(CommandSpec {
-        argv: vec!["cmd".into(), "/D".into(), "/C".into(), line.into()],
+        argv: shell_argv(line),
         cwd: world.ws.0.clone(),
         deadline: Duration::from_secs(60),
     })
@@ -35,7 +35,7 @@ pub(super) fn run(root: &Path, line: &str) -> Run {
         ..Profile::default()
     };
     let spec = CommandSpec {
-        argv: vec!["cmd".into(), "/D".into(), "/C".into(), line.into()],
+        argv: shell_argv(line),
         cwd: root.to_path_buf(),
         deadline: Duration::from_secs(60),
     };

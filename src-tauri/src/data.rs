@@ -2,6 +2,7 @@
 use crate::keychain::{app_secret_store, SecretStore};
 use crate::providers::{commands::ask_to_send_over, remove_connection, renew_ids, vet_imported};
 use crate::store::{ExportReport, ImportMode, ImportReport, Store, StoreError};
+use crate::tools::Toolbox;
 use crate::{dialog, file_dialog};
 use serde::Serialize;
 use std::path::Path;
@@ -63,14 +64,19 @@ pub async fn data_import_archive(
         }
         let store = app.state::<Mutex<Store>>();
         let ask = |destination: &str| ask_to_send_over(owner, destination);
-        import_from(&store, &app_secret_store(), &source, mode, ask).map(Some)
+        let result = import_from(&store, &app_secret_store(), &source, mode, ask);
+        // Also after a failure: some of the file may be in.
+        if let Some(tools) = app.try_state::<Toolbox>() {
+            tools.on_data_imported(mode == ImportMode::Replace && result.is_ok());
+        }
+        result.map(Some)
     });
     import.await.map_err(|_| "import_failed")?
 }
 
 /// The main window, so a box cannot slip behind it; 0 when there is none.
 #[cfg(windows)]
-fn window_of(app: &tauri::AppHandle) -> isize {
+pub(crate) fn window_of(app: &tauri::AppHandle) -> isize {
     let window = app.get_webview_window("main");
     window
         .and_then(|w| w.hwnd().ok())
@@ -78,7 +84,7 @@ fn window_of(app: &tauri::AppHandle) -> isize {
 }
 
 #[cfg(not(windows))]
-fn window_of(_app: &tauri::AppHandle) -> isize {
+pub(crate) fn window_of(_app: &tauri::AppHandle) -> isize {
     0
 }
 

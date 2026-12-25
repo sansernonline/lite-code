@@ -20,6 +20,7 @@ const MESSAGES: Record<ErrorClass, (status?: number) => string> = {
   stream_cut: () => "การเชื่อมต่อหลุดระหว่างรับคำตอบ — เก็บส่วนที่ได้แล้วไว้ให้ กด “ลองต่อ” หรือสลับเส้นทาง",
   unreachable: () => FAILURE_MESSAGE.unreachable,
   bad_response: () => "ปลายทางส่งข้อมูลที่อ่านไม่ได้ — สลับเส้นทาง หรือตรวจที่อยู่ปลายทาง",
+  save_failed: () => "บันทึกลงเครื่องไม่ได้ระหว่างทำงาน จึงหยุดรอบนี้ — ตรวจพื้นที่ว่างในเครื่องแล้วลองใหม่",
 };
 
 export const isErrorClass = (text: string): text is ErrorClass => Object.hasOwn(MESSAGES, text);

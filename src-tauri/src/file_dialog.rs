@@ -15,6 +15,54 @@ pub fn open_archive(owner: isize) -> Result<Option<PathBuf>, &'static str> {
     pick(false, owner)
 }
 
+/// The folder box of the grants (FR-FS-01); `Ok(None)` when the user closes it.
+#[cfg(windows)]
+pub fn pick_folder(owner: isize) -> Result<Option<PathBuf>, &'static str> {
+    // A thread of its own, for the same reason as `pick`.
+    let box_thread = std::thread::spawn(move || show_folders(owner));
+    box_thread.join().map_err(|_| "dialog_failed")?
+}
+
+#[cfg(not(windows))]
+pub fn pick_folder(_owner: isize) -> Result<Option<PathBuf>, &'static str> {
+    Ok(None)
+}
+
+#[cfg(windows)]
+fn show_folders(owner: isize) -> Result<Option<PathBuf>, &'static str> {
+    use windows_sys::Win32::System::Com::{
+        CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
+    };
+    use windows_sys::Win32::UI::Shell::{
+        SHBrowseForFolderW, SHGetPathFromIDListEx, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS,
+        BROWSEINFOW,
+    };
+    let title: Vec<u16> = "เลือกโฟลเดอร์ที่จะให้ Lite Code เข้าถึง\0"
+        .encode_utf16()
+        .collect();
+    let mut path = vec![0u16; PATH_UNITS];
+    // SAFETY: `title` is NUL-terminated and lives until the call returns, `path` is given with its
+    // size, a zeroed BROWSEINFOW is the documented empty value and the item list is freed once.
+    let is_read = unsafe {
+        CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+        let mut request: BROWSEINFOW = std::mem::zeroed();
+        request.hwndOwner = owner as _;
+        request.lpszTitle = title.as_ptr();
+        request.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
+        let chosen = SHBrowseForFolderW(&request);
+        let is_read = (!chosen.is_null())
+            .then(|| SHGetPathFromIDListEx(chosen, path.as_mut_ptr(), PATH_UNITS as u32, 0) != 0);
+        CoTaskMemFree(chosen as _);
+        CoUninitialize();
+        is_read
+    };
+    match is_read {
+        None => Ok(None),
+        Some(false) => Err("dialog_failed"),
+        Some(true) => outcome(1, 0, &path),
+    }
+}
+
 /// What the box left behind: a zero `chosen` with no error is the user closing it.
 fn outcome(chosen: i32, error: u32, path: &[u16]) -> Result<Option<PathBuf>, &'static str> {
     if chosen == 0 {

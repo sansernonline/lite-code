@@ -5,6 +5,8 @@ use super::{now_ms, NewMessage, Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
+use std::collections::{HashMap, HashSet};
 use uuid::Uuid;
 
 pub const MAX_CONTENT_BYTES: usize = 4 * 1024 * 1024;
@@ -15,6 +17,10 @@ const DEFAULT_WORKSPACE: &str = "แชตอื่น";
 // simple: the newest ones only; paging when someone has more.
 const MAX_CONVERSATIONS: u32 = 200;
 const MAX_MESSAGES: u32 = 1000;
+const NOT_RUN: &str = "แอปปิดก่อนคำสั่งเครื่องมือนี้ได้ทำงาน จึงไม่ได้ทำ";
+const MAY_HAVE_RUN: &str = "แอปปิดระหว่างที่เครื่องมือกำลังทำงาน — อาจทำไปแล้ว ให้ตรวจก่อนสั่งซ้ำ";
+/// What a tool message may say it came from.
+const TOOL_ORIGINS: [&str; 3] = ["tool_result", "file_content", "web_content"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +92,33 @@ enum Block {
         provider_format: Option<String>,
         opaque: Option<String>,
     },
+    ToolResult {
+        call_id: String,
+        content: Vec<ResultPart>,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+#[allow(dead_code)]
+enum ResultPart {
+    Text { text: String },
+}
+
+fn is_result(block: &Block) -> bool {
+    matches!(block, Block::ToolResult { .. })
+}
+
+/// A result lives in a tool message and nowhere else, so it is never the user's or the model's words.
+fn is_well_placed(role: &str, origin: &str, blocks: &[Block]) -> bool {
+    match role {
+        "tool" => {
+            TOOL_ORIGINS.contains(&origin) && !blocks.is_empty() && blocks.iter().all(is_result)
+        }
+        "user" => origin == "user" && !blocks.iter().any(is_result),
+        "assistant" => origin == "model" && !blocks.iter().any(is_result),
+        _ => false,
+    }
 }
 
 fn blocks(content_json: &str) -> Result<Vec<Block>> {
@@ -95,35 +128,120 @@ fn blocks(content_json: &str) -> Result<Vec<Block>> {
     serde_json::from_str(content_json).map_err(|_| StoreError::InvalidRecord)
 }
 
-/// An imported message has to be one the app could have written: the user's own or a model's answer,
-/// in canonical blocks. A file cannot add a system or tool message that would reach a model.
+/// An imported message has to be one the app could have written: the user's own, a model's answer or
+/// a tool's result marked as data, in canonical blocks. A file cannot add a system message, or words
+/// of the user's that are a tool's.
 pub(super) fn check_imported(
     role: &str,
     origin: &str,
     content_json: &str,
     model_label: &str,
 ) -> Result<()> {
-    let is_ours = matches!((role, origin), ("user", "user") | ("assistant", "model"));
-    if !is_ours || model_label.chars().count() > MAX_LABEL_CHARS {
-        return Err(StoreError::InvalidArchive);
-    }
     // No size limit here: the archive's line limit bounds it, and a long message must come back.
-    serde_json::from_str::<Vec<Block>>(content_json)
-        .map(drop)
-        .map_err(|_| StoreError::InvalidArchive)
+    let blocks =
+        serde_json::from_str::<Vec<Block>>(content_json).map_err(|_| StoreError::InvalidArchive)?;
+    let is_ours = is_well_placed(role, origin, &blocks);
+    (is_ours && model_label.chars().count() <= MAX_LABEL_CHARS)
+        .then_some(())
+        .ok_or(StoreError::InvalidArchive)
+}
+
+// A turn, from its question down. `UNION`: a file can hold a message that is its own parent. The `+`
+// keeps SQLite from the index on the chat, which would read all of it again at every step.
+pub(super) const CALLS_OF_TURN: &str =
+    "WITH RECURSIVE chain (id, content_json, created_at, seq) AS ( \
+         SELECT id, content_json, created_at, rowid FROM messages WHERE id = ?1 AND role = 'user' \
+         UNION \
+         SELECT m.id, m.content_json, m.created_at, m.rowid FROM messages m JOIN chain c \
+         ON m.parent_id = c.id WHERE +m.conversation_id = ?2 AND m.role IN ('assistant', 'tool')) \
+         SELECT id, content_json, created_at FROM chain ORDER BY seq";
+pub(super) const END_OF_TURN: &str = "WITH RECURSIVE chain (id, role, status, seq) AS ( \
+         SELECT id, role, status, rowid FROM messages WHERE id = ?1 \
+         UNION \
+         SELECT m.id, m.role, m.status, m.rowid FROM messages m JOIN chain c ON m.parent_id = c.id \
+         WHERE +m.conversation_id = ?2 AND m.role IN ('assistant', 'tool')) \
+         SELECT id, role, status FROM chain ORDER BY seq DESC LIMIT 1";
+
+/// Whether this machine knows which of the open calls had begun to run.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Interrupted {
+    Here,
+    InAnArchive,
 }
 
 /// What a crash, a closed window or a copy taken mid-answer cut off is over.
-pub(super) fn end_interrupted(conn: &Connection) -> Result<()> {
+pub(super) fn end_interrupted(conn: &Connection, how: Interrupted) -> Result<()> {
     conn.execute(
         "UPDATE messages SET status = 'partial' WHERE status = 'streaming'",
         [],
     )?;
+    answer_open_calls(conn, how)?;
     conn.execute(
         "UPDATE turns SET status = 'error', error_code = 'interrupted', ended_at = ?1 \
          WHERE status = 'running'",
         [now_ms()],
     )?;
+    Ok(())
+}
+
+/// Every call of an unfinished turn gets a result, so the chat can be sent again and nothing is
+/// run a second time by mistake.
+fn answer_open_calls(conn: &Connection, how: Interrupted) -> Result<()> {
+    let mut stmt = conn.prepare(
+        "SELECT DISTINCT conversation_id, user_message_id FROM turns WHERE status = 'running'",
+    )?;
+    let turns = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    for turn in turns.collect::<rusqlite::Result<Vec<(String, String)>>>()? {
+        answer_calls_of(conn, &turn.0, &turn.1, how)?;
+    }
+    conn.execute("DELETE FROM started_calls", [])?;
+    Ok(())
+}
+
+fn answer_calls_of(
+    conn: &Connection,
+    conversation_id: &str,
+    question: &str,
+    how: Interrupted,
+) -> Result<()> {
+    let mut stmt = conn.prepare(CALLS_OF_TURN)?;
+    let rows = stmt.query_map([question, conversation_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })?;
+    let (mut calls, mut answered) = (Vec::new(), HashSet::new());
+    let mut end: Option<(String, i64)> = None;
+    for row in rows {
+        let (id, content, at): (String, String, i64) = row?;
+        for block in serde_json::from_str::<Vec<Block>>(&content).unwrap_or_default() {
+            match block {
+                Block::ToolUse { call_id, .. } => calls.push(call_id),
+                Block::ToolResult { call_id, .. } => _ = answered.insert(call_id),
+                _ => {}
+            }
+        }
+        end = Some((id, at));
+    }
+    let Some((mut parent, at)) = end else {
+        return Ok(());
+    };
+    for call_id in calls.into_iter().filter(|c| !answered.contains(c)) {
+        let sql = "SELECT EXISTS (SELECT 1 FROM started_calls WHERE conversation_id = ?1 AND call_id = ?2)";
+        let has_started = conn.query_row(sql, [conversation_id, &call_id], |r| r.get(0))?;
+        let text = match has_started || how == Interrupted::InAnArchive {
+            true => MAY_HAVE_RUN,
+            false => NOT_RUN,
+        };
+        let content = json!([{ "type": "tool_result", "callId": call_id,
+            "content": [{ "type": "text", "text": text }] }]);
+        let id = new_id();
+        // The time of what it follows: it stays there even if the chat went on.
+        conn.execute(
+            "INSERT INTO messages (id, conversation_id, parent_id, role, origin, content_json, \
+             status, created_at) VALUES (?1, ?2, ?3, 'tool', 'tool_result', ?4, 'complete', ?5)",
+            params![id, conversation_id, parent, content.to_string(), at],
+        )?;
+        parent = id;
+    }
     Ok(())
 }
 
@@ -135,20 +253,9 @@ fn check_id(id: &str) -> Result<()> {
         .ok_or(StoreError::InvalidRecord)
 }
 
-fn read_message(r: &Row) -> rusqlite::Result<ChatMessage> {
-    let usage_id: Option<String> = r.get(9)?;
-    let usage = match usage_id {
-        None => None,
-        Some(_) => Some(MessageUsage {
-            tokens_in: r.get(10)?,
-            tokens_out: r.get(11)?,
-            estimated: r.get(12)?,
-            cost_usd_micros: r.get(13)?,
-            ttft_ms: r.get(14)?,
-            total_ms: r.get(15)?,
-        }),
-    };
-    Ok(ChatMessage {
+/// A message and the one it answers.
+fn read_message(r: &Row) -> rusqlite::Result<(ChatMessage, Option<String>)> {
+    let message = ChatMessage {
         id: r.get(0)?,
         role: r.get(1)?,
         origin: r.get(2)?,
@@ -156,14 +263,105 @@ fn read_message(r: &Row) -> rusqlite::Result<ChatMessage> {
         status: r.get(4)?,
         created_at: r.get(5)?,
         model_label: r.get(6)?,
-        turn_status: r.get(7)?,
-        error_code: r.get(8)?,
+        turn_status: None,
+        error_code: None,
+        usage: None,
+    };
+    Ok((message, r.get(7)?))
+}
+
+/// A turn's outcome and the figures of all its requests; a figure one of them lacks is unknown.
+#[derive(Clone)]
+struct TurnOutcome {
+    status: String,
+    error_code: Option<String>,
+    usage: Option<MessageUsage>,
+}
+
+const TURN_OUTCOMES: &str = "SELECT t.user_message_id, t.status, t.error_code, count(u.id), \
+     CASE WHEN count(u.tokens_in) = count(u.id) THEN sum(u.tokens_in) END, \
+     CASE WHEN count(u.tokens_out) = count(u.id) THEN sum(u.tokens_out) END, \
+     max(u.estimated), \
+     CASE WHEN count(u.cost_usd_micros) = count(u.id) THEN sum(u.cost_usd_micros) END, \
+     (SELECT ttft_ms FROM usage_records WHERE turn_id = t.id ORDER BY rowid LIMIT 1), \
+     sum(u.total_ms) \
+     FROM turns t LEFT JOIN usage_records u ON u.turn_id = t.id \
+     WHERE t.conversation_id = ?1 GROUP BY t.id";
+
+fn read_outcome(r: &Row) -> rusqlite::Result<(String, TurnOutcome)> {
+    let usage = match r.get::<_, i64>(3)? {
+        0 => None,
+        _ => Some(MessageUsage {
+            tokens_in: r.get(4)?,
+            tokens_out: r.get(5)?,
+            estimated: r.get(6)?,
+            cost_usd_micros: r.get(7)?,
+            ttft_ms: r.get(8)?,
+            total_ms: r.get(9)?,
+        }),
+    };
+    let outcome = TurnOutcome {
+        status: r.get(1)?,
+        error_code: r.get(2)?,
         usage,
-    })
+    };
+    Ok((r.get(0)?, outcome))
+}
+
+/// Gives each answer its turn's outcome, and the turn's last answer its figures. A turn's messages
+/// hang from its question one after the other.
+fn with_outcomes(
+    rows: Vec<(ChatMessage, Option<String>)>,
+    turns: &HashMap<String, TurnOutcome>,
+) -> Vec<ChatMessage> {
+    let mut question_of: HashMap<String, String> = HashMap::new();
+    let mut last_answer: HashMap<String, usize> = HashMap::new();
+    let mut messages = Vec::with_capacity(rows.len());
+    for (mut message, parent) in rows {
+        let question = match message.role.as_str() {
+            "user" => Some(message.id.clone()),
+            // Its parent is the question itself, or a message already traced to it.
+            _ => parent.map(|p| question_of.get(&p).cloned().unwrap_or(p)),
+        };
+        if let Some(question) = question {
+            question_of.insert(message.id.clone(), question.clone());
+            let turn = turns.get(&question);
+            if let Some(turn) = turn.filter(|_| message.role == "assistant") {
+                message.turn_status = Some(turn.status.clone());
+                message.error_code = turn.error_code.clone();
+                last_answer.insert(question, messages.len());
+            }
+        }
+        messages.push(message);
+    }
+    for (question, at) in last_answer {
+        messages[at].usage = turns[&question].usage.clone();
+    }
+    messages
+}
+
+/// The newest message of the turn that `question` opened: its id, role and status.
+fn end_of_turn(
+    conn: &Connection,
+    conversation_id: &str,
+    question: &str,
+) -> Result<(String, String, String)> {
+    let end = conn.query_row(END_OF_TURN, [question, conversation_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })?;
+    Ok(end)
+}
+
+/// The turn's conversation, question and status.
+fn turn_of(conn: &Connection, turn_id: &str) -> Result<(String, String, String)> {
+    let sql = "SELECT conversation_id, user_message_id, status FROM turns WHERE id = ?1";
+    conn.query_row(sql, [turn_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .optional()?
+        .ok_or(StoreError::InvalidRecord)
 }
 
 impl Store {
-    fn default_workspace(&self) -> Result<String> {
+    pub(crate) fn default_workspace(&self) -> Result<String> {
         let sql = "SELECT id FROM workspaces WHERE name = ?1";
         let found = self
             .conn
@@ -199,28 +397,28 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Oldest first; an answer comes with its turn's outcome and its request's figures.
+    /// Oldest first; an answer comes with its turn's outcome and figures.
     pub fn chat_messages(&self, conversation_id: &str) -> Result<Vec<ChatMessage>> {
         check_id(conversation_id)?;
         let mut stmt = self.conn.prepare(
-            "SELECT m.id, m.role, m.origin, m.content_json, m.status, m.created_at, m.model_label, \
-             t.status, t.error_code, u.id, u.tokens_in, u.tokens_out, u.estimated, \
-             u.cost_usd_micros, u.ttft_ms, u.total_ms \
+            "SELECT id, role, origin, content_json, status, created_at, model_label, parent_id \
              FROM (SELECT rowid AS seq, * FROM messages WHERE conversation_id = ?1 \
-                   ORDER BY created_at DESC, rowid DESC LIMIT ?2) m \
-             LEFT JOIN turns t ON m.role = 'assistant' AND t.user_message_id = m.parent_id \
-             LEFT JOIN usage_records u ON u.id = \
-                   (SELECT id FROM usage_records WHERE turn_id = t.id ORDER BY rowid DESC LIMIT 1) \
-             ORDER BY m.created_at, m.seq",
+                   ORDER BY created_at DESC, rowid DESC LIMIT ?2) \
+             ORDER BY created_at, seq",
         )?;
         let rows = stmt.query_map(params![conversation_id, MAX_MESSAGES], read_message)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        let rows = rows.collect::<rusqlite::Result<_>>()?;
+        let mut stmt = self.conn.prepare(TURN_OUTCOMES)?;
+        let turns = stmt.query_map([conversation_id], read_outcome)?;
+        let turns = turns.collect::<rusqlite::Result<_>>()?;
+        Ok(with_outcomes(rows, &turns))
     }
 
     /// Stores the user's message and opens its turn, both or neither: nothing is sent before this.
     pub fn start_turn(&self, conversation_id: &str, content_json: &str) -> Result<TurnStarted> {
         check_id(conversation_id)?;
-        if blocks(content_json)?.is_empty() {
+        let question = blocks(content_json)?;
+        if question.is_empty() || question.iter().any(is_result) {
             return Err(StoreError::InvalidRecord);
         }
         let tx = self.conn.unchecked_transaction()?;
@@ -254,8 +452,9 @@ impl Store {
         })
     }
 
-    /// The turn's answer. It may be rewritten while `streaming`; any other status is final and ends
-    /// the turn if the trace has not already.
+    /// The turn's answer of this round. It may be rewritten while `streaming`; after a tool result
+    /// the next one is a new message. A final answer that calls no tool ends the turn, if the trace
+    /// has not already.
     pub fn save_answer(
         &self,
         turn_id: &str,
@@ -264,43 +463,33 @@ impl Store {
         model_label: &str,
     ) -> Result<()> {
         check_id(turn_id)?;
-        blocks(content_json)?;
+        let answer = blocks(content_json)?;
         let is_known = matches!(status, "streaming" | "partial" | "complete" | "error");
-        if !is_known || model_label.chars().count() > MAX_LABEL_CHARS {
+        if !is_known
+            || answer.iter().any(is_result)
+            || model_label.chars().count() > MAX_LABEL_CHARS
+        {
             return Err(StoreError::InvalidRecord);
         }
         let tx = self.conn.unchecked_transaction()?;
-        let (conversation_id, question, turn_status): (String, String, String) = tx
-            .query_row(
-                "SELECT conversation_id, user_message_id, status FROM turns WHERE id = ?1",
-                [turn_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()?
-            .ok_or(StoreError::InvalidRecord)?;
-        let saved: Option<String> = tx
-            .query_row(
-                "SELECT id FROM messages WHERE parent_id = ?1 AND role = 'assistant'",
-                [&question],
-                |r| r.get(0),
-            )
-            .optional()?;
-        match saved {
+        let (conversation_id, question, turn_status) = turn_of(&tx, turn_id)?;
+        let (end, role, _) = end_of_turn(&tx, &conversation_id, &question)?;
+        match role.as_str() {
             // The trigger refuses a row that is no longer streaming.
-            Some(id) => tx.execute(
+            "assistant" => tx.execute(
                 "UPDATE messages SET content_json = ?2, status = ?3 WHERE id = ?1",
-                params![id, content_json, status],
+                params![end, content_json, status],
             )?,
             // A first answer for a turn that is over would be a second one, or a late one.
-            None if turn_status != "running" => return Err(StoreError::InvalidRecord),
-            None => tx.execute(
+            "user" if turn_status != "running" => return Err(StoreError::InvalidRecord),
+            _ => tx.execute(
                 "INSERT INTO messages (id, conversation_id, parent_id, role, origin, content_json, \
                  status, model_label, created_at) \
                  VALUES (?1, ?2, ?3, 'assistant', 'model', ?4, ?5, ?6, ?7)",
                 params![
                     new_id(),
                     conversation_id,
-                    question,
+                    end,
                     content_json,
                     status,
                     redact(model_label),
@@ -308,7 +497,8 @@ impl Store {
                 ],
             )?,
         };
-        if status != "streaming" {
+        let calls_tools = answer.iter().any(|b| matches!(b, Block::ToolUse { .. }));
+        if status != "streaming" && !calls_tools {
             let outcome = if status == "complete" {
                 "done"
             } else {
@@ -323,10 +513,40 @@ impl Store {
         Ok(())
     }
 
+    /// The result of a call the turn's answer made, as data with its origin.
+    pub fn save_tool_result(&self, turn_id: &str, content_json: &str, origin: &str) -> Result<()> {
+        check_id(turn_id)?;
+        let results = blocks(content_json)?;
+        if !is_well_placed("tool", origin, &results) {
+            return Err(StoreError::InvalidRecord);
+        }
+        let tx = self.conn.unchecked_transaction()?;
+        let (conversation_id, question, _) = turn_of(&tx, turn_id)?;
+        let (end, role, status) = end_of_turn(&tx, &conversation_id, &question)?;
+        if role == "user" || status == "streaming" {
+            return Err(StoreError::InvalidRecord);
+        }
+        self.append_message(&NewMessage {
+            conversation_id: &conversation_id,
+            parent_id: Some(&end),
+            role: "tool",
+            origin,
+            content_json,
+        })?;
+        for block in results {
+            if let Block::ToolResult { call_id, .. } = block {
+                let sql = "DELETE FROM started_calls WHERE conversation_id = ?1 AND call_id = ?2";
+                tx.execute(sql, [&conversation_id, &call_id])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// At start, before anything is sent: what a crash or a closed window cut off is over.
     pub fn recover_interrupted(&self) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
-        end_interrupted(&tx)?;
+        end_interrupted(&tx, Interrupted::Here)?;
         tx.commit()?;
         Ok(())
     }

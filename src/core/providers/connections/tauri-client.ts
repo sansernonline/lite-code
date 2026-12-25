@@ -8,13 +8,17 @@ import type { ProviderClient, ProviderRequest, ProviderResponse } from "./types"
 export interface TauriCore {
   invoke: Invoke;
   Channel: new () => { onmessage: (message: unknown) => void };
+  /** Core's events; left out by a fake that sends none. */
+  listen?: (event: string, handler: (event: { payload: unknown }) => void) => Promise<unknown>;
 }
 
 type CoreEvent = { type: "status"; status: number } | { type: "end" } | { type: "error"; kind: CallErrorKind };
 
 /** `null` outside the desktop app (browser preview, tests). */
 export function appCore(): TauriCore | null {
-  return (globalThis as { __TAURI__?: { core: TauriCore } }).__TAURI__?.core ?? null;
+  const tauri = (globalThis as { __TAURI__?: { core: TauriCore; event?: Pick<TauriCore, "listen"> } }).__TAURI__;
+  if (!tauri) return null;
+  return { invoke: tauri.core.invoke, Channel: tauri.core.Channel, listen: tauri.event?.listen };
 }
 
 export function tauriClient(core: TauriCore): ProviderClient {

@@ -12,7 +12,7 @@ pub use import::{ImportMode, ImportReport, ImportedConnection};
 
 /// Tables an export leaves out on purpose: approvals given on this machine never travel to another.
 #[cfg(test)]
-pub const NOT_EXPORTED: &[&str] = &["tool_policies"];
+pub const NOT_EXPORTED: &[&str] = &["tool_policies", "grants", "started_calls"];
 
 /// Every table that holds data, parents before children. A test fails when the schema has one more.
 pub const ARCHIVE_TABLES: &[&str] = &[
@@ -59,5 +59,8 @@ fn columns(conn: &rusqlite::Connection, table: &str) -> super::Result<Vec<Column
             is_key,
         })
     })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let mut columns: Vec<Column> = rows.collect::<rusqlite::Result<_>>()?;
+    // Core's own mark: a file can neither set nor clear it.
+    columns.retain(|c| c.name != "has_outside_content");
+    Ok(columns)
 }

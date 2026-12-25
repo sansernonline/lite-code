@@ -32,6 +32,9 @@ pub fn allow_rule_too_broad(pattern: &str) -> String {
 
 pub const HOOK_BLOCKED: &str = "hook ยับยั้งคำสั่งนี้ก่อนเรียกเครื่องมือ — ดูเหตุผลในร่องรอยของขั้นนี้";
 
+pub const TOO_MANY_COMMANDS: &str =
+    "บรรทัดเดียวมีคำสั่งต่อกันมากเกินไป จึงไม่รัน — แบ่งเป็นหลายคำสั่งสั้น ๆ หรือเขียนเป็นไฟล์สคริปต์";
+
 pub fn user_denied(pattern: &str) -> String {
     format!("คำสั่งนี้ตรงรายการปฏิเสธของคุณ ({pattern}) — แก้ได้ที่หน้ากฎอนุญาตคำสั่ง")
 }

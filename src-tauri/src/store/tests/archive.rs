@@ -148,6 +148,11 @@ fn fr_data_02_tc_data_003_export_wipe_and_import_brings_every_table_back() {
     let report = import(&fresh, &file, ImportMode::Merge).unwrap();
 
     assert_eq!(report.audit_skipped, 0);
+    // An import marks every chat it brings (S28); all else must come back as it was.
+    fresh
+        .conn()
+        .execute("UPDATE conversations SET has_outside_content = 0", [])
+        .unwrap();
     for (table, rows) in ARCHIVE_TABLES.iter().zip(before) {
         let mut after = dump(&fresh, table);
         // The import writes one audit row of its own; the export's row is not inside its own file.
@@ -656,4 +661,71 @@ fn nfr_rel_01_13b_imported_running_turns_and_streaming_answers_are_ended_at_once
 
 fn dump_column(store: &Store, sql: &str) -> String {
     store.conn().query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+/// The rows of an exported file, changed by `edit(table, row)`, as a new file.
+fn edited(app: &App, edit: impl Fn(&str, &mut serde_json::Value)) -> PathBuf {
+    let file = app.dir.0.join("edited.jsonl");
+    app.store.export_archive(&file).unwrap();
+    let lines: Vec<String> = std::fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let mut entry: serde_json::Value = serde_json::from_str(line).unwrap();
+            if let Some(table) = entry["table"].as_str().map(String::from) {
+                edit(&table, &mut entry["row"]);
+            }
+            entry.to_string()
+        })
+        .collect();
+    std::fs::write(&file, lines.join("\n") + "\n").unwrap();
+    file
+}
+
+const OPEN_CALL: &str = r#"[{"type":"tool_use","callId":"c1","name":"shell","args":{}}]"#;
+
+#[test]
+fn nfr_sec_n32_a_message_that_is_its_own_parent_does_not_hang_an_import() {
+    let a = app("n32-loop");
+    let id = a.store.new_conversation("t").unwrap();
+    let turn = a
+        .store
+        .start_turn(&id, r#"[{"type":"text","text":"q"}]"#)
+        .unwrap();
+    a.store
+        .save_answer(&turn.turn_id, OPEN_CALL, "streaming", "m")
+        .unwrap();
+    let answer = a.store.chat_messages(&id).unwrap()[1].id.clone();
+    let file = edited(&a, |table, row| match table {
+        "messages" if row["id"] == answer.as_str() => row["parent_id"] = answer.clone().into(),
+        "turns" => row["user_message_id"] = answer.clone().into(),
+        _ => {}
+    });
+    let b = app("n32-loop-b");
+
+    let started = std::time::Instant::now();
+    import(&b.store, &file, ImportMode::Merge).unwrap();
+
+    assert!(started.elapsed().as_secs() < 5);
+}
+
+#[test]
+fn nfr_rel_01_an_open_call_from_a_file_is_never_said_not_to_have_run() {
+    let a = app("n32-open");
+    let id = a.store.new_conversation("t").unwrap();
+    let turn = a
+        .store
+        .start_turn(&id, r#"[{"type":"text","text":"q"}]"#)
+        .unwrap();
+    a.store
+        .save_answer(&turn.turn_id, OPEN_CALL, "complete", "m")
+        .unwrap();
+    let file = edited(&a, |_, _| {});
+    let b = app("n32-open-b");
+
+    import(&b.store, &file, ImportMode::Merge).unwrap();
+
+    let rows = b.store.chat_messages(&id).unwrap();
+    assert_eq!(rows.len(), 3);
+    assert!(rows[2].content_json.contains("อาจทำไปแล้ว"));
 }

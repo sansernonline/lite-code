@@ -1,5 +1,6 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
 import type { TauriCore } from "../providers/connections/tauri-client";
+import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
 import type { StoredMessage } from "./history";
 
 export interface FakeProvider {
@@ -14,6 +15,29 @@ export interface FakeProvider {
   isListHeld: boolean;
   finishReason: string;
   models: string[];
+  /** One entry per request, used before `pieces`. */
+  script: FakeRound[];
+}
+
+export interface FakeRound {
+  pieces?: string[];
+  /** `[id, name, arguments as sent]` */
+  calls?: [string, string, string][];
+  status?: number;
+  finishReason?: string;
+  /** Anthropic only. */
+  stopReason?: string;
+  /** A whole response body, such as an error's. */
+  body?: string;
+}
+
+export interface FakeTools {
+  /** `null`: no tool is offered. */
+  list: ToolList | null;
+  call: (call: ToolCall) => ToolOutcome | Promise<ToolOutcome>;
+  pending: PendingRequest[];
+  rules: Rule[];
+  grants: GrantView[];
 }
 
 /** The arguments of each command, as the Rust signatures name them; an unknown name is refused. */
@@ -31,6 +55,20 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   message_list: ["conversationId"],
   turn_begin: ["conversationId", "contentJson"],
   message_save: ["turnId", "contentJson", "status", "modelLabel"],
+  tool_message_save: ["turnId", "contentJson", "origin"],
+  tool_list: ["conversationId"],
+  tool_call: ["call"],
+  thread_tool_set: ["conversationId", "toolKey", "enabled"],
+  tool_policy_set: ["toolKey", "policy"],
+  pending_list: [],
+  pending_decide: ["pendingId", "decision", "scope"],
+  policy_rule_list: [],
+  policy_rule_upsert: ["rule"],
+  policy_rule_delete: ["rule"],
+  grant_list: ["workspaceId", "conversationId"],
+  grant_create: ["workspaceId", "level", "expiry", "conversationId", "localOnly"],
+  grant_update: ["grantId", "level", "expiry", "conversationId", "localOnly"],
+  grant_revoke: ["grantId"],
   usage_record_add: ["record"],
   usage_record_list: ["limit"],
   usage_cost_by_model: ["conversationId"],
@@ -45,6 +83,24 @@ export const COMMAND_ARGS: Record<string, string[]> = {
 
 const sse = (data: unknown) => `data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`;
 
+/** One Anthropic stream. A `stopReason` of `""` leaves it unfinished. */
+function anthropicChunks({ pieces = [], calls = [], stopReason }: FakeRound = {}) {
+  const block = (index: number, content_block: object, delta: object) => [
+    sse({ type: "content_block_start", index, content_block }),
+    sse({ type: "content_block_delta", index, delta }),
+    sse({ type: "content_block_stop", index }),
+  ];
+  const chunks = [sse({ type: "message_start", message: { usage: { input_tokens: 1 } } })];
+  for (const text of pieces) chunks.push(...block(0, { type: "text" }, { type: "text_delta", text }));
+  calls.forEach(([id, name, args], i) =>
+    chunks.push(...block(i + 1, { type: "tool_use", id, name }, { type: "input_json_delta", partial_json: args })),
+  );
+  const reason = stopReason ?? (calls.length ? "tool_use" : "end_turn");
+  if (reason)
+    chunks.push(sse({ type: "message_delta", delta: { stop_reason: reason } }), sse({ type: "message_stop" }));
+  return chunks;
+}
+
 export function fakeCore() {
   const calls: [string, Record<string, unknown>][] = [];
   const provider: FakeProvider = {
@@ -55,6 +111,14 @@ export function fakeCore() {
     isListHeld: false,
     finishReason: "stop",
     models: ["llama3"],
+    script: [],
+  };
+  const tools: FakeTools = {
+    list: null,
+    call: () => ({ state: "done", result: { origin: "tool_result", content: "ok", truncated: false } }),
+    pending: [],
+    rules: [],
+    grants: [],
   };
   const connections: Record<string, unknown>[] = [];
   const conversations: { id: string; title: string; updatedAt: number }[] = [];
@@ -78,12 +142,22 @@ export function fakeCore() {
       usage: null,
     }) as StoredMessage;
 
+  const turnOf = new Map<StoredMessage, string>();
   const withOutcome = (message: StoredMessage) => {
-    const turn = message.role === "assistant" ? turns[message.id.slice("a-".length)] : undefined;
+    const turn = turns[turnOf.get(message) ?? ""];
     return turn
       ? { ...message, turnStatus: turn.status as StoredMessage["turnStatus"], errorCode: turn.errorCode }
       : message;
   };
+  /** As the core finds it: the turn's messages are those between its question and the next one. */
+  function endOf(turnId: string) {
+    const turn = turns[turnId];
+    if (!turn) throw "invalid_record";
+    const thread = messages[turn.conversationId];
+    let at = thread.findIndex((m) => m.id === `q-${turnId}`);
+    while (thread[at + 1] && thread[at + 1].role !== "user") at++;
+    return { turn, thread, at, last: thread[at] };
+  }
 
   const handlers: Record<string, (args: Args) => unknown> = {
     connection_list: () => connections,
@@ -114,20 +188,72 @@ export function fakeCore() {
       return { turnId, messageId: `q-${turnId}` };
     },
     message_save: (a) => {
-      const turn = turns[a.turnId];
-      if (!turn) throw "invalid_record";
-      const thread = messages[turn.conversationId];
-      const answer = row(`a-${a.turnId}`, "assistant", a.contentJson, a.status, a.modelLabel);
-      const at = thread.findIndex((m) => m.id === answer.id);
-      if (at < 0 && turn.status !== "running") throw "invalid_record";
-      if (at >= 0 && thread[at].status !== "streaming") throw "append_only";
-      if (at < 0) thread.push(answer);
-      else thread[at] = answer;
-      if (a.status !== "streaming" && turn.status === "running")
+      const { turn, thread, at, last } = endOf(a.turnId);
+      if (last.role === "user" && turn.status !== "running") throw "invalid_record";
+      if (last.role === "assistant" && last.status !== "streaming") throw "append_only";
+      const id = last.role === "assistant" ? last.id : `a-${a.turnId}${last.role === "user" ? "" : `-${at}`}`;
+      const answer = row(id, "assistant", a.contentJson, a.status, a.modelLabel);
+      turnOf.set(answer, a.turnId);
+      if (last.role === "assistant") thread[at] = answer;
+      else thread.splice(at + 1, 0, answer);
+      const hasCalls = a.contentJson.includes('"tool_use"');
+      if (a.status !== "streaming" && !hasCalls && turn.status === "running")
         turn.status = a.status === "complete" ? "done" : "error";
     },
+    tool_message_save: (a) => {
+      const { thread, at, last } = endOf(a.turnId);
+      if (last.role === "user" || last.status === "streaming") throw "invalid_record";
+      const result = { ...row(`t-${a.turnId}-${at}`, "tool", a.contentJson, "complete", null), origin: a.origin };
+      turnOf.set(result, a.turnId);
+      thread.splice(at + 1, 0, result);
+    },
+    tool_list: () => tools.list,
+    tool_call: (a) => tools.call(a.call),
+    thread_tool_set: (a) => {
+      const group = tools.list?.tools.find((g) => g.toolKey === a.toolKey);
+      if (group) group.enabled = a.enabled;
+      return { toolSchemaTokens: 0 };
+    },
+    pending_list: () => structuredClone(tools.pending),
+    pending_decide: (a) => {
+      const request = tools.pending.find((p) => p.pendingId === a.pendingId);
+      if (!request) throw "คำขอนี้ตัดสินไปแล้ว";
+      tools.pending.splice(tools.pending.indexOf(request), 1);
+      const outcome: ToolOutcome =
+        a.decision === "reject"
+          ? { state: "denied", message: "ผู้ใช้ไม่อนุญาตคำขอนี้" }
+          : { state: "done", result: { origin: "tool_result", content: "approved run", truncated: false } };
+      return { pendingId: a.pendingId, callId: request.callId, outcome };
+    },
     turn_trace_save: (a) => void Object.assign(turns[a.turnId], a.trace),
+    policy_rule_list: () => structuredClone(tools.rules),
+    policy_rule_upsert: (a) => void tools.rules.push(a.rule),
+    policy_rule_delete: (a) => void (tools.rules = tools.rules.filter((r) => r.value !== a.rule.value)),
+    grant_list: () => structuredClone(tools.grants),
+    grant_create: (a) => {
+      const grant = { id: `g${tools.grants.length + 1}`, level: a.level, status: "active" };
+      tools.grants.push(grant as GrantView);
+      return grant;
+    },
+    grant_update: (a) =>
+      Object.assign(
+        tools.grants.find((g) => g.id === a.grantId)!,
+        { level: a.level },
+      ),
+    grant_revoke: (a) =>
+      !!Object.assign(
+        tools.grants.find((g) => g.id === a.grantId)!,
+        { status: "revoked" },
+      ),
+    // As the core: what waits is cancelled, and can no longer be decided.
+    emergency_stop: () => {
+      for (const { pendingId } of tools.pending.splice(0))
+        emit("pending:resolved", { pendingId, resolution: "cancelled" });
+    },
   };
+
+  const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
+  const emit = (event: string, payload: unknown) => listeners[event]?.forEach((handler) => handler({ payload }));
 
   const cancels = new Map<string, () => void>();
   function stream({ request, onEvent }: Args) {
@@ -139,16 +265,36 @@ export function fakeCore() {
       send(new TextEncoder().encode(JSON.stringify({ data: provider.models.map((id) => ({ id })) })).buffer);
       return send({ type: "end" });
     }
-    send({ type: "status", status: provider.status });
-    const chunks = provider.pieces.map((content) => sse({ choices: [{ delta: { content } }] }));
+    const round = provider.script.shift();
+    send({ type: "status", status: round?.status ?? provider.status });
+    if (round?.body) {
+      send(new TextEncoder().encode(round.body).buffer);
+      return send({ type: "end" });
+    }
+    if (request.path.endsWith("/messages")) {
+      for (const chunk of anthropicChunks(round)) send(new TextEncoder().encode(chunk).buffer);
+      return send({ type: "end" });
+    }
+    const chunks = (round?.pieces ?? (round ? [] : provider.pieces)).map((content) =>
+      sse({ choices: [{ delta: { content } }] }),
+    );
+    round?.calls?.forEach(([id, name, args], index) => {
+      // The arguments arrive in two pieces, as providers send them.
+      const half = Math.ceil(args.length / 2);
+      const piece = (call: object) => sse({ choices: [{ delta: { tool_calls: [{ index, ...call }] } }] });
+      chunks.push(piece({ id, function: { name, arguments: args.slice(0, half) } }));
+      chunks.push(piece({ function: { arguments: args.slice(half) } }));
+    });
+    const finish = round?.finishReason ?? (round?.calls ? "tool_calls" : provider.finishReason);
     if (provider.isFinished && !provider.isHeld)
-      chunks.push(sse({ choices: [{ delta: {}, finish_reason: provider.finishReason }] }), sse("[DONE]"));
+      chunks.push(sse({ choices: [{ delta: {}, finish_reason: finish }] }), sse("[DONE]"));
     for (const chunk of chunks) send(new TextEncoder().encode(chunk).buffer);
     if (provider.isHeld) return hold();
     send({ type: "end" });
   }
 
   const core: TauriCore = {
+    listen: async (event, handler) => void (listeners[event] ??= []).push(handler),
     invoke: async (command, args = {}) => {
       calls.push([command, args]);
       const unknown = Object.keys(args).filter((name) => !COMMAND_ARGS[command]?.includes(name));
@@ -165,5 +311,5 @@ export function fakeCore() {
     },
   };
   const named = (command: string) => calls.filter(([name]) => name === command).map(([, args]) => args as Args);
-  return { core, calls, named, provider, connections, conversations, messages, fail };
+  return { core, calls, named, provider, connections, conversations, messages, fail, tools, emit };
 }

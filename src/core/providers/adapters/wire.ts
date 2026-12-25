@@ -39,11 +39,11 @@ export const usageEvent = (input: unknown, output: unknown): StreamEvent => ({
   isEstimated: false,
 });
 
-/** A call whose arguments are not valid JSON is reported, never run with guessed values. */
+/** A call whose arguments are not valid JSON goes back to the model as an error, never runs with guessed values. */
 export function toolEvent(callId: unknown, name: unknown, argsJson: string): StreamEvent {
   try {
     return { type: "tool_use", callId: asName(callId), name: asName(name), args: parseObject(argsJson || "{}") };
   } catch {
-    return { type: "warning", message: `โมเดลส่งคำสั่งเครื่องมือ ${asName(name)} ที่อ่านไม่ได้ — ข้ามคำสั่งนี้` };
+    return { type: "tool_use", callId: asName(callId), name: asName(name), args: {}, isInvalid: true };
   }
 }
