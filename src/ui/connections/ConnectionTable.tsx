@@ -1,8 +1,18 @@
+import { useState } from "react";
 import { connectionRow } from "../../core/providers/connections/view";
-import type { Connection } from "../../core/providers/connections/types";
+import type { Connection, ConnectionStatus } from "../../core/providers/connections/types";
 import type { ConnectionsState } from "./connections-store";
 
 const DIALECT_LABEL = { anthropic: "Anthropic", google: "Google", openai_compat: "เข้ากันได้กับ OpenAI" };
+const CHIP: Record<ConnectionStatus, { tone: string; mark: string }> = {
+  ready: { tone: "g", mark: "✓" },
+  quota_low: { tone: "w", mark: "!" },
+  bad_credentials: { tone: "r", mark: "✕" },
+  unreachable: { tone: "r", mark: "✕" },
+};
+
+// The mockup shows the address without the usual scheme; a plain http to another machine stays visible.
+const USUAL_SCHEME = /^https:\/\/|^http:\/\/(?=(?:localhost|127\.0\.0\.1)(?:[:/]|$))/;
 
 type Props = {
   state: ConnectionsState;
@@ -26,12 +36,13 @@ function ModelCount({ state, id, onDiscover }: Pick<Props, "state" | "onDiscover
 }
 
 export function ConnectionTable({ state, onTest, onRemove, onDiscover }: Props) {
+  const [managedId, setManagedId] = useState<string | null>(null);
   return (
     <div className="tbl-scroll" role="region" aria-label="รายการเชื่อมต่อ" tabIndex={0}>
       <table>
         <thead>
           <tr>
-            {["ชื่อ", "ภาษา API", "ปลายทาง", "กุญแจ", "โมเดล", "สถานะ", ""].map((head) => (
+            {["ชื่อ", "ปลายทาง", "กุญแจ", "โมเดล", "สถานะ", ""].map((head) => (
               <th key={head}>{head}</th>
             ))}
           </tr>
@@ -39,37 +50,61 @@ export function ConnectionTable({ state, onTest, onRemove, onDiscover }: Props) 
         <tbody>
           {state.items.map((connection) => {
             const row = connectionRow(connection);
+            const chip = CHIP[connection.status];
+            const isManaged = managedId === connection.id;
             return (
               <tr key={connection.id}>
-                <td>{row.name}</td>
-                <td>{DIALECT_LABEL[row.dialect]}</td>
                 <td>
-                  <span className="mono">{row.endpoint}</span>
-                  <p className="hint">{row.dataPathLabel}</p>
+                  {row.name}
+                  <small className="mono">{DIALECT_LABEL[row.dialect]}</small>
                 </td>
-                <td>{row.keyHint ?? "ไม่ได้ใส่"}</td>
+                <td>
+                  {row.endpoint.replace(USUAL_SCHEME, "")}
+                  <small>{row.dataPathLabel}</small>
+                </td>
+                <td className="nowrap">{row.keyHint ?? "ไม่ได้ใส่"}</td>
                 <td>
                   <ModelCount state={state} id={connection.id} onDiscover={onDiscover} />
                 </td>
-                <td>{row.statusLabel}</td>
                 <td>
-                  <button
-                    type="button"
-                    className="btn sm"
-                    aria-label={`ทดสอบ ${row.name}`}
-                    disabled={state.testingId === connection.id}
-                    onClick={() => onTest(connection.id)}
-                  >
-                    ทดสอบ
-                  </button>{" "}
-                  <button
-                    type="button"
-                    className="btn sm danger"
-                    aria-label={`เอาออก ${row.name}`}
-                    onClick={() => onRemove(connection)}
-                  >
-                    เอาออก
-                  </button>
+                  <span className={`chip ${chip.tone}`}>
+                    <span aria-hidden="true">{chip.mark}&nbsp;</span>
+                    {row.statusLabel}
+                  </span>
+                </td>
+                <td>
+                  <div className="rowactions">
+                    <button
+                      type="button"
+                      className="btn sm ghost"
+                      aria-expanded={isManaged}
+                      aria-label={`จัดการ ${row.name}`}
+                      onClick={() => setManagedId(isManaged ? null : connection.id)}
+                    >
+                      จัดการ
+                    </button>
+                    {isManaged && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn sm"
+                          aria-label={`ทดสอบ ${row.name}`}
+                          disabled={state.testingId === connection.id}
+                          onClick={() => onTest(connection.id)}
+                        >
+                          ทดสอบ
+                        </button>
+                        <button
+                          type="button"
+                          className="btn sm danger"
+                          aria-label={`เอาออก ${row.name}`}
+                          onClick={() => onRemove(connection)}
+                        >
+                          เอาออก
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </td>
               </tr>
             );

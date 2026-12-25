@@ -11,6 +11,13 @@ type Props = {
   onRetry: () => void;
 };
 
+// Shape, colour and word together, as in the mockup's result column.
+const RESULT: Record<UsageRow["status"], { mark: string; color: string }> = {
+  ok: { mark: "✓", color: "--c-ok-ink" },
+  error: { mark: "✕", color: "--c-err-ink" },
+  cancelled: { mark: "■", color: "--ink-2" },
+};
+
 const time = (ms: number) => new Date(ms).toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" });
 
 export function RequestList({ rows, money, unreadableAccount, onRetry }: Props) {
@@ -47,16 +54,22 @@ export function RequestList({ rows, money, unreadableAccount, onRetry }: Props) 
           <tbody>
             {rows.map((row) => {
               const cells = usageCells(row, money);
+              const result = RESULT[row.status];
               return (
                 <tr key={row.id}>
-                  <td>{time(row.createdAt)}</td>
+                  <td className="mono mut">{time(row.createdAt)}</td>
                   <td>{row.modelLabel}</td>
                   <td>{row.routeLabel}</td>
-                  <td>{cells.tokens}</td>
-                  <td>{cells.cost}</td>
-                  <td>{cells.ttft}</td>
-                  <td>{cells.total}</td>
-                  <td>{cells.status}</td>
+                  <td className="nowrap">{cells.tokens}</td>
+                  <td className="mono">{cells.cost}</td>
+                  <td className="nowrap">{cells.ttft}</td>
+                  <td className="nowrap">{cells.total}</td>
+                  <td>
+                    <span className="st" style={{ ["--st-c" as string]: `var(${result.color})` }}>
+                      <span aria-hidden="true">{result.mark}</span>
+                      {cells.status}
+                    </span>
+                  </td>
                 </tr>
               );
             })}

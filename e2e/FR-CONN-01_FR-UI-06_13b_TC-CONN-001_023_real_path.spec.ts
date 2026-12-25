@@ -76,6 +76,7 @@ test("FR-CONN-01_13b_removing_asks_first", async ({ page }) => {
   await fakeCore(page);
   await addOllama(page);
 
+  await page.getByRole("button", { name: "จัดการ Ollama" }).click();
   await page.getByRole("button", { name: "เอาออก Ollama" }).click();
   const dialog = page.getByRole("dialog", { name: "เอา Ollama ออก?" });
   await dialog.getByRole("button", { name: "ยกเลิก" }).click();

@@ -1,3 +1,4 @@
+import { PageHead } from "../shell/PageHead";
 import { STATUS_CATALOG, type WorkStatus } from "../../core/status";
 import { StatusMark } from "./StatusMark";
 
@@ -48,45 +49,46 @@ const GROUPS: Group[] = [
   },
 ];
 
-export function LegendPage() {
+export function LegendPage({ onGo }: { onGo: (id: string) => void }) {
   return (
-    <div className="legend">
-      <h2 className="pgtitle">ความหมายของจุดสถานะ</h2>
-      <p className="crumb">ข้อตกลงร่วมของผู้ใช้ ทีมออกแบบ และทีมพัฒนา</p>
-      <div className="note">
-        <b>กฎข้อเดียวที่ต้องจำ: เคลื่อนไหว = ระบบกำลังทำงาน · นิ่งสนิท = ลูกบอลอยู่ที่คุณ</b>
-        <br />
-        ทุกสถานะต่างกันทั้งสี รูปทรง และการเคลื่อนไหว ไม่ใช้สีอย่างเดียว
-      </div>
-      {GROUPS.map((g) => (
-        <section key={g.title}>
-          <p className="sect">{g.title}</p>
-          <div className="tbl-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>สถานะ</th>
-                  <th>รูปทรง</th>
-                  <th>การเคลื่อนไหว</th>
-                  <th>ใช้เมื่อไร</th>
-                </tr>
-              </thead>
-              <tbody>
-                {g.rows.map((r) => (
-                  <tr key={r.status} data-status={r.status} data-shape={STATUS_CATALOG[r.status].shape}>
-                    <td>
-                      <StatusMark status={r.status} />
-                    </td>
-                    <td>{r.shape}</td>
-                    <td>{r.movement}</td>
-                    <td>{r.when}</td>
+    <>
+      <PageHead page="legend" sub="ข้อตกลงร่วมของผู้ใช้ ทีมออกแบบ และทีมพัฒนา" onGo={onGo} />
+      <div className="col wide legend">
+        <div className="note">
+          <b>กฎข้อเดียวที่ต้องจำ: เคลื่อนไหว = ระบบกำลังทำงาน · นิ่งสนิท = ลูกบอลอยู่ที่คุณ</b>
+          <br />
+          ทุกสถานะต่างกันทั้งสี รูปทรง และการเคลื่อนไหว ไม่ใช้สีอย่างเดียว
+        </div>
+        {GROUPS.map((g) => (
+          <section key={g.title}>
+            <p className="sect">{g.title}</p>
+            <div className="tbl-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>สถานะ</th>
+                    <th>รูปทรง</th>
+                    <th>การเคลื่อนไหว</th>
+                    <th>ใช้เมื่อไร</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      ))}
-    </div>
+                </thead>
+                <tbody>
+                  {g.rows.map((r) => (
+                    <tr key={r.status} data-status={r.status} data-shape={STATUS_CATALOG[r.status].shape}>
+                      <td>
+                        <StatusMark status={r.status} />
+                      </td>
+                      <td>{r.shape}</td>
+                      <td>{r.movement}</td>
+                      <td>{r.when}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        ))}
+      </div>
+    </>
   );
 }

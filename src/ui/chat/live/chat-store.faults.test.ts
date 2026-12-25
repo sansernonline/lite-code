@@ -71,6 +71,18 @@ describe("NFR-REL-01_13b_an_answer_that_could_not_be_saved_is_not_lost", () => {
     expect(thread().notice).toBe("");
   });
 
+  it("is waited for by an import that starts while it is being saved", async () => {
+    const { fake, chats, send } = setup();
+    fake.fail.message_save = failFinal;
+    await send(null, "q");
+    delete fake.fail.message_save;
+
+    void chats.saveAgain("chat-1");
+    await chats.pause();
+
+    expect(chats.store.get().unsaved).toEqual([]);
+  });
+
   it("is saved before an import, which ends its turn", async () => {
     const { fake, chats, send } = setup();
     fake.fail.message_save = failFinal;

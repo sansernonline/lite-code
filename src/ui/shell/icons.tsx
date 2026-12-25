@@ -10,7 +10,6 @@ const PATHS = {
   listp: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
   ask: '<path d="M12 3.5 21 19H3z"/><path d="M12 9.5v4M12 16.2v.3"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',
-  chev: '<path d="M8 10l4 4 4-4"/>',
   gear: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
 } as const;
 
@@ -31,19 +30,24 @@ export const Icon = ({ name }: { name: IconName }) => (
   />
 );
 
-// Mockup brand mark (L + slash); the tile and gradient colours come from the --logo-* tokens.
+// Mockup brand mark (L and slash on a dark tile); the colours come from the --logo-* tokens.
 export const BrandMark = () => (
   <svg viewBox="0 0 512 512" width="28" height="28" aria-hidden="true">
     <defs>
+      <linearGradient id="brand-tile" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" style={{ stopColor: "var(--logo-tile-1)" }} />
+        <stop offset="1" style={{ stopColor: "var(--logo-tile-2)" }} />
+      </linearGradient>
       <linearGradient id="brand-slash" x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" style={{ stopColor: "var(--logo-1)" }} />
         <stop offset="1" style={{ stopColor: "var(--logo-3)" }} />
       </linearGradient>
     </defs>
+    <rect width="512" height="512" rx="112" fill="url(#brand-tile)" />
     <path
       d="M106 120H154V328H252.6L238 376H106Z"
-      fill="currentColor"
-      stroke="currentColor"
+      fill="var(--logo-hi)"
+      stroke="var(--logo-hi)"
       strokeWidth="22"
       strokeLinejoin="round"
     />

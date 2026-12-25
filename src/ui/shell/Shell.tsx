@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { pendingList } from "../../core/status/pending";
-import { PAGE_GROUPS, type Os } from "./logic/nav";
+import { pageLabel, type Os } from "./logic/nav";
 import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE } from "./mock-data";
@@ -18,6 +18,7 @@ import { useWork } from "../status/work-store";
 import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
+import { PageHead } from "./PageHead";
 import { Rail } from "./Rail";
 import { useShellData } from "./shell-data";
 
@@ -29,7 +30,6 @@ const detectOs = (): Os => {
 };
 
 const toggleOverview = (s: OverviewState): OverviewState => (s === "open" ? "closed" : "open");
-const labelOf = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
 
 export function Shell({ themeController }: { themeController: ThemeController }) {
   const os = detectOs();
@@ -94,7 +94,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
       : undefined;
   const isOverviewShown = view === "home" && overview !== "closed";
   const allChats = [...data.projects.flatMap((p) => p.chats), ...data.others];
-  const title = view === "home" ? (allChats.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE) : labelOf(view);
+  const title = allChats.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE;
 
   return (
     <div
@@ -113,7 +113,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
         onToggleRail={() => setIsRailMini((m) => !m)}
       />
       <div className="main">
-        {view !== "settings" && view !== "ask" && (
+        {view === "home" && (
           <header className="hhead">
             <div className="ht">
               <b>{title}</b>
@@ -128,7 +128,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
                   {data.openProject.initial}
                 </span>
                 <span>{data.openProject.name}</span>
-                <Icon name="chev" />
+                <span aria-hidden="true">▾</span>
               </button>
             )}
             <div className="zen-hb">
@@ -168,7 +168,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
           </main>
         ) : view === "settings" ? (
           <main className="body" tabIndex={-1}>
-            <SettingsPage theme={theme} money={money} onTheme={setTheme} onMoney={setMoney} />
+            <SettingsPage theme={theme} money={money} onTheme={setTheme} onMoney={setMoney} onGo={go} />
           </main>
         ) : view === "ask" ? (
           <main className="body" tabIndex={-1}>
@@ -187,16 +187,15 @@ export function Shell({ themeController }: { themeController: ThemeController })
           </main>
         ) : view === "conn" && data.isLive ? (
           <main className="body" tabIndex={-1}>
-            <ConnectionsPage />
+            <ConnectionsPage onGo={go} />
           </main>
         ) : view === "legend" ? (
           <main className="body" tabIndex={-1}>
-            <LegendPage />
+            <LegendPage onGo={go} />
           </main>
         ) : (
           <main className="body" tabIndex={-1}>
-            <h2 className="pgtitle">{labelOf(view)}</h2>
-            <p className="crumb">หน้านี้ยังไม่เปิดในชิ้นงานนี้</p>
+            <PageHead page={view} sub="หน้านี้ยังไม่เปิดในชิ้นงานนี้" onGo={go} />
           </main>
         )}
       </div>

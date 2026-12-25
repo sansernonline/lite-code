@@ -5,7 +5,7 @@ import type { Invoke } from "../../core/secrets";
 import { liveCore } from "../app-source";
 import { appChats } from "../chat/live/chat-store";
 
-/** "ข้อมูลของคุณ" on the settings page (FR-DATA-02). */
+/** "ข้อมูลของฉัน" on the settings page (FR-DATA-02). */
 export function DataCard() {
   const [message, setMessage] = useState("");
   const [isBusy, setIsBusy] = useState(false);
@@ -33,7 +33,7 @@ export function DataCard() {
 
   return (
     <>
-      <p className="sect">ข้อมูลของคุณ</p>
+      <p className="sect">ข้อมูลของฉัน</p>
       <div className="card">
         <div className="fields">
           <div className="fld">

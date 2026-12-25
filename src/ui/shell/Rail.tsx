@@ -40,16 +40,24 @@ type RowProps = {
   status: WorkStatus;
   approvals: number;
   isCurrent: boolean;
+  isParent: boolean;
   onOpen: () => void;
   /** Left out where a pin would not be kept. */
   onPin?: () => void;
 };
 
-function Row({ chat, status, approvals, isCurrent, onOpen, onPin }: RowProps) {
+function Row({ chat, status, approvals, isCurrent, isParent, onOpen, onPin }: RowProps) {
   const word = rowStatusText(status);
   return (
     <div className="ag-rw">
-      <button type="button" className="ag-row" aria-current={isCurrent} title={chat.title} onClick={onOpen}>
+      <button
+        type="button"
+        className="ag-row"
+        data-parent={isParent || undefined}
+        aria-current={isCurrent}
+        title={chat.title}
+        onClick={onOpen}
+      >
         <StatusMark status={status} showLabel={false} />
         <span className="t">{chat.title}</span>
         {approvals > 0 && (
@@ -99,6 +107,7 @@ export function Rail({ os, view, chatId, decisions, statusOf, data, onGo, onOpen
       status={statusOf(c.id)}
       approvals={pendingSummary(decisions, [c.id]).count}
       isCurrent={view === "home" && chatId === c.id}
+      isParent={data.parentIds.has(c.id)}
       onOpen={() => onOpenChat(c.id)}
       onPin={data.isLive ? undefined : () => togglePin(c.id)}
     />

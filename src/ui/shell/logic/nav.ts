@@ -82,6 +82,24 @@ export const PAGE_GROUPS: PageGroup[] = [
   ]),
 ];
 
+export const pageLabel = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
+
+// The tabs of the mockup's page groups.
+const TAB_GROUPS = [
+  ["run", "ask", "dag", "swarm", "loops", "activity"],
+  ["hist", "usage"],
+  ["acct", "conn", "models", "xacct", "quota", "ext"],
+  ["settings", "brain"],
+];
+
+export const tabsOf = (id: string): string[] => TAB_GROUPS.find((group) => group.includes(id)) ?? [];
+
+// The approval page's tabs keep the name their test case gives them (TC-STAT-008).
+export const tabsLabel = (id: string): string => {
+  const title = PAGE_GROUPS.find((g) => g.pages.some((p) => p.id === id))?.title ?? "";
+  return tabsOf(id).includes("ask") ? `หน้าที่${title}` : `หน้าในหมวด${title}`;
+};
+
 export const searchPages = (query: string, os: Os): SearchResult => {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return { groups: PAGE_GROUPS };

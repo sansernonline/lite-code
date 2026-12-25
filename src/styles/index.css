@@ -47,7 +47,6 @@ body {
   height: 28px;
   flex: none;
   display: block;
-  color: var(--ink);
 }
 .mark svg {
   display: block;
@@ -76,7 +75,7 @@ body {
   gap: 8px;
   min-height: 32px;
   padding: 6px 16px;
-  border-radius: var(--r-sm);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
@@ -85,11 +84,37 @@ body {
   white-space: nowrap;
 }
 .btn:hover {
-  background: var(--surface-2);
   border-color: var(--ink-3);
 }
 .btn.sm {
   padding: 4px 12px;
+}
+.btn.pri {
+  border-radius: var(--pill);
+  background: var(--brand-grad);
+  border-color: transparent;
+  color: var(--on-accent);
+  box-shadow: var(--pri-sh);
+}
+.btn.pri:hover {
+  border-color: transparent;
+  filter: brightness(1.07);
+}
+.btn.ghost {
+  color: var(--ink-2);
+}
+.btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+.btn.danger {
+  color: var(--danger);
+  border-color: var(--danger-line);
+}
+.btn.danger:hover {
+  color: var(--c-err-ink);
+  background: var(--danger-wash);
+  border-color: var(--danger);
 }
 .ag-top {
   display: flex;
@@ -100,6 +125,7 @@ body {
   flex: 1;
   min-height: 40px;
   font-weight: 600;
+  border-radius: var(--pill);
 }
 .ag-top .r6-ib {
   width: 36px;
@@ -125,7 +151,7 @@ body {
   width: 18px;
   height: 18px;
   flex: none;
-  color: var(--warm-hi);
+  color: var(--c-warn);
 }
 .ag-inbox .n {
   margin-left: auto;
@@ -133,11 +159,12 @@ body {
   height: 22px;
   padding: 0 6px;
   border-radius: var(--pill);
-  background: var(--surface-3);
-  color: var(--ink);
+  background: var(--k-ink);
+  color: var(--k-on);
   display: grid;
   place-items: center;
   font-size: 12px;
+  font-weight: 500;
 }
 .ag-scroll {
   flex: 1;
@@ -229,7 +256,7 @@ body {
   display: grid;
   place-items: center;
   flex: none;
-  color: var(--on-accent);
+  color: var(--on-pj);
   font-size: 11px;
   font-weight: 700;
   background: var(--pj, var(--accent));
@@ -260,7 +287,8 @@ body {
   background: var(--surface);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: var(--shadow);
+  box-shadow: var(--k-card-sh);
+  border: 1px solid var(--line-soft);
 }
 .ag-row .t {
   flex: 1;
@@ -279,17 +307,24 @@ body {
   color: var(--ink-2);
 }
 .ag-row small.w {
-  color: var(--warm);
+  color: var(--c-warn-ink);
   font-weight: 600;
 }
 .ag-row small.f {
-  color: var(--signal-ink);
+  color: var(--c-err-ink);
 }
 .ag-row small.i {
-  color: var(--accent-ink);
+  color: var(--c-info);
 }
 .ag-row small.g {
-  color: var(--ok);
+  color: var(--c-ok-ink);
+}
+/* The mockup drops the dot from a chat row. It stays where the row has no status word (TC-STAT-017)
+   and on a chat that sums up its agents (TC-NFR-074). */
+.ag-row > .st-idle,
+.ag-row:not([data-parent])
+  > :is(.st-running, .st-brain_processing, .st-awaiting_approval, .st-awaiting_decision, .st-done_unseen, .st-failed) {
+  display: none;
 }
 .ag-cnt {
   flex: none;
@@ -301,8 +336,8 @@ body {
   font-weight: 600;
   line-height: 18px;
   text-align: center;
-  background: var(--warm);
-  color: var(--on-warm);
+  background: var(--c-warn);
+  color: var(--cnt-ink);
 }
 .ag-pinb {
   position: absolute;
@@ -367,7 +402,7 @@ body {
   flex: none;
 }
 .r9-dot.re {
-  background: var(--warm);
+  background: var(--c-warn);
 }
 .r9-dot.none {
   background: var(--ink-3);
@@ -425,6 +460,21 @@ body {
   min-height: 0;
   background: var(--paper);
 }
+/* The dark theme's faint light behind the content (mockup D56). */
+:root[data-theme="dark"] .main {
+  position: relative;
+  isolation: isolate;
+}
+:root[data-theme="dark"] .main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 420px at 78% -8%, var(--glow1), transparent 70%),
+    radial-gradient(700px 380px at 8% 108%, var(--glow2), transparent 70%);
+}
 .hhead {
   display: flex;
   align-items: center;
@@ -472,10 +522,10 @@ body {
 .kbd {
   font-family: var(--fm);
   font-size: 12px;
-  background: var(--surface);
-  border: 1px solid var(--ink-3);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   border-bottom-width: 2px;
-  border-radius: var(--r-sm);
+  border-radius: 6px;
   padding: 0 6px;
   color: var(--ink-2);
 }
@@ -509,7 +559,7 @@ body {
   z-index: 60;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: 18px;
   box-shadow: var(--shadow-lg);
   padding: 8px;
   width: min(420px, 92vw);
@@ -534,7 +584,7 @@ body {
   height: 36px;
   padding: 0 12px;
   border: 1px solid var(--ink-3);
-  border-radius: var(--r-sm);
+  border-radius: 10px;
   background: var(--surface);
   box-sizing: border-box;
 }
@@ -550,7 +600,7 @@ body {
   gap: 12px;
   width: 100%;
   padding: 9px 10px;
-  border-radius: var(--r-sm);
+  border-radius: 10px;
   font-size: 14px;
   color: var(--ink);
   text-align: left;
@@ -632,7 +682,10 @@ body {
   letter-spacing: -0.01em;
 }
 .hempty .wow-g {
-  color: var(--accent);
+  color: transparent;
+  background: var(--brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
 }
 .hempty p {
   margin: 0 0 12px;
@@ -653,6 +706,7 @@ body {
   border: 1px solid var(--line-soft);
   border-radius: 14px;
   background: var(--surface);
+  box-shadow: var(--k-card-sh);
 }
 .hstart button:hover {
   border-color: var(--line);
@@ -673,7 +727,7 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 16px;
-  padding: 24px;
+  padding: 8px 24px 24px;
 }
 .thread > * {
   width: 100%;
@@ -694,6 +748,10 @@ body {
   padding: 12px 14px;
   font-size: 14px;
   line-height: 1.7;
+}
+/* The mockup keeps this much under each message for its action row, shown on hover. */
+.msg {
+  padding-bottom: 38px;
 }
 .msg.me {
   align-self: flex-end;
@@ -726,20 +784,20 @@ body {
   align-items: center;
   gap: 8px;
   margin-top: 8px;
-  padding: 8px 12px;
-  border-left: 3px solid var(--warm);
-  border-radius: 0 var(--r) var(--r) 0;
-  background: var(--warm-wash);
-  color: var(--warm-hi);
+  padding: 12px 16px;
+  border: 1px solid var(--warn-line);
+  border-radius: var(--r-card);
+  background: var(--c-warn-wash);
+  color: var(--ink);
   font-size: 13px;
 }
 .sw-mark {
   align-self: center;
   font-size: 12px;
   color: var(--ink);
-  background: var(--warm-wash);
-  border-radius: var(--r);
-  padding: 6px 12px;
+  background: var(--c-warn-wash);
+  border-radius: var(--pill);
+  padding: 3px 12px;
 }
 .hcomp {
   padding: 0 24px 24px;
@@ -755,10 +813,13 @@ body {
   border-radius: 22px;
   background: var(--surface);
   padding: 14px 14px 10px;
+  box-shadow: var(--cbox-sh);
 }
 .cbox:focus-within {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-wash);
+  box-shadow:
+    0 0 0 3px var(--accent-wash),
+    var(--cbox-sh);
 }
 .cbox textarea {
   display: block;
@@ -775,18 +836,37 @@ body {
   padding: 0;
 }
 .note {
-  border-left: 3px solid var(--accent);
-  background: var(--accent-wash);
-  padding: 12px 14px;
-  border-radius: 0 var(--r) var(--r) 0;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--k-card-sh);
+  padding: 12px 16px;
   font-size: 14px;
   line-height: 1.7;
-  color: var(--accent-ink);
+  color: var(--ink);
+}
+.note::before {
+  content: "";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  background: var(--c-info);
+  mask: var(--ico-info) center / contain no-repeat;
+}
+.note > p {
+  display: inline;
+  margin: 0 8px 0 0;
 }
 .note.warm {
-  border-color: var(--warm);
-  background: var(--warm-wash);
-  color: var(--warm-hi);
+  border-color: var(--warn-line);
+  background: var(--c-warn-wash);
+  box-shadow: none;
+}
+.note.warm::before {
+  background: var(--c-warn);
+  mask-image: var(--ico-warn);
 }
 .cnote {
   margin: 0 0 8px;
@@ -795,7 +875,7 @@ body {
   margin-left: 8px;
   padding: 2px 8px;
   border: 1px solid var(--ink-3);
-  border-radius: var(--r-sm);
+  border-radius: 10px;
   background: var(--surface);
   color: var(--ink);
   font-size: 13px;
@@ -841,7 +921,7 @@ body {
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: 18px;
   box-shadow: var(--shadow-lg);
 }
 .ag-mi {
@@ -850,7 +930,7 @@ body {
   align-items: flex-start;
   width: 100%;
   padding: 8px 10px;
-  border-radius: var(--r-sm);
+  border-radius: 12px;
   text-align: left;
   font-size: 14px;
 }
@@ -874,13 +954,6 @@ body {
   min-height: 40px;
   padding: 0;
   border-radius: var(--pill);
-  background: var(--btn-1);
-  border-color: transparent;
-  color: var(--on-accent);
-}
-.sendbtn:hover {
-  background: var(--btn-2);
-  border-color: transparent;
 }
 .sendbtn svg {
   width: 18px;
@@ -905,11 +978,15 @@ body {
   font-size: 16px;
   margin: 32px 0 12px;
 }
+.col > .sect:first-child {
+  margin-top: 0;
+}
 .card {
   background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
   padding: 16px;
+  box-shadow: var(--k-card-sh);
 }
 .fields > .fld + .fld {
   margin-top: 24px;
@@ -973,6 +1050,12 @@ body {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-wash);
 }
+select.inp {
+  appearance: none;
+  max-width: 420px;
+  padding-right: 36px;
+  background: var(--surface) var(--chevron) no-repeat right 12px center;
+}
 .fx-inp {
   max-width: 160px;
 }
@@ -985,8 +1068,9 @@ body {
 .adv {
   margin-top: 24px;
   border: 1px solid var(--line-soft);
-  border-radius: var(--r);
+  border-radius: var(--r-card);
   background: var(--surface);
+  box-shadow: var(--k-card-sh);
 }
 .adv > summary {
   cursor: pointer;
@@ -1021,7 +1105,7 @@ body {
   margin: 24px 0 0;
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
-  border-radius: var(--r-sm);
+  border-radius: 4px;
   padding: 8px 12px;
   font-size: 12px;
   color: var(--ink-2);
@@ -1136,10 +1220,20 @@ body {
   color: var(--ink-2);
   font-size: 12px;
   white-space: nowrap;
+  border: 1px solid transparent;
+  font-weight: 500;
 }
 .chip.w {
-  background: var(--warm-wash);
-  color: var(--warm-hi);
+  background: var(--c-warn-wash);
+  color: var(--c-warn-ink);
+}
+.chip.g {
+  background: var(--c-ok-wash);
+  color: var(--c-ok-ink);
+}
+.chip.r {
+  background: var(--signal-wash);
+  color: var(--signal-ink);
 }
 .ag-ctx {
   margin-top: 16px;
@@ -1187,44 +1281,18 @@ body {
 }
 
 /* Ask page: rules copied from mockup round 23 (.apv .ah .ab .af .why .r5-hard .r5-wait, bulk dialog) */
-.btn.pri {
-  background: var(--btn-1);
-  border-color: transparent;
-  color: var(--on-accent);
-}
-.btn.pri:hover {
-  background: var(--btn-2);
-  border-color: transparent;
-}
-.btn.ghost {
-  color: var(--ink-2);
-}
-.btn.danger {
-  color: var(--signal-ink);
-  border-color: var(--signal);
-}
-.btn.danger:hover {
-  background: var(--signal-wash);
-  border-color: var(--signal);
-}
-.askstack:empty {
-  display: none;
-}
-.askstack {
-  margin-top: 16px;
-}
 .askstack .note {
-  margin: 0 0 8px;
+  margin: 0 0 16px;
 }
-.col > .note,
-.col > .r5-wq {
-  margin: 16px 0;
+.col > .note {
+  margin: 0 0 16px;
 }
 .apv {
-  border: 1px solid var(--warm-line);
-  border-radius: var(--r);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
   background: var(--surface);
   overflow: hidden;
+  box-shadow: var(--k-card-sh);
 }
 .apv + .apv {
   margin-top: 16px;
@@ -1234,23 +1302,25 @@ body {
   align-items: center;
   gap: 10px;
   padding: 12px 16px;
-  background: var(--warm-wash);
-  border-bottom: 1px solid var(--warm-line-2);
+  border-bottom: 1px solid var(--line-soft);
 }
 .apv .ah > svg {
   flex: none;
-  color: var(--warm-hi);
+  color: var(--c-warn);
 }
 .apv .ah b {
   font-family: var(--fd);
   font-weight: 600;
   font-size: 14px;
-  color: var(--warm-hi);
 }
 .apv .ah .r5-wait {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.apv .ah .chip {
+  background: var(--surface-3);
+  border-color: var(--line-soft);
 }
 .apv .ab {
   padding: 16px;
@@ -1272,6 +1342,9 @@ body {
   border-top: 1px solid var(--line-soft);
   background: var(--surface-2);
 }
+.apv .af .btn:not(.danger) {
+  padding: 8px 16px;
+}
 .apv.r5-hard {
   border-color: var(--signal-line);
 }
@@ -1279,13 +1352,12 @@ body {
   background: var(--signal-wash);
   border-color: var(--signal-line);
 }
-.apv.r5-hard .ah b,
-.apv.r5-hard .ah > svg {
+.apv.r5-hard .ah b {
   color: var(--signal-ink);
 }
-.chip.r {
+.apv.r5-hard .ah .chip {
   background: var(--signal-wash);
-  color: var(--signal-ink);
+  border-color: transparent;
 }
 .pre {
   font-family: var(--fm);
@@ -1341,13 +1413,14 @@ body {
   transform: translate(-50%, -50%);
   width: min(620px, 92vw);
   padding: 24px;
-  border-radius: var(--r-lg);
+  border-radius: 18px;
 }
 .batch-dialog h3 {
   font-family: var(--fd);
   font-weight: 600;
   font-size: 24px;
   margin: 0 0 4px;
+  line-height: 1.7;
 }
 .batch-dialog p {
   font-size: 14px;
@@ -1359,7 +1432,7 @@ body {
   margin: 0;
   padding: 0;
   border: 1px solid var(--line);
-  border-radius: var(--r);
+  border-radius: var(--r-card);
 }
 .batch-list li {
   padding: 12px 16px;
@@ -1389,17 +1462,9 @@ body {
   color: var(--ink-3);
   line-height: 1.6;
 }
-.note.askhead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.note.askhead svg {
-  flex: none;
-}
 .pghead {
   max-width: none;
-  margin-bottom: 16px;
+  margin-bottom: 24px;
 }
 .pgrow {
   display: flex;
@@ -1436,8 +1501,9 @@ body {
 }
 .tabs button[aria-selected="true"] {
   background: var(--surface);
-  color: var(--accent-ink);
+  color: var(--ink);
   font-weight: 600;
+  box-shadow: var(--tabs-sh);
 }
 .r5-wq {
   display: flex;
@@ -1445,10 +1511,15 @@ body {
   gap: 8px;
   flex-wrap: wrap;
   padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
   background: var(--surface);
   margin-bottom: 16px;
+  box-shadow: var(--k-card-sh);
+}
+/* As in the mockup, the buttons follow the text instead of sitting at the far edge. */
+.r5-wq .spacer {
+  flex: none;
 }
 .r5-wq b {
   font-weight: 500;
@@ -1548,44 +1619,6 @@ body {
     animation-duration: 0.7s;
   }
 }
-.legend {
-  max-width: none;
-}
-.legend .note {
-  margin: 16px 0;
-}
-.legend .tbl-scroll {
-  overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-}
-.legend table {
-  width: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 14px;
-}
-.legend th,
-.legend td {
-  text-align: left;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  vertical-align: middle;
-}
-.legend th {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink-2);
-}
-.legend th:first-child {
-  width: 30%;
-}
-.legend th:nth-child(2),
-.legend th:nth-child(3) {
-  width: 17%;
-}
-
 /* Approval card in the chat: rules copied from mockup round 23 (.zen-apv, final cascade r16 to r19) */
 .zen-apv {
   display: flex;
@@ -1594,7 +1627,7 @@ body {
   padding: 12px 16px;
   margin: 8px 0 16px;
   border: 1px solid var(--line-soft);
-  border-radius: 14px;
+  border-radius: var(--r-card);
   background: var(--surface);
   box-shadow: var(--k-card-sh);
 }
@@ -1628,14 +1661,6 @@ body {
   background: none;
   border: 0;
   cursor: pointer;
-}
-.zen-apv .btn.pri {
-  background: var(--brand-grad);
-  color: var(--on-accent);
-  border-color: transparent;
-}
-.zen-apv .btn.pri:hover {
-  filter: brightness(1.07);
 }
 .ag-task {
   display: flex;
@@ -1686,9 +1711,10 @@ body {
 }
 .tbl-scroll {
   overflow-x: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
   background: var(--surface);
+  box-shadow: var(--k-card-sh);
 }
 .tbl-scroll table {
   width: 100%;
@@ -1698,14 +1724,42 @@ body {
 .tbl-scroll th {
   text-align: left;
   font-size: 12px;
-  color: var(--ink-3);
+  color: var(--ink-2);
   font-weight: 600;
-  padding: 8px 12px;
+  padding: 12px 16px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line-soft);
 }
 .tbl-scroll td {
-  padding: 8px 12px;
+  padding: 12px 16px;
   border-top: 1px solid var(--line-soft);
   vertical-align: top;
+}
+.tbl-scroll tr:first-child td {
+  border-top: 0;
+}
+.tbl-scroll tbody tr:hover td {
+  background: var(--surface-2);
+}
+.tbl-scroll th:first-child,
+.tbl-scroll td:first-child {
+  box-shadow: inset -1px 0 0 var(--line-soft);
+}
+.tbl-scroll td.nowrap,
+.tbl-scroll td.mono {
+  white-space: nowrap;
+}
+.tbl-scroll .mono {
+  font-family: var(--fm);
+}
+.tbl-scroll .mut {
+  color: var(--ink-3);
+}
+.tbl-scroll td small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
 }
 .fold .kv,
 .fold .tbl-scroll table {
@@ -1732,7 +1786,85 @@ body {
 .col.wide {
   max-width: none;
 }
+.batch-dialog .hint {
+  padding: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.batch-dialog > .hint {
+  margin-bottom: 16px;
+}
 .batch-dialog {
   max-height: 90vh;
   overflow-y: auto;
+}
+
+/* Stat cards of the history page (mockup .grid.g3 .stat). */
+.g3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.g3 .hint {
+  padding: 0;
+  line-height: 1.6;
+}
+.stat {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+}
+.col > .foot + .note {
+  margin-top: 16px;
+}
+.col > .foot {
+  margin-top: 16px;
+  padding: 0;
+  line-height: 1.6;
+}
+.rowactions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pghead .acts {
+  display: flex;
+  gap: 8px;
+}
+
+/* Narrow windows, as the mockup. */
+@media (max-width: 1180px) {
+  .g3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .app {
+    grid-template-columns: 240px minmax(0, 1fr);
+  }
+  .app.ins {
+    grid-template-columns: 240px minmax(0, 1fr) 288px;
+  }
+  .app.ins-mini {
+    grid-template-columns: 240px minmax(0, 1fr) 48px;
+  }
+  .app.railmini {
+    grid-template-columns: 64px minmax(0, 1fr);
+  }
+  .app.railmini.ins {
+    grid-template-columns: 64px minmax(0, 1fr) 288px;
+  }
+  .app.railmini.ins-mini {
+    grid-template-columns: 64px minmax(0, 1fr) 48px;
+  }
+  .body {
+    padding: 16px;
+  }
+  .body.chatbody {
+    padding: 0;
+  }
+  .r9-cc span:last-child {
+    display: none;
+  }
 }

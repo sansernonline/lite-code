@@ -8,7 +8,15 @@ import { appConnections } from "../connections/connections-store";
 import { activeModel } from "../chat/live/model-choice";
 import { useStore } from "../store";
 import { chipOf, type Chip } from "./chip";
-import { MOCK_CONNECTION, OPEN_PROJECT, PINNED_AND_OTHER, PROJECTS, type ChatRow, type Project } from "./mock-data";
+import {
+  MOCK_AGENTS,
+  MOCK_CONNECTION,
+  OPEN_PROJECT,
+  PINNED_AND_OTHER,
+  PROJECTS,
+  type ChatRow,
+  type Project,
+} from "./mock-data";
 
 export type ShellData = {
   isLive: boolean;
@@ -17,6 +25,8 @@ export type ShellData = {
   others: ChatRow[];
   openProject?: Project;
   chip: Chip;
+  /** Chats that sum up the status of their agents. */
+  parentIds: ReadonlySet<string>;
   /** The stored chats could not be, or are not yet, read. */
   chatList?: { load: "loading" | "ready" | "failed"; retry: () => void };
   /** In the app the status comes from the answers that are running. */
@@ -30,6 +40,7 @@ const PREVIEW: ShellData = {
   others: PINNED_AND_OTHER,
   openProject: OPEN_PROJECT,
   chip: MOCK_CONNECTION,
+  parentIds: new Set(MOCK_AGENTS.map((a) => a.chatId)),
 };
 
 function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
@@ -56,6 +67,7 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
     projects: [],
     others: list.items.map(({ id, title }) => ({ id, title, pinned: false, status: statusOf(id) })),
     chip: chipOf(connectionState, connectionId),
+    parentIds: new Set(),
     chatList: { load: list.load, retry: () => void chats.loadList() },
     statusOf,
     stopAll: chats.stopEverything,

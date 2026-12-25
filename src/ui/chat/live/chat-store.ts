@@ -103,7 +103,7 @@ export function createChats(core: TauriCore) {
   const sends = new Set<Promise<void>>();
   let isStarting = false;
   let isPaused = false;
-  const saving = new Set<string>();
+  const saving = new Map<string, Promise<void>>();
   /** A chat created for a message that then could not be stored; the next try uses it. */
   let emptyId: string | undefined;
 
@@ -242,10 +242,10 @@ export function createChats(core: TauriCore) {
   }
 
   /** A second press while the first is still saving would be refused by the core and look like a failure. */
-  async function saveAgain(chatId: string) {
-    if (saving.has(chatId)) return;
-    saving.add(chatId);
-    await saveUnsaved(chatId).finally(() => saving.delete(chatId));
+  function saveAgain(chatId: string) {
+    const current = saving.get(chatId) ?? saveUnsaved(chatId).finally(() => saving.delete(chatId));
+    saving.set(chatId, current);
+    return current;
   }
 
   async function saveUnsaved(chatId: string) {

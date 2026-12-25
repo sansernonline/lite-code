@@ -137,7 +137,14 @@ export function Composer(p: Props) {
             items={p.models.map((m) => ({ id: m.id, label: m.name }))}
             onPick={p.onModel}
           />
-          <Picker name="สิทธิ์" current={p.permId} items={PERMS} icon={<ChatIcon name="safe" />} onPick={p.onPerm} />
+          <Picker
+            name="สิทธิ์"
+            current={p.permId}
+            items={PERMS}
+            icon={<ChatIcon name="safe" />}
+            onPick={p.onPerm}
+            isIconOnly
+          />
           <span className="spacer" />
           {p.onStop ? (
             <button

@@ -3,20 +3,23 @@ import { bundledPresets } from "../../core/providers/connections/bundled";
 import type { AddInput, AddResult } from "../../core/providers/connections/connection";
 import { Dialog } from "./Dialog";
 
-const OWN = "own";
+export const OWN_PRESET = "own";
 const PRESETS = bundledPresets();
+export const FIRST_PRESET = PRESETS[0].id;
 
 type Props = {
+  initialPreset: string;
   isAdding: boolean;
   onAdd: (input: AddInput) => Promise<AddResult | null>;
   onCancel: () => void;
   onClose: () => void;
 };
 
-export function ConnectionForm({ isAdding, onAdd, onCancel, onClose }: Props) {
-  const [presetId, setPresetId] = useState(PRESETS[0].id);
-  const [name, setName] = useState(PRESETS[0].displayName);
-  const [baseUrl, setBaseUrl] = useState(PRESETS[0].baseUrl);
+export function ConnectionForm({ initialPreset, isAdding, onAdd, onCancel, onClose }: Props) {
+  const initial = PRESETS.find((p) => p.id === initialPreset);
+  const [presetId, setPresetId] = useState(initialPreset);
+  const [name, setName] = useState(initial?.displayName ?? "");
+  const [baseUrl, setBaseUrl] = useState(initial?.baseUrl ?? "");
   const [secret, setSecret] = useState("");
   const [error, setError] = useState("");
 
@@ -62,7 +65,7 @@ export function ConnectionForm({ isAdding, onAdd, onCancel, onClose }: Props) {
                 {p.displayName}
               </option>
             ))}
-            <option value={OWN}>ที่อยู่ของคุณเอง (เข้ากันได้กับ OpenAI)</option>
+            <option value={OWN_PRESET}>ที่อยู่ของคุณเอง (เข้ากันได้กับ OpenAI)</option>
           </select>
         </div>
         <div className="fld">
@@ -72,7 +75,9 @@ export function ConnectionForm({ isAdding, onAdd, onCancel, onClose }: Props) {
         <div className="fld">
           <label htmlFor="conn-url">ที่อยู่ปลายทาง (URL)</label>
           <input id="conn-url" className="inp mono" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} />
-          {presetId === OWN && <p className="hint">โปรแกรมในเครื่อง ให้เลือก Ollama หรือ LM Studio แล้วแก้ที่อยู่</p>}
+          {presetId === OWN_PRESET && (
+            <p className="hint">โปรแกรมในเครื่อง ให้เลือก Ollama หรือ LM Studio แล้วแก้ที่อยู่</p>
+          )}
         </div>
         <div className="fld">
           <label htmlFor="conn-key">กุญแจ (API key)</label>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { batchApprovable, pendingList, waitingSeconds } from "../../core/status/pending";
 import type { PendingDecision, PendingOutcome } from "../../core/status/models";
 import { Icon } from "../shell/icons";
+import { PageHead } from "../shell/PageHead";
 import { ASK_TEXT, RISK_LABEL, type AskText } from "./ask-data";
 import { BatchDialog } from "./BatchDialog";
 
@@ -13,15 +14,6 @@ type Props = {
   onDecideMany: (ids: string[], outcome: PendingOutcome) => void;
   onGo: (id: string) => void;
 };
-
-const TABS: [string, string][] = [
-  ["run", "งานที่กำลังทำ"],
-  ["ask", "คำขอที่รออนุมัติ"],
-  ["dag", "ลำดับขั้นของงาน"],
-  ["swarm", "ผู้ช่วยหลายตัวทำพร้อมกัน"],
-  ["loops", "งานที่ทำซ้ำเอง"],
-  ["activity", "บันทึกกิจกรรม"],
-];
 
 const NO_BATCH = "ไม่มีคำขอความเสี่ยงระดับ 1 ที่อนุมัติรวมได้ — ที่เหลือต้องอ่านและตอบทีละรายการ";
 
@@ -143,30 +135,17 @@ export function AskPage({ decisions, notice, onDecide, onApproveMany, onDecideMa
 
   return (
     <>
-      <div className="pghead">
-        <div className="pgrow">
-          <div>
-            <h2 className="pgtitle">คำขอที่รออนุมัติ</h2>
-            <p className="crumb">งานหยุดรอคำตอบ — อ่านแล้วกดอนุญาตหรือไม่อนุญาต</p>
-          </div>
-          {list.length > 0 ? (
-            <button type="button" className="btn pri" onClick={() => onDecide(list[0].id, "allow")}>
-              อนุญาตคำขอแรก
-            </button>
-          ) : (
-            <button type="button" className="btn pri" onClick={() => onGo("run")}>
-              ดูงานที่ทำอยู่
-            </button>
-          )}
-        </div>
-        <div className="tabs" role="tablist" aria-label="หน้าที่ดูว่างานไปถึงไหน">
-          {TABS.map(([id, label]) => (
-            <button key={id} type="button" role="tab" aria-selected={id === "ask"} onClick={() => onGo(id)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHead page="ask" sub="งานหยุดรอคำตอบ — อ่านแล้วกดอนุญาตหรือไม่อนุญาต" onGo={onGo}>
+        {list.length > 0 ? (
+          <button type="button" className="btn pri" onClick={() => onDecide(list[0].id, "allow")}>
+            อนุญาตคำขอแรก
+          </button>
+        ) : (
+          <button type="button" className="btn pri" onClick={() => onGo("run")}>
+            ดูงานที่ทำอยู่
+          </button>
+        )}
+      </PageHead>
       <div className="col">
         <div className="askstack" role="status">
           {[...notice, ...(batchMessage ? [batchMessage] : [])].map((m) => (
@@ -181,8 +160,7 @@ export function AskPage({ decisions, notice, onDecide, onApproveMany, onDecideMa
           </div>
         ) : (
           <>
-            <p className="note warm askhead">
-              <Icon name="ask" />
+            <p className="note warm">
               มี {list.length} คำขอที่งานหยุดรออยู่ — ตอบแล้วงานเดินต่อทันที ไม่ตอบก็ไม่มีอะไรเกิดขึ้น
             </p>
             {writes.length > 0 && (
@@ -197,7 +175,7 @@ export function AskPage({ decisions, notice, onDecide, onApproveMany, onDecideMa
                 <span className="spacer" />
                 <button
                   type="button"
-                  className="btn sm"
+                  className="btn sm ghost"
                   onClick={() => setDialog({ kind: "allow-writes", ids: writes.map((p) => p.id) })}
                 >
                   อนุมัติทั้งชุด
