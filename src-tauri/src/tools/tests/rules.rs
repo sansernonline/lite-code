@@ -256,12 +256,17 @@ fn d151_s28_a_result_marks_the_chat_even_if_the_screen_never_saves_it() {
     assert!(is_question(&rig.call("r1", Func::Shell, line)));
 }
 
+/// A rule keeps the real path; the temp folder may come by its short name (`RUNNER~1`).
+fn real_folder(rig: &Rig) -> PathBuf {
+    PathBuf::from(crate::fs::plain(&rig.ws.0.canonicalize().unwrap()))
+}
+
 /// Kinds of path no rule may name, with the words a folder grant refuses them in.
 fn refused_paths(rig: &Rig) -> Vec<(String, String)> {
     let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
     let own = PathBuf::from(crate::fs::plain(exe.parent().unwrap()));
     let text = |path: &Path| path.display().to_string();
-    let gone = text(&rig.ws.0.join("gone"));
+    let gone = text(&real_folder(rig).join("gone"));
     let relative = |p: &str| (p.to_string(), messages::NOT_ABSOLUTE.to_string());
     let program = |p: &Path| (text(p), crate::fs::messages::PROTECTED_GRANT.to_string());
     vec![
@@ -297,7 +302,7 @@ fn fr_exec_17_d12_a_path_rule_is_refused_before_the_question_in_a_grants_words()
 #[test]
 fn fr_exec_17_d12_a_stored_rule_of_a_refused_kind_never_lets_a_write_through() {
     let rig = Rig::new("d12use");
-    let good = rig.ws.0.join("free");
+    let good = real_folder(&rig).join("free");
     std::fs::create_dir(&good).unwrap();
     let good = Rule::Path(good.display().to_string());
     {
