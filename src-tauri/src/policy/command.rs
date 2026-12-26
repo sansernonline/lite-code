@@ -49,7 +49,12 @@ pub fn command_simulate(
 ) -> SimulateResult {
     let typed = UserText::typed(command_line, UserInput::from_ui());
     let config = policy.0.lock().map(|c| c.clone()).unwrap_or_default();
-    simulate(&typed, shell, &config)
+    preview(&typed, shell, config)
+}
+
+/// The preview over the rules as the engine would use them now.
+pub(crate) fn preview(typed: &UserText, shell: ShellKind, config: PolicyConfig) -> SimulateResult {
+    simulate(typed, shell, &crate::tools::usable_rules(config))
 }
 
 /// As an agent in a turn that read nothing from outside would see it.

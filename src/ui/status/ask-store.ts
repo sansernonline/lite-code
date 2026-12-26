@@ -88,8 +88,8 @@ function usePreviewAsk() {
 
   return {
     decisions,
-    notice,
-    noticeFor: () => notice,
+    notice: notice.map((text) => ({ text })),
+    noticeFor: () => notice.map((text) => ({ text })),
     clearNotice: () => setNotice([]),
     textOf: (id: string) => ASK_TEXT[id],
     decideOne,

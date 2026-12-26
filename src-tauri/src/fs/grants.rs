@@ -100,6 +100,7 @@ pub struct Grant {
     /// The workspace whose chats it serves; `None` serves every chat.
     pub workspace_id: Option<String>,
     /// Canonical: symlinks resolved, so a check compares real paths only.
+    #[serde(serialize_with = "as_plain")]
     pub path: PathBuf,
     pub is_dir: bool,
     pub level: GrantLevel,
@@ -108,6 +109,21 @@ pub struct Grant {
     pub conversation_id: Option<String>,
     pub revoked_at: Option<i64>,
     pub local_only: bool,
+}
+
+/// Without the `\\?\` spelling canonical paths carry on Windows: what a person reads. A volume
+/// without a drive letter keeps it, meaning nothing without it.
+pub fn plain(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    let short = text.strip_prefix(r"\\?\");
+    match short.filter(|p| p.as_bytes().get(1) == Some(&b':')) {
+        Some(short) => short.to_string(),
+        None => text.into_owned(),
+    }
+}
+
+fn as_plain<S: serde::Serializer>(path: &Path, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str(&plain(path))
 }
 
 /// One row of the grants screen (FR-FS-11): the grant and what it is worth right now.
@@ -151,6 +167,17 @@ impl Grant {
 #[derive(Debug, Clone, Default)]
 pub struct Grants(Arc<RwLock<Vec<Grant>>>);
 
+/// The real path a folder grant or a path rule may name: there, and not protected.
+pub(crate) fn grantable(path: &Path) -> Result<PathBuf, String> {
+    let real = std::fs::canonicalize(path)
+        .map_err(|_| messages::path_not_found(&path.to_string_lossy()))?;
+    let is_program = crate::app_folder::holds(&real);
+    if is_program || protected_class(&real.to_string_lossy()).is_some() {
+        return Err(messages::PROTECTED_GRANT.into());
+    }
+    Ok(real)
+}
+
 impl Grants {
     pub fn create(&self, new: NewGrant, now: i64) -> io::Result<String> {
         let grant = self.plan(new, now)?;
@@ -161,11 +188,7 @@ impl Grants {
 
     /// The grant `create` would add, checked but not yet in force.
     pub(crate) fn plan(&self, new: NewGrant, now: i64) -> io::Result<Grant> {
-        let path = std::fs::canonicalize(new.path)
-            .map_err(|_| invalid(messages::path_not_found(&new.path.to_string_lossy())))?;
-        if protected_class(&path.to_string_lossy()).is_some() {
-            return Err(invalid(messages::PROTECTED_GRANT.into()));
-        }
+        let path = grantable(new.path).map_err(invalid)?;
         let is_conversation = new.expiry == GrantExpiry::Conversation;
         if is_conversation && new.conversation_id.is_none() {
             return Err(invalid(messages::CONVERSATION_MISSING.into()));

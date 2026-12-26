@@ -11,7 +11,7 @@ use super::account::{self, Account};
 use super::acl::{self, Reach, MODIFY, READ_EXECUTE};
 use super::ffi::{self, GRANT_ACCESS};
 use super::journal::Change;
-use super::{elevated, project, runner, wfp};
+use super::{elevated, guard, project, runner, wfp};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::ptr;
@@ -32,7 +32,7 @@ const DENIED_RIGHTS: [&str; 4] = [
 const USER_EXISTS: u32 = 2224;
 const NO_SUCH_USER: u32 = 2221;
 const ALREADY_EXISTS: i32 = 0x8007_00B7_u32 as i32;
-const NO_ADMIN: &str = "ไม่ได้รับสิทธิ์ผู้ดูแล: หน้าต่าง UAC ถูกปิดหรือถูกปฏิเสธ ลองรันคำสั่งนี้ใหม่แล้วกดอนุญาต";
+const NO_LOG: &str = "ขั้นผู้ดูแลจบโดยไม่บอกผล";
 const USAGE: &str = "ใช้: lite-code sandbox setup | uninstall | grant <โฟลเดอร์>";
 
 /// Handles `lite-code sandbox …`; `None` for any other command line.
@@ -80,16 +80,37 @@ fn attach_console() {
 
 /// The owner's own process: it makes the password and seals it with the owner's DPAPI key, so
 /// the key is the owner's even when another admin approves UAC; only the admin step sets it.
-fn setup() -> io::Result<()> {
+pub fn setup() -> io::Result<()> {
     let password = new_password()?;
     as_admin("setup", Some(&password))?;
     account::seal_password(&password)
+        .map_err(|e| io::Error::other(guard::late_failure(&e.to_string())))
 }
 
-/// The sealed password goes first: from then on nothing starts as the sandbox user.
+/// The sealed password goes first: from then on nothing starts as the sandbox user. The checks
+/// come before it, so a refused uninstall removes nothing.
 fn uninstall() -> io::Result<()> {
-    account::forget_password();
-    as_admin("uninstall", None)
+    guard::in_order(
+        || check_first("uninstall"),
+        account::forget_password,
+        || as_admin("uninstall", None),
+    )
+}
+
+fn is_admin() -> bool {
+    // SAFETY: plain query of this process's token.
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
+/// What would refuse `step` before anything is changed.
+fn check_first(step: &str) -> io::Result<()> {
+    guard::refuse_foreign_shared()
+        .map_err(|e| io::Error::other(guard::not_started(step, &e.to_string())))?;
+    // A process that already has admin asks UAC for nothing.
+    match (!is_admin()).then(|| guard::unsafe_program(step)).flatten() {
+        Some(refusal) => Err(io::Error::other(refusal)),
+        None => Ok(()),
+    }
 }
 
 /// Who asked for the admin step, and where it reads the password from.
@@ -102,10 +123,13 @@ struct Caller<'a> {
 /// this program started through UAC, which gets the password over a pipe only the owner may
 /// open and writes what it did to a log this process prints.
 fn as_admin(step: &str, password: Option<&str>) -> io::Result<()> {
+    // Asked here too, so nobody is shown a UAC window for a step that would stop.
+    check_first(step)?;
+    let late = |cause: &str| io::Error::other(guard::late_failure(cause));
     let owner = super::token::user_sid_text()?;
-    // SAFETY: plain query of this process's token.
-    if unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() } != 0 {
-        return run_step(step, &owner, password);
+    if is_admin() {
+        guard::system_dlls_only()?;
+        return run_step(step, &owner, password).map_err(|e| late(&e.to_string()));
     }
     let id = uuid::Uuid::now_v7();
     let pipe = format!(r"\\.\pipe\lite-code-setup-{id}");
@@ -115,21 +139,27 @@ fn as_admin(step: &str, password: Option<&str>) -> io::Result<()> {
         "sandbox admin {step} --for {owner} --pipe {pipe} --log \"{}\"",
         log.display()
     );
-    let child = elevated::start(&args).ok_or_else(|| io::Error::other(NO_ADMIN))?;
-    elevated::send(&child, &pipe, password.unwrap_or_default())?;
+    let child =
+        elevated::start(&args).map_err(|e| io::Error::other(guard::start_failure(&e, step)))?;
+    elevated::send(&child, &pipe, password.unwrap_or_default())
+        .map_err(|e| late(&e.to_string()))?;
     let code = elevated::wait(child);
-    let done = std::fs::read_to_string(&log).unwrap_or_else(|_| NO_ADMIN.to_string());
+    let done = std::fs::read_to_string(&log).unwrap_or_else(|_| NO_LOG.to_string());
     let _ = std::fs::remove_file(&log);
     say(&done);
     if code == 0 {
         Ok(())
     } else {
-        Err(io::Error::other(done))
+        Err(late(&done))
     }
 }
 
 /// `lite-code sandbox admin <step> …`: the copy UAC started.
 fn admin_step(step: &str, caller: Caller, log: &Path) -> i32 {
+    // First, before anything makes Windows load another DLL.
+    if guard::system_dlls_only().is_err() {
+        return 1;
+    }
     let is_sid = caller.owner.starts_with("S-1-")
         && caller
             .owner
@@ -158,6 +188,7 @@ fn run_step(step: &str, owner: &str, password: Option<&str>) -> io::Result<()> {
 }
 
 fn set_up(owner: &str, password: &str) -> io::Result<()> {
+    guard::refuse_foreign_shared()?;
     make_shared_folder(owner)?;
     create_user(password)?;
     let sid = account::sid_of(account::USER).ok_or_else(|| io::Error::other("no sandbox user"))?;
@@ -165,7 +196,7 @@ fn set_up(owner: &str, password: &str) -> io::Result<()> {
     hide_from_sign_in()?;
     let profile = create_profile(&sid)?;
     record_and_add(&profile, &account::profile_write_sid(), MODIFY, Reach::Tree)?;
-    let exe = std::env::current_exe()?;
+    let exe = guard::program()?;
     record_and_add(&exe, &sid, READ_EXECUTE, Reach::Here)?;
     wfp::block(&sid)?;
     account::save(&Account {
@@ -179,17 +210,18 @@ fn set_up(owner: &str, password: &str) -> io::Result<()> {
 /// and SYSTEM in full, the owner may change files (project grants are recorded there without
 /// admin), every other user (the sandbox user too) may only read.
 fn make_shared_folder(owner: &str) -> io::Result<()> {
-    let folder = account::shared_folder();
-    std::fs::create_dir_all(&folder)?;
-    let sddl = format!(
-        "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;{MODIFY:#x};;;{owner})(A;OICI;{READ_EXECUTE:#x};;;BU)"
-    );
-    acl::set_protected(&folder, &sddl)
+    let [parent, sandbox] = guard::shared_folders(owner);
+    acl::create_folder(&parent.0, &parent.1)?;
+    acl::create_folder(&sandbox.0, &sandbox.1)?;
+    // Again: someone may have made one since the step began.
+    guard::refuse_foreign_shared()?;
+    acl::set_protected(&sandbox.0, &sandbox.1)
 }
 
 /// Each step is tried even when one before it failed; the first failure is reported. The account
 /// record goes first and the filters last, so no run starts while any of it is half gone.
 fn take_down() -> io::Result<()> {
+    guard::refuse_foreign_shared()?;
     account::forget_account();
     let sid = account::sid_of(account::USER);
     let mut results = vec![disable_user()];

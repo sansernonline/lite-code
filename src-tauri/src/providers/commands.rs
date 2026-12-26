@@ -28,25 +28,26 @@ pub async fn connection_add(
     };
     let adding = tauri::async_runtime::spawn_blocking(move || {
         let store = app.state::<Mutex<Store>>();
-        super::add_connection(&store, &app_secret_store(), new, ask_to_send)
+        let owner = crate::data::window_of(&app);
+        dialog::with_question(owner, "ask_open".into(), |ask| {
+            let ask_to_send = |destination: &str| ask(&send_question(destination));
+            super::add_connection(&store, &app_secret_store(), new, ask_to_send)
+        })
     });
     let id = adding.await.map_err(|_| "add_failed")??;
     Ok(json!({ "connection": { "id": id } }))
 }
 
-fn ask_to_send(destination: &str) -> bool {
-    ask_to_send_over(0, destination)
+/// `owner` is the window the question belongs to.
+pub(crate) fn ask_to_send_over(owner: isize, destination: &str) -> bool {
+    dialog::ask_one(owner, &send_question(destination))
 }
 
-/// `owner` is the window the question belongs to; 0 for none.
-pub(crate) fn ask_to_send_over(owner: isize, destination: &str) -> bool {
-    dialog::ask_one(
-        owner,
-        &format!(
-            "อนุญาตให้ Lite Code ส่งข้อความไปยังปลายทางนี้หรือไม่\n\n{destination}\n\n\
+fn send_question(destination: &str) -> String {
+    format!(
+        "อนุญาตให้ Lite Code ส่งข้อความไปยังปลายทางนี้หรือไม่\n\n{destination}\n\n\
          ข้อความในบทสนทนาที่ใช้การเชื่อมต่อนี้จะถูกส่งไปที่นั่น\n\
          ถ้าคุณไม่ได้เพิ่มที่อยู่นี้เอง ให้ตอบ No"
-        ),
     )
 }
 

@@ -13,6 +13,7 @@ import {
   type PendingRequest,
   type Rule,
   type ToolList,
+  type ToolOutcome,
 } from "../../../core/tools/commands";
 import type { TauriCore } from "../../../core/providers/connections/tauri-client";
 import { appLog } from "../../app-log";
@@ -65,7 +66,12 @@ export function createToolStore(core: TauriCore) {
   void core.listen?.("pending:resolved", ({ payload }) => {
     const { pendingId, resolution } = (payload ?? {}) as { pendingId?: string; resolution?: string };
     if (pendingId && resolution === "cancelled") approvals.cancel(pendingId);
+    if (pendingId && resolution === "approved") approvals.allowed(pendingId);
     void refresh();
+  });
+  void core.listen?.("pending:outcome", ({ payload }) => {
+    const { pendingId, outcome } = (payload ?? {}) as { pendingId?: string; outcome?: ToolOutcome };
+    if (pendingId && outcome) approvals.answered(pendingId, outcome);
   });
   void core.listen?.("grant:expired", () => {
     loadGrants().catch((error) => appLog.error("grants not read", { code: String(error) }));
@@ -92,6 +98,9 @@ export function createToolStore(core: TauriCore) {
       thenReload(tools.setThreadTool(chatId, toolKey, enabled), () => loadTools(chatId)),
     loadRules,
     simulate: tools.simulate,
+    sandboxSetupInfo: tools.sandboxSetupInfo,
+    /** The status on screen is read again, however the setup ended. */
+    setUpSandbox: () => thenReload(tools.setUpSandbox(), () => loadTools()),
     addRule: (rule: Rule) => thenReload(tools.addRule(rule), loadRules),
     removeRule: (rule: Rule) => thenReload(tools.removeRule(rule), loadRules),
     loadGrants,

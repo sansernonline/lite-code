@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PendingRequest } from "../../core/tools/commands";
 import { batchApprovable, pendingSummary } from "../../core/status/pending";
-import { argEntries, decisionOf, levelOf, scopesOf, visible, toolLabel } from "./request-view";
+import { argEntries, decisionOf, levelOf, scopesOf, visible, toolLabel, quotedTitle } from "./request-view";
 
 const request = (patch: Partial<PendingRequest> = {}): PendingRequest => ({
   pendingId: "p1",
@@ -102,5 +102,15 @@ describe("FR-TOOL-06_text_a_model_chose_cannot_hide_or_break_a_screen", () => {
 
   it.each(["__proto__", "constructor", "toString"])("labels a tool called %s by its name", (name) => {
     expect(toolLabel(name)).toBe(name);
+  });
+});
+
+describe("14d a chat title between our quotes", () => {
+  it("replaces every quote mark, shows hidden characters and is cut", () => {
+    const shown = quotedTitle(`งาน” หรือ "ก" «ข» „ค“ \u202E${"ย".repeat(40)}`);
+
+    expect(shown).not.toMatch(/["“”„‟«»\u202E]/);
+    expect(Array.from(shown)).toHaveLength(31);
+    expect(shown.endsWith("…")).toBe(true);
   });
 });

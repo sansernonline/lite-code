@@ -9,7 +9,8 @@ const openChat = (page: Page, title: string) => row(page, title).locator(".ag-ro
 const drive = (page: Page, call: string) => page.evaluate(`window.__mockStatus.${call}`);
 
 const PARENT = "แก้บั๊กหน้า login";
-const EXPIRED_MESSAGE = "ทำต่อไม่ได้ทันที: สิทธิ์โฟลเดอร์ ~/work/erp หมดอายุ — ให้สิทธิ์ใหม่ที่หน้าโฟลเดอร์แล้วกดทำต่อ";
+const EXPIRED_MESSAGE =
+  "ทำต่อไม่ได้ทันที: สิทธิ์โฟลเดอร์ ~/work/erp หมดอายุ — ให้สิทธิ์ใหม่ที่หน้า “โฟลเดอร์และสิทธิ์ไฟล์” แล้วกดทำต่อ";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/?mock=status");

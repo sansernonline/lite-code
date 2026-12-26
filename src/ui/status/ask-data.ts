@@ -2,6 +2,8 @@ import type { PendingDecision } from "../../core/status/models";
 import type { PendingRequest } from "../../core/tools/commands";
 
 // Mock requests copied from the mockup round 23 (APVS, R5_APVS) plus a few level-1 ones for the batch. No core calls yet.
+/** `isQuiet`: only telling, so it is not drawn as a warning. */
+export type Notice = { text: string; isQuiet?: boolean };
 export type DiffLine = [sign: "+" | "-" | " ", text: string];
 export type AskText = {
   title: string;

@@ -1,3 +1,4 @@
+use super::test_keychain::TestKeychain;
 use super::*;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -28,34 +29,6 @@ impl SecretStore for MemoryStore {
     }
 }
 
-struct TestStore(OsKeychain);
-
-impl TestStore {
-    fn new(name: &str) -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        Self(OsKeychain::new(&format!(
-            "lite-code-test-{name}-{}-{nanos}",
-            std::process::id()
-        )))
-    }
-}
-
-impl std::ops::Deref for TestStore {
-    type Target = OsKeychain;
-    fn deref(&self) -> &OsKeychain {
-        &self.0
-    }
-}
-
-impl Drop for TestStore {
-    fn drop(&mut self) {
-        let _ = self.0.delete(KEY);
-    }
-}
-
 const ID: &str = "0198a000-0000-7000-8000-0000000000c1";
 
 #[test]
@@ -64,7 +37,7 @@ const ID: &str = "0198a000-0000-7000-8000-0000000000c1";
     ignore = "needs a Secret Service daemon: CI runs these with --ignored under dbus-run-session"
 )]
 fn nfr_sec_01_tc_nfr_006_set_then_get_returns_the_secret_from_the_os_keychain() {
-    let s = TestStore::new("roundtrip");
+    let s = TestKeychain::new("roundtrip");
 
     s.set(KEY, SECRET).unwrap();
 
@@ -77,10 +50,10 @@ fn nfr_sec_01_tc_nfr_006_set_then_get_returns_the_secret_from_the_os_keychain() 
     ignore = "needs a Secret Service daemon: CI runs these with --ignored under dbus-run-session"
 )]
 fn nfr_sec_01_tc_nfr_059_secret_persists_for_a_new_handle_to_the_same_service() {
-    let s = TestStore::new("persist");
+    let s = TestKeychain::new("persist");
     s.set(KEY, SECRET).unwrap();
 
-    let reopened = OsKeychain::new(&s.service);
+    let reopened = OsKeychain::new(s.service());
 
     assert_eq!(reopened.get(KEY).unwrap().unwrap().expose(), SECRET);
 }
@@ -91,7 +64,7 @@ fn nfr_sec_01_tc_nfr_059_secret_persists_for_a_new_handle_to_the_same_service() 
     ignore = "needs a Secret Service daemon: CI runs these with --ignored under dbus-run-session"
 )]
 fn nfr_sec_01_tc_nfr_059_set_again_replaces_the_old_secret() {
-    let s = TestStore::new("replace");
+    let s = TestKeychain::new("replace");
     s.set(KEY, "first-secret-value").unwrap();
 
     s.set(KEY, SECRET).unwrap();
@@ -105,7 +78,7 @@ fn nfr_sec_01_tc_nfr_059_set_again_replaces_the_old_secret() {
     ignore = "needs a Secret Service daemon: CI runs these with --ignored under dbus-run-session"
 )]
 fn nfr_sec_01_tc_nfr_006_delete_removes_the_secret() {
-    let s = TestStore::new("delete");
+    let s = TestKeychain::new("delete");
     s.set(KEY, SECRET).unwrap();
 
     s.delete(KEY).unwrap();
@@ -119,7 +92,7 @@ fn nfr_sec_01_tc_nfr_006_delete_removes_the_secret() {
     ignore = "needs a Secret Service daemon: CI runs these with --ignored under dbus-run-session"
 )]
 fn nfr_sec_01_tc_nfr_006_get_and_delete_of_a_missing_key_are_not_errors() {
-    let s = TestStore::new("missing");
+    let s = TestKeychain::new("missing");
 
     assert!(s.get(KEY).unwrap().is_none());
     assert!(s.delete(KEY).is_ok());
@@ -227,10 +200,10 @@ fn nfr_sec_02_tc_nfr_060_hint_counts_code_points_like_mask_ts() {
     ignore = "needs a Secret Service daemon: CI runs these with --ignored under dbus-run-session"
 )]
 fn nfr_sec_01_tc_nfr_006_os_keychain_stores_a_non_bmp_secret_at_the_size_limit() {
-    let s = TestStore::new("nonbmp");
+    let s = TestKeychain::new("nonbmp");
     let secret = "😀".repeat(MAX_SECRET_UTF16_UNITS / 2);
 
-    set_connection_secret(&*s, ID, &secret).unwrap();
+    set_connection_secret(&s, ID, &secret).unwrap();
 
     assert_eq!(s.get(KEY).unwrap().unwrap().expose(), secret);
 }

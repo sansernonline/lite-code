@@ -28,6 +28,9 @@ export function ToolsNotice({ chatId, onGo }: { chatId: string | null; onGo: (pa
             กล่องจำกัดสิทธิ์ใช้ไม่ได้ จึงอ่านไฟล์ได้อย่างเดียว เขียนไฟล์และรันคำสั่งไม่ได้ — {list.sandbox.reason} ·{" "}
             {list.sandbox.remedy}
           </span>{" "}
+          <button type="button" className="btn sm" onClick={() => onGo("safe")}>
+            ไปตั้งค่า
+          </button>{" "}
           <button type="button" className="btn sm" onClick={read}>
             ตรวจอีกครั้ง
           </button>

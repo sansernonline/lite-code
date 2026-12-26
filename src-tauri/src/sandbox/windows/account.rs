@@ -20,12 +20,12 @@ const PROFILE_WRITE_NAME: &str = "liteCodeSandboxProfile";
 const ROOT_WRITE_PREFIX: &str = "liteCodeSandboxWrite:";
 const UI_FORBIDDEN: u32 = 0x1;
 pub const NOT_SET_UP: &str = "ยังไม่ได้ตั้งค่ากล่องจำกัดสิทธิ์ของ Windows บนเครื่องนี้";
-pub const SET_UP_REMEDY: &str = "รันคำสั่ง `lite-code sandbox setup` ครั้งเดียว แล้วกดอนุญาตในหน้าต่าง UAC ที่ขึ้นมา (สร้างผู้ใช้ออฟไลน์สำหรับรันคำสั่ง)";
+pub const SET_UP_REMEDY: &str = "ตั้งค่าครั้งเดียวได้ที่หน้า “ระดับความระวัง” — Windows จะขอสิทธิ์ผู้ดูแล";
 pub const FILTERS_GONE: &str =
     "ตัวกันเน็ต (WFP filter) ของผู้ใช้กล่องจำกัดสิทธิ์หายไป คำสั่งจึงอาจต่อเน็ตได้ กล่องจึงไม่รันคำสั่ง";
 pub const LOGON_OFF: &str =
     "บริการ Secondary Logon (seclogon) ของ Windows ถูกปิดอยู่ กล่องจำกัดสิทธิ์จึงเริ่มคำสั่งไม่ได้";
-pub const LOGON_REMEDY: &str = "เปิด services.msc แล้วตั้ง Secondary Logon เป็น Manual หรือรัน `sc config seclogon start= demand` ในหน้าต่างผู้ดูแล";
+pub const LOGON_REMEDY: &str = "เปิด services.msc แล้วตั้ง Secondary Logon เป็น Manual หรือรัน sc config seclogon start= demand ในหน้าต่างผู้ดูแล";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Account {

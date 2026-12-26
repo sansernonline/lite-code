@@ -276,7 +276,9 @@ impl Toolbox {
 }
 
 fn is_usable(grant: &Grant) -> bool {
-    protected_class(&grant.path.to_string_lossy()).is_none() && is_where_it_was(&grant.path)
+    let is_program = crate::app_folder::holds(&grant.path);
+    let is_protected = is_program || protected_class(&grant.path.to_string_lossy()).is_some();
+    !is_protected && is_where_it_was(&grant.path)
 }
 
 /// A stored row as a grant; `None` for words this version does not know.
@@ -298,8 +300,7 @@ fn from_row(row: GrantRow) -> Option<Grant> {
 /// Whether the folder box's answer is the folder that would be granted, apart from how it is spelt.
 fn is_same_place(picked: &Path, real: &Path) -> bool {
     let plain = |path: &Path| {
-        let text = path.to_string_lossy().into_owned();
-        let text = text.strip_prefix(r"\\?\").unwrap_or(&text);
+        let text = crate::fs::plain(path);
         let text = text.trim_end_matches(['\\', '/']);
         match cfg!(windows) {
             true => text.to_lowercase(),
@@ -422,7 +423,7 @@ fn record(
         actor_type: ActorType::User.as_str(),
         actor_ref: None,
         action: action.into(),
-        target: Some(target.into()),
+        target: Some(crate::fs::plain(Path::new(target))),
         result,
         command_request_id: None,
         device_id: None,

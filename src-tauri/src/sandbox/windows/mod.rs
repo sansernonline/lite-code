@@ -10,6 +10,7 @@ mod acl;
 mod desktop;
 mod elevated;
 mod ffi;
+mod guard;
 mod journal;
 mod launch;
 mod project;
@@ -19,7 +20,13 @@ mod setup;
 mod token;
 mod wfp;
 
-pub use setup::cli;
+pub use guard::{program, unsafe_program, UNINSTALL_WAY};
+pub use setup::{cli, setup};
+
+/// Whether setup would mend what keeps the sandbox from running now.
+pub fn setup_helps() -> bool {
+    guard::setup_helps(&account::readiness())
+}
 
 use super::*;
 use crate::proc::{run_tree, run_tree_suspended, Stop};
@@ -182,7 +189,7 @@ fn ready_account() -> io::Result<account::Account> {
 fn refuse_too_deep(found: &[scan::Suspect]) -> io::Result<()> {
     match found.iter().find(|s| s.kind == scan::Kind::TooDeep) {
         Some(deep) => {
-            let message = format!("{TOO_DEEP}: {}", deep.path.display());
+            let message = format!("{TOO_DEEP}: {}", crate::fs::plain(&deep.path));
             Err(io::Error::new(io::ErrorKind::InvalidInput, message))
         }
         None => Ok(()),

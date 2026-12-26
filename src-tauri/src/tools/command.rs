@@ -8,7 +8,7 @@ use super::state::{Pending, Toolbox};
 use crate::fs::{Grant, GrantExpiry, GrantLevel, GrantView};
 use crate::policy::command::PolicyState;
 use crate::policy::ActorType;
-use crate::policy::{tidy, CautionLevel, PolicyConfig, Rule};
+use crate::policy::{tidy, CautionLevel, PolicyConfig, Rule, RuleError};
 use crate::proc::Runner;
 use crate::store::{AuditEntry, Store};
 use crate::{dialog, file_dialog};
@@ -67,9 +67,12 @@ pub async fn tool_policy_set(
     run_id: Option<String>,
     app: AppHandle,
 ) -> Result<(), String> {
-    work(app, move |tools, host, _| {
+    work(app, move |tools, host, app| {
         let run = conversation_id.as_deref().zip(run_id.as_deref());
-        tools.set_policy(host, &tool_key, policy, run)
+        tools.set_policy(host, &tool_key, policy, run)?;
+        // Which policy was stored is read back there.
+        judge_again(app.clone(), tool_key);
+        Ok(())
     })
     .await
 }
@@ -125,6 +128,26 @@ pub struct Decided {
     outcome: Outcome,
 }
 
+/// Behind the command that set the policy, which does not wait: a released call may take minutes.
+fn judge_again(app: AppHandle, tool_key: String) {
+    let job = work(app, move |tools, host, app| {
+        tools.judge_again(
+            host,
+            &tool_key,
+            |pending| {
+                let told = events::resolved(&pending.pending_id, Answer::Approve);
+                let _ = app.emit("pending:resolved", told);
+            },
+            |pending, outcome| {
+                let told = events::outcome(&pending.pending_id, &outcome);
+                let _ = app.emit("pending:outcome", told);
+            },
+        );
+        Ok(())
+    });
+    tauri::async_runtime::spawn(job);
+}
+
 #[tauri::command]
 pub async fn pending_decide(
     pending_id: String,
@@ -137,6 +160,9 @@ pub async fn pending_decide(
             let _ = app.emit("pending:resolved", events::resolved(&pending_id, decision));
         };
         let (pending, outcome) = tools.decide_with(host, &pending_id, decision, scope, taken)?;
+        if matches!((decision, scope), (Answer::Approve, Scope::AlwaysForTool)) {
+            judge_again(app.clone(), pending.tool_key.into());
+        }
         Ok(Decided {
             pending_id,
             call_id: pending.call_id,
@@ -178,12 +204,9 @@ pub async fn grant_create(
     };
     work(app, move |tools, host, app| {
         let owner = crate::data::window_of(app);
-        tools.grant_create(
-            host,
-            wanted,
-            || pick_one_folder(owner),
-            |text| dialog::ask_one(owner, text),
-        )
+        dialog::with_question(owner, dialog::ALREADY_ASKING.into(), |ask| {
+            tools.grant_create(host, wanted, || pick_one_folder(owner), |text| ask(text))
+        })
     })
     .await
 }
@@ -191,7 +214,7 @@ pub async fn grant_create(
 /// One folder box at a time.
 fn pick_one_folder(owner: isize) -> Result<Option<PathBuf>, String> {
     static OPEN: Mutex<()> = Mutex::new(());
-    let _only = OPEN.try_lock().map_err(|_| "busy")?;
+    let _only = OPEN.try_lock().map_err(|_| dialog::ALREADY_ASKING)?;
     Ok(file_dialog::pick_folder(owner)?)
 }
 
@@ -213,7 +236,9 @@ pub async fn grant_update(
     };
     work(app, move |tools, host, app| {
         let owner = crate::data::window_of(app);
-        tools.grant_update(host, wanted, |text| dialog::ask_one(owner, text))
+        dialog::with_question(owner, dialog::ALREADY_ASKING.into(), |ask| {
+            tools.grant_update(host, wanted, |text| ask(text))
+        })
     })
     .await
 }
@@ -226,10 +251,38 @@ pub async fn grant_revoke(grant_id: String, app: AppHandle) -> Result<bool, Stri
     .await
 }
 
-#[tauri::command]
-pub fn policy_rule_list(policy: tauri::State<'_, PolicyState>) -> Vec<Rule> {
-    let config = policy.0.lock().unwrap_or_else(|e| e.into_inner());
-    config.allow_rules().to_vec()
+/// A row of the list: the rule, and why it no longer lets anything through.
+#[derive(Serialize)]
+pub struct ListedRule {
+    #[serde(flatten)]
+    rule: Rule,
+    pub(super) unusable: Option<String>,
+}
+
+/// `read` looks at the disk, so it gets a copy and the lock is free again.
+pub(super) fn on_a_copy<T>(
+    policy: &Mutex<PolicyConfig>,
+    read: impl FnOnce(&PolicyConfig) -> T,
+) -> T {
+    let copy = policy.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    read(&copy)
+}
+
+pub(super) fn listed(rules: &PolicyConfig) -> Vec<ListedRule> {
+    let rows = rules.allow_rules().iter();
+    rows.map(|rule| ListedRule {
+        rule: rule.clone(),
+        unusable: match rule {
+            Rule::Path(path) => rule_trouble(path).map(String::from),
+            Rule::Command(_) => None,
+        },
+    })
+    .collect()
+}
+
+#[tauri::command(async)]
+pub fn policy_rule_list(policy: tauri::State<'_, PolicyState>) -> Vec<ListedRule> {
+    on_a_copy(&policy.0, listed)
 }
 
 #[derive(Debug, Deserialize)]
@@ -249,8 +302,8 @@ impl TypedRule {
 }
 
 /// The gate judges real paths, so a folder rule is kept as one: an 8.3 name or a link names its
-/// target of today, not whatever it is pointed at later. A folder not made yet keeps its name under
-/// the nearest one that is there. A network path stays as typed, and is never opened.
+/// target of today, not whatever it is pointed at later. For a folder gone since, its name is kept
+/// under the nearest one still there. A network path stays as typed, and is never opened.
 fn as_real(rule: Rule) -> Rule {
     let Rule::Path(text) = rule else {
         return rule;
@@ -269,12 +322,55 @@ fn as_real(rule: Rule) -> Rule {
     })
 }
 
+/// FR-EXEC-17: the folder or file a path rule may open, judged and refused as a folder grant is.
+/// A folder that holds Lite Code is refused too, since a rule writes with no question.
+pub(super) fn rule_folder(text: &str) -> Result<PathBuf, String> {
+    let real = super::input::real(text)?;
+    let real = crate::fs::grantable(&real)?;
+    if crate::app_folder::overlaps(&real) {
+        return Err(crate::fs::messages::PROTECTED_GRANT.into());
+    }
+    Ok(PathBuf::from(crate::fs::plain(&real)))
+}
+
+/// Why a stored path rule must not be used now; `None` when it may.
+fn rule_trouble(text: &str) -> Option<&'static str> {
+    let refusal = match rule_folder(text) {
+        Ok(real) => return (real != Path::new(text)).then_some(messages::RULE_POINTS_ELSEWHERE),
+        Err(refusal) => refusal,
+    };
+    // A network path is refused from its text, and is not looked for.
+    if refusal == messages::NOT_ABSOLUTE {
+        return Some(messages::RULE_NOT_LOCAL);
+    }
+    let Ok(real) = std::fs::canonicalize(text) else {
+        return Some(messages::RULE_FOLDER_GONE);
+    };
+    Some(if refusal != crate::fs::messages::PROTECTED_GRANT {
+        messages::RULE_UNOPENABLE
+    } else if crate::app_folder::overlaps(&real) {
+        messages::RULE_HOLDS_APP
+    } else {
+        messages::RULE_PROTECTED
+    })
+}
+
+/// The user's rules as the engine and the preview may use them now.
+pub(crate) fn usable_rules(rules: PolicyConfig) -> PolicyConfig {
+    rules
+        .keeping_paths(|path| rule_trouble(path).is_none())
+        .resolving(super::input::landing)
+}
+
 /// TC-TOOL-010: the one way to switch a question off, for what the user typed, after a native
 /// warning the web view cannot answer.
 #[tauri::command]
 pub async fn policy_rule_upsert(rule: TypedRule, app: AppHandle) -> Result<(), String> {
-    work(app, move |_, host, _| {
-        add_rule(host, rule.rule(), |text| dialog::ask_one(0, text))
+    work(app, move |_, host, app| {
+        let owner = crate::data::window_of(app);
+        dialog::with_question(owner, dialog::ALREADY_ASKING.into(), |ask| {
+            add_rule(host, rule.rule(), |text| ask(text))
+        })
     })
     .await
 }
@@ -285,9 +381,18 @@ pub(super) fn add_rule(
     ask: impl FnOnce(&str) -> bool,
 ) -> Result<(), String> {
     // A newline is not a space: a hidden character still reaches the check below.
-    let rule = as_real(tidy(rule));
+    let typed = tidy(rule);
+    let rule = as_real(typed.clone());
     // Refused rules are recorded and never reach the question.
-    let checked = PolicyConfig::default().add_allow(rule.clone());
+    let checked = PolicyConfig::default()
+        .add_allow(rule.clone())
+        .and_then(|()| match &typed {
+            Rule::Path(text) => rule_folder(text).map(drop).map_err(|message| RuleError {
+                code: "path_refused",
+                message,
+            }),
+            Rule::Command(_) => Ok(()),
+        });
     let shown = match &rule {
         Rule::Path(text) | Rule::Command(text) => text.clone(),
     };

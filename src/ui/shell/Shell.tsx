@@ -7,6 +7,7 @@ import { OPEN_CHAT_TITLE } from "./mock-data";
 import { ChatPage } from "../chat/ChatPage";
 import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
 import { FilesPage } from "../files/FilesPage";
+import { SafetyPage } from "../tools/SafetyPage";
 import { PolicyPage } from "../tools/PolicyPage";
 import { ConnectionsPage } from "../connections/ConnectionsPage";
 import { OverviewPanel, useOverviewState, type OverviewState } from "../chat/OverviewPanel";
@@ -203,6 +204,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
           ) : view === "files" && data.isLive ? (
             <main className="body" tabIndex={-1}>
               <FilesPage chatId={chatId} onGo={go} />
+            </main>
+          ) : view === "safe" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <SafetyPage onGo={go} />
             </main>
           ) : view === "policy" && data.isLive ? (
             <main className="body" tabIndex={-1}>

@@ -23,9 +23,14 @@ export type ChatMessage =
       retryLabel?: string | null;
     };
 
-type Props = { message: ChatMessage; money: MoneySetting; onRetry: (id: string) => void };
+type Props = {
+  message: ChatMessage;
+  money: MoneySetting;
+  onRetry: (id: string) => void;
+  onGo?: (page: string) => void;
+};
 
-function MessageView({ message, money, onRetry }: Props) {
+function MessageView({ message, money, onRetry, onGo }: Props) {
   if (message.kind === "switch") {
     return (
       <div className="sw-mark" role="note">
@@ -48,7 +53,7 @@ function MessageView({ message, money, onRetry }: Props) {
       <div className="who">
         {message.modelLabel} · {message.time}
       </div>
-      {message.calls?.length ? <ToolCalls calls={message.calls} /> : null}
+      {message.calls?.length ? <ToolCalls calls={message.calls} onGo={onGo} /> : null}
       {(message.text || (message.status === "streaming" && !message.calls?.length)) && (
         <div className="bub" aria-busy={message.status === "streaming" || undefined}>
           {(message.text || "กำลังรอคำตอบ…").split("\n\n").map((paragraph, i) => (

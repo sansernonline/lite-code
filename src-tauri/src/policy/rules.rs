@@ -3,7 +3,7 @@
 //! ever switch questions off wholesale.
 use super::analyze::{analyze, Analysis, Segment};
 use super::messages;
-use super::paths::{is_wipe_root, normalize, protected_class};
+use super::paths::{is_wipe_root, normalize, protected_class, ProtectedClass};
 use super::shell::{as_cmd_starts, ShellKind, Slash};
 use serde::Serialize;
 
@@ -35,6 +35,8 @@ pub struct RuleError {
 #[derive(Debug, Clone, Default)]
 pub struct PolicyConfig {
     pub caution: CautionLevel,
+    /// Where a written path really lands; unset, it is matched as written.
+    landing: Option<fn(&str) -> Option<String>>,
     allow: Vec<Rule>,
     deny: Vec<Rule>,
 }
@@ -49,6 +51,38 @@ impl PolicyConfig {
 
     pub fn allow_rules(&self) -> &[Rule] {
         &self.allow
+    }
+
+    /// Without the path rules `fits` turns down: a stored one is not trusted for having been added.
+    pub(crate) fn keeping_paths(mut self, fits: impl Fn(&str) -> bool) -> Self {
+        self.allow.retain(|rule| match rule {
+            Rule::Path(path) => fits(path),
+            Rule::Command(_) => true,
+        });
+        self
+    }
+
+    /// Path rules then allow only what `landing` can follow, and only where it leads.
+    pub(crate) fn resolving(mut self, landing: fn(&str) -> Option<String>) -> Self {
+        self.landing = Some(landing);
+        self
+    }
+
+    /// A rule as a build with looser checks could have stored it.
+    #[cfg(test)]
+    pub(crate) fn push_stored(&mut self, rule: Rule) {
+        self.allow.push(rule);
+    }
+
+    /// A written path that a link carries into a protected place, with its class.
+    pub(crate) fn carried_into_protected<'a>(
+        &self,
+        writes: &'a [String],
+    ) -> Option<(ProtectedClass, &'a String)> {
+        let landing = self.landing?;
+        writes
+            .iter()
+            .find_map(|write| Some((protected_class(&landing(write)?)?, write)))
     }
 
     pub fn add_allow(&mut self, rule: Rule) -> Result<(), RuleError> {
@@ -135,9 +169,13 @@ impl PolicyConfig {
     }
 
     fn path_rule(&self, write: &str) -> Option<&Rule> {
+        let landed = match self.landing {
+            Some(landing) => landing(write)?,
+            None => write.to_string(),
+        };
         self.allow
             .iter()
-            .find(|r| matches!(r, Rule::Path(p) if under(write, p)))
+            .find(|r| matches!(r, Rule::Path(p) if under(&landed, p)))
     }
 }
 

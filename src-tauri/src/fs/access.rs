@@ -293,7 +293,9 @@ impl FileAccess {
         if secrets::is_secret(path) || secrets::is_secret(&real) {
             return (Access::Deny(messages::secret_file(&shown)), None);
         }
-        if op.changes_files() && protected_class(&real.to_string_lossy()).is_some() {
+        let is_protected =
+            protected_class(&real.to_string_lossy()).is_some() || crate::app_folder::holds(&real);
+        if op.changes_files() && is_protected {
             return (Access::Deny(messages::protected_write(&shown)), None);
         }
         let chat = s.conversation;
@@ -367,7 +369,7 @@ fn record_grant(
         actor_type: s.caller.actor().as_str(),
         actor_ref: s.caller.id().map(str::to_string),
         action: action.into(),
-        target: Some(target.into()),
+        target: Some(crate::fs::plain(Path::new(target))),
         result: if error.is_some() { "denied" } else { "ok" },
         command_request_id: None,
         device_id: None,
@@ -394,7 +396,7 @@ fn record(
         actor_type: s.caller.actor().as_str(),
         actor_ref: s.caller.id().map(str::to_string),
         action: action.into(),
-        target: Some(target.into()),
+        target: Some(crate::fs::plain(Path::new(target))),
         result: if verdict == "deny" { "denied" } else { "ok" },
         command_request_id: None,
         device_id: None,

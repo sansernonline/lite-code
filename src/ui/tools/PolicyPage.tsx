@@ -6,11 +6,13 @@ import { PageHead } from "../shell/PageHead";
 import { useStore } from "../store";
 import { CheckLayers, RiskLevels } from "./PolicyChecks";
 import { toolLabel } from "./request-view";
+import { Confirm } from "./LiveActions";
 import { TryCommand } from "./TryCommand";
 import { RuleDrawer } from "./RuleDrawer";
 import { RuleList } from "./RuleList";
 
-const READS = ["builtin:fs_read", "builtin:fs_list", "builtin:fs_search"];
+export const WEB = "builtin:web";
+export const READS = ["builtin:fs_read", "builtin:fs_list", "builtin:fs_search"];
 
 type SwitchProps = { title: string; hint: string; isOn: boolean; onToggle?: () => void };
 /** Without `onToggle` the rule is fixed. */
@@ -38,6 +40,7 @@ export function PolicyPage({ onGo }: { onGo: (page: string) => void }) {
   const functions = groups.flatMap((g) => g.functions);
   const [error, setError] = useState("");
   const [isAdding, setIsAdding] = useState(false);
+  const [isAskingWeb, setIsAskingWeb] = useState(false);
   const show = (failure: unknown) => setError(String(failure));
   useEffect(() => void loadTools().catch(show), []);
   const change = (keys: string[], policy: ApprovalPolicy) => {
@@ -79,7 +82,11 @@ export function PolicyPage({ onGo }: { onGo: (page: string) => void }) {
                         className="inp"
                         aria-label={`การอนุมัติของ${toolLabel(f.toolKey)}`}
                         value={f.policy === "allow_always" ? "allow_always" : "ask_every"}
-                        onChange={(e) => change([f.toolKey], e.target.value as ApprovalPolicy)}
+                        onChange={(e) => {
+                          const policy = e.target.value as ApprovalPolicy;
+                          if (f.toolKey === WEB && policy === "allow_always") return setIsAskingWeb(true);
+                          change([f.toolKey], policy);
+                        }}
                       >
                         <option value="ask_every">ถามทุกครั้ง</option>
                         <option value="allow_always">อนุมัติอัตโนมัติ</option>
@@ -115,6 +122,20 @@ export function PolicyPage({ onGo }: { onGo: (page: string) => void }) {
           เพิ่มรายการ
         </button>
         {isAdding && <RuleDrawer onClose={() => setIsAdding(false)} />}
+        {isAskingWeb && (
+          <Confirm
+            title="เปิดหน้าเว็บโดยไม่ถาม?"
+            okLabel="ไม่ต้องถาม"
+            onCancel={() => setIsAskingWeb(false)}
+            onOk={() => {
+              setIsAskingWeb(false);
+              change([WEB], "allow_always");
+            }}
+          >
+            ผู้ช่วยจะเปิดที่อยู่ใดก็ได้โดยไม่ถามคุณ ทุกแชต — ที่อยู่ที่เปิด<b>ส่งข้อมูลออกไป</b>นอกเครื่องได้
+            แชตที่อ่านเนื้อหาภายนอกแล้วจะยังถามเหมือนเดิม
+          </Confirm>
+        )}
       </div>
     </>
   );

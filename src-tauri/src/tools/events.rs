@@ -1,5 +1,5 @@
 //! API-SPEC 4.4 `pending:created` and `pending:resolved`.
-use super::engine::Answer;
+use super::engine::{Answer, Outcome};
 use super::spec::Func;
 use super::state::Pending;
 use crate::policy::ActorType;
@@ -26,6 +26,11 @@ pub(super) fn resolved(pending_id: &str, answer: Answer) -> Value {
         Answer::Reject => "rejected",
     };
     json!({ "pendingId": pending_id, "resolution": resolution })
+}
+
+/// What a request brought back when core released it itself; no click is waiting for it.
+pub(super) fn outcome(pending_id: &str, outcome: &Outcome) -> Value {
+    json!({ "pendingId": pending_id, "outcome": outcome })
 }
 
 /// API-SPEC `grant:expired`: the grant expired or was revoked.

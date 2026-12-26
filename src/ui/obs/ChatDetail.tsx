@@ -27,7 +27,7 @@ export function ChatDetail({ chatId, money, models, isFailed, onGo }: Props) {
         {isFailed && <p className="hint">อ่านค่าใช้จ่ายไม่ได้</p>}
         {models && <CostTable models={models} money={money} />}
         <button type="button" className="btn sm ghost" onClick={() => onGo("hist")}>
-          ดูจากหน้าประวัติ
+          ดูจากหน้า “ประวัติงาน”
         </button>
       </details>
       <details className="fold">

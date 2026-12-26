@@ -12,6 +12,10 @@ export const EXPIRIES: [GrantExpiry, string][] = [
   ["until_revoked", "จนกว่าจะเพิกถอน"],
 ];
 
+/** The choice that ends with a chat says which one. */
+export const expiryLabel = (id: GrantExpiry, label: string, chatTitle?: string) =>
+  id === "conversation" && chatTitle ? `${label} “${chatTitle}”` : label;
+
 const STATUS: Record<GrantView["status"], string> = {
   active: "",
   expired: "หมดอายุ",

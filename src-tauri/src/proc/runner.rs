@@ -20,8 +20,10 @@ const STOP_WITHIN: Duration = Duration::from_secs(2);
 pub enum ExecError {
     /// The emergency stop holds: nothing ran (EXEC-010-E6).
     Halted,
-    /// The stop button or the emergency stop ended the command (API-SPEC `cancelled`).
+    /// Stopped before the command began (API-SPEC `cancelled`).
     Cancelled,
+    /// The command began and was not seen to its end: stopped (`None`), or it failed on the way.
+    CutShort(Option<Refusal>),
     RateLimited(Limit),
     Refused(Refusal),
 }
@@ -31,7 +33,7 @@ impl ExecError {
         match self {
             Self::Halted => Some(messages::STOPPED_REQUEST.into()),
             Self::RateLimited(limit) => Some(limit.message()),
-            Self::Cancelled | Self::Refused(_) => None,
+            Self::Cancelled | Self::CutShort(_) | Self::Refused(_) => None,
         }
     }
 }
@@ -100,10 +102,17 @@ impl Runner {
         let (run_id, stop, job) = self.admit_command(job, job_id)?;
         let result = launcher.run_stoppable(&job, command, &stop);
         self.finish(run_id);
+        let is_started = stop.pid().is_some();
         if stop.is_fired() {
-            return Err(ExecError::Cancelled);
+            return Err(match is_started {
+                true => ExecError::CutShort(None),
+                false => ExecError::Cancelled,
+            });
         }
-        result.map_err(ExecError::Refused)
+        result.map_err(|e| match is_started {
+            true => ExecError::CutShort(Some(e)),
+            false => ExecError::Refused(e),
+        })
     }
 
     /// Lite Code's own file tool: counted against the per-run caps, then written whole.

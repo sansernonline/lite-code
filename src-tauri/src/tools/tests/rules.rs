@@ -1,7 +1,12 @@
 //! The rules the user typed.
 use super::*;
-use crate::tools::command::{add_rule, delete_rule};
+use crate::policy::command::preview;
+use crate::policy::CautionLevel;
+use crate::policy::{ShellKind, UserInput, UserText};
+use crate::tools::command::{add_rule, delete_rule, listed, on_a_copy};
+use crate::tools::exec::Raw;
 use crate::tools::messages;
+use std::path::PathBuf;
 
 #[test]
 fn fr_exec_17_s7_a_rule_for_a_shell_an_interpreter_or_with_hidden_text_is_refused() {
@@ -198,6 +203,9 @@ fn fr_exec_17_a_typed_path_rule_is_kept_as_the_real_path() {
     std::fs::create_dir(&second).unwrap();
     let link = rig.ws.0.join("link");
     junction(&link, &first);
+    for dir in [&first, &second] {
+        std::fs::create_dir_all(dir.join("not").join("yet")).unwrap();
+    }
     let typed = Rule::Path(link.join("not").join("yet").display().to_string());
     let mut shown = String::new();
     add_rule(rig.host(), typed.clone(), |text| {
@@ -205,8 +213,6 @@ fn fr_exec_17_a_typed_path_rule_is_kept_as_the_real_path() {
         true
     })
     .unwrap();
-    std::fs::create_dir_all(first.join("not").join("yet")).unwrap();
-    std::fs::create_dir_all(second.join("not").join("yet")).unwrap();
     let file = |dir: &Path| dir.join("not").join("yet").join("a.txt");
 
     done(rig.call("r1", Func::Write, write(&file(&first), "1")));
@@ -248,4 +254,264 @@ fn d151_s28_a_result_marks_the_chat_even_if_the_screen_never_saves_it() {
     let untouched = rig.call_in(&clean, "r1", Func::Shell, line.clone());
     assert!(!is_question(&untouched), "{untouched:?}");
     assert!(is_question(&rig.call("r1", Func::Shell, line)));
+}
+
+/// Kinds of path no rule may name, with the words a folder grant refuses them in.
+fn refused_paths(rig: &Rig) -> Vec<(String, String)> {
+    let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
+    let own = PathBuf::from(crate::fs::plain(exe.parent().unwrap()));
+    let text = |path: &Path| path.display().to_string();
+    let gone = text(&rig.ws.0.join("gone"));
+    let relative = |p: &str| (p.to_string(), messages::NOT_ABSOLUTE.to_string());
+    let program = |p: &Path| (text(p), crate::fs::messages::PROTECTED_GRANT.to_string());
+    vec![
+        relative(r"reports\a"),
+        relative(r"\\127.0.0.1\x"),
+        relative("//127.0.0.1/x"),
+        relative(r"\\?\UNC\127.0.0.1\x"),
+        program(&own),
+        program(own.parent().unwrap()),
+        (gone.clone(), crate::fs::messages::path_not_found(&gone)),
+    ]
+}
+
+#[cfg(windows)]
+#[test]
+fn fr_exec_17_d12_a_path_rule_is_refused_before_the_question_in_a_grants_words() {
+    let rig = Rig::new("d12add");
+
+    for (path, words) in refused_paths(&rig) {
+        let mut asked = false;
+        let added = add_rule(rig.host(), Rule::Path(path.clone()), |_| {
+            asked = true;
+            true
+        });
+
+        assert_eq!((added, asked), (Err(words), false), "{path}");
+    }
+    assert!(rig.policy.lock().unwrap().allow_rules().is_empty());
+}
+
+/// Put straight into the rules, as one stored by an older build would be.
+#[cfg(windows)]
+#[test]
+fn fr_exec_17_d12_a_stored_rule_of_a_refused_kind_never_lets_a_write_through() {
+    let rig = Rig::new("d12use");
+    let good = rig.ws.0.join("free");
+    std::fs::create_dir(&good).unwrap();
+    let good = Rule::Path(good.display().to_string());
+    {
+        let mut config = rig.policy.lock().unwrap();
+        config.caution = CautionLevel::AllowListed;
+        config.add_allow(good.clone()).unwrap();
+        for (path, _) in refused_paths(&rig) {
+            config.add_allow(Rule::Path(path)).unwrap();
+        }
+    }
+
+    let used = rig.host().rules().allow_rules().to_vec();
+    let written = rig.call("r", Func::Shell, shell(r"mkdir reports\a\new"));
+
+    assert_eq!(used, [good]);
+    assert!(is_question(&written), "{written:?}");
+}
+
+/// The command has run by the time the chat is marked, so the answer must not read as not done.
+#[cfg(windows)]
+#[test]
+fn d151_a_command_whose_result_cannot_be_kept_reads_as_unfinished() {
+    let rig = Rig::new("lost");
+    rig.rule(Rule::Command("git status *".into()), true)
+        .unwrap();
+    rig.store
+        .lock()
+        .unwrap()
+        .conn()
+        .execute_batch(
+            "CREATE TRIGGER no_mark BEFORE UPDATE ON conversations BEGIN SELECT RAISE(ABORT, 'x'); END;",
+        )
+        .unwrap();
+
+    let result = done(rig.call("r", Func::Shell, shell("git status \"a\"")));
+
+    assert!(result.unfinished && result.is_error);
+    assert!(result.content.contains("อาจทำไปแล้ว"), "{}", result.content);
+    assert!(!result.content.contains("ไม่ทำงาน"), "{}", result.content);
+}
+
+/// Masking is the other step that can fail once a command has run.
+#[test]
+fn d151_a_command_whose_result_cannot_be_masked_reads_as_unfinished_and_a_read_as_not_done() {
+    let rig = Rig::new("unmasked");
+    let finish = |name: &str, func| {
+        let call = Call {
+            conversation_id: rig.chat.clone(),
+            run_id: "r".into(),
+            call_id: name.into(),
+            name: name.into(),
+            args: json!({}),
+        };
+        let raw = Raw::tool(func, "printed".into());
+        rig.tools
+            .finish_with(rig.host(), &call, raw, |_| panic!("masker broke"))
+    };
+
+    let ran = done(finish(Func::Shell.name(), Func::Shell));
+    let fetched = done(finish(Func::Web.name(), Func::Web));
+    assert!(fetched.unfinished && fetched.is_error, "{fetched:?}");
+    let read = finish(Func::Read.name(), Func::Read);
+
+    assert!(
+        ran.unfinished && !ran.content.contains("printed"),
+        "{ran:?}"
+    );
+    assert!(matches!(read, Outcome::Denied { .. }), "{read:?}");
+}
+
+/// A shell that only echoes: every line here is judged, none does anything.
+#[cfg(windows)]
+fn asks(rig: &Rig, line: &str) -> bool {
+    let chat = new_conversation(&rig.store.lock().unwrap(), line);
+    is_question(&rig.call_in(&chat, "r", Func::Shell, shell(line)))
+}
+
+#[cfg(windows)]
+#[test]
+fn fr_exec_17_s63_a_write_is_matched_where_it_would_really_land() {
+    let rig = Rig::new("lands");
+    let (free, other) = (rig.ws.0.join("free"), rig.ws.0.join("other"));
+    std::fs::create_dir(&free).unwrap();
+    std::fs::create_dir(&other).unwrap();
+    rig.rule(Rule::Path(free.display().to_string()), true)
+        .unwrap();
+    let into = |path: &Path| format!("mkdir {}", path.display());
+
+    assert!(!asks(&rig, &into(&free.join("plain").join("deeper"))));
+    junction(&free.join("inner"), &other);
+    assert!(asks(&rig, &into(&free.join("inner").join("x"))));
+    assert!(asks(&rig, &into(&free.join("inner"))));
+    assert!(asks(&rig, &into(&free.join("*").join("x"))));
+}
+
+#[cfg(windows)]
+#[test]
+fn fr_exec_17_s63_a_rule_whose_folder_became_a_junction_is_not_used() {
+    let rig = Rig::new("swapped");
+    let (free, other) = (rig.ws.0.join("free"), rig.ws.0.join("other"));
+    std::fs::create_dir(&free).unwrap();
+    std::fs::create_dir(&other).unwrap();
+    rig.rule(Rule::Path(free.display().to_string()), true)
+        .unwrap();
+
+    junction(&free, &other);
+
+    assert!(rig.host().rules().allow_rules().is_empty());
+    assert!(asks(&rig, &format!("mkdir {}", free.join("x").display())));
+}
+
+/// The list and the simulator read the rules as the engine does.
+#[cfg(windows)]
+#[test]
+fn fr_exec_09_a_rule_that_no_longer_works_is_listed_with_why_and_the_simulator_agrees() {
+    let rig = Rig::new("gone");
+    let free = rig.ws.0.join("free");
+    std::fs::create_dir(&free).unwrap();
+    rig.rule(Rule::Path(free.display().to_string()), true)
+        .unwrap();
+    let line = format!("mkdir {}", free.join("x").display());
+    let typed = UserText::typed(line, UserInput::from_ui());
+    let try_it = || preview(&typed, ShellKind::Cmd, rig.policy.lock().unwrap().clone());
+    let why = || listed(&rig.policy.lock().unwrap()).remove(0).unusable;
+    let (asked_before, why_before) = (try_it().would_ask, why());
+
+    std::fs::remove_dir(&free).unwrap();
+
+    assert_eq!((asked_before, why_before), (false, None));
+    assert!(try_it().would_ask);
+    assert_eq!(why().as_deref(), Some(messages::RULE_FOLDER_GONE));
+}
+
+/// Each reason in the list's own words, with what to do, and no code or "cannot add".
+#[cfg(windows)]
+#[test]
+fn fr_exec_09_a_listed_rule_says_why_in_its_own_words() {
+    let rig = Rig::new("reasons");
+    let (git, was) = (rig.ws.0.join(".git"), rig.ws.0.join("was"));
+    let other = rig.ws.0.join("other");
+    for dir in [&git, &was, &other] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    junction(&was, &other);
+    let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
+    let own = crate::fs::plain(exe.parent().unwrap().parent().unwrap());
+    let rules = [
+        (git.display().to_string(), messages::RULE_PROTECTED),
+        (r"\\127.0.0.1\x".into(), messages::RULE_NOT_LOCAL),
+        (
+            rig.ws.0.join("gone").display().to_string(),
+            messages::RULE_FOLDER_GONE,
+        ),
+        (was.display().to_string(), messages::RULE_POINTS_ELSEWHERE),
+        (own, messages::RULE_HOLDS_APP),
+    ];
+    let mut config = PolicyConfig::default();
+    for (path, _) in &rules {
+        // A protected path cannot be added today; it is one an older build could have stored.
+        config.push_stored(Rule::Path(path.clone()));
+    }
+
+    let told: Vec<_> = listed(&config).into_iter().map(|r| r.unusable).collect();
+
+    for ((path, why), told) in rules.iter().zip(told) {
+        assert_eq!(told.as_deref(), Some(*why), "{path}");
+        assert!(why.ends_with("ลบรายการนี้"), "{why}");
+        assert!(!why.contains("BR-") && !why.contains("เพิ่ม"), "{why}");
+    }
+}
+
+/// Listing looks at the disk, so it works on a copy, off the main thread.
+#[test]
+fn fr_exec_09_the_list_is_read_without_holding_the_policy_lock() {
+    let rig = Rig::new("nolock");
+
+    let is_free = on_a_copy(&rig.policy, |_| rig.policy.try_lock().is_ok());
+
+    let source = include_str!("../command.rs").replace('\r', "");
+    assert!(is_free);
+    assert!(source.contains("#[tauri::command(async)]\npub fn policy_rule_list"));
+}
+
+/// Finding 65: a link inside the rule's folder must not carry a write into a protected place.
+#[cfg(windows)]
+#[test]
+fn fr_exec_18_s65_a_write_a_link_carries_into_a_protected_place_is_denied() {
+    let rig = Rig::new("carried");
+    let free = rig.ws.0.join("free");
+    let (hooks, cargo) = (free.join(".git").join("hooks"), free.join(".cargo"));
+    let plain = free.join("plain");
+    for dir in [&hooks, &cargo, &plain] {
+        std::fs::create_dir_all(dir).unwrap();
+    }
+    rig.rule(Rule::Path(free.display().to_string()), true)
+        .unwrap();
+    let write_through = |name: &str, target: &Path, file: &str| {
+        junction(&free.join(name), target);
+        let line = format!("mkdir {}", free.join(name).join(file).display());
+        let chat = new_conversation(&rig.store.lock().unwrap(), name);
+        rig.call_in(&chat, "r", Func::Shell, shell(&line))
+    };
+
+    // `.cargo` guards its config and credentials, not every file, typed or linked.
+    for (name, target, file) in [
+        ("a", &hooks, "x"),
+        ("b", &free.join(".git"), "x"),
+        ("c", &cargo, "config.toml"),
+    ] {
+        let outcome = write_through(name, target, file);
+        assert!(
+            matches!(outcome, Outcome::Denied { .. }),
+            "{name}: {outcome:?}"
+        );
+    }
+    done(write_through("d", &plain, "x"));
 }

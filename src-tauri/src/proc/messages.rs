@@ -5,7 +5,7 @@ pub const STOPPED_REQUEST: &str = "หยุดทุกงานแล้ว �
 
 /// EXEC-010-E3.
 pub fn timed_out(seconds: u64) -> String {
-    format!("คำสั่งใช้เวลาเกิน {seconds} วินาที จึงถูกยุติ — ไม่มีโปรเซสค้างอยู่ ลองรันใหม่ด้วยเวลาที่นานขึ้นหรือแบ่งคำสั่ง")
+    format!("คำสั่งใช้เวลาเกิน {seconds} วินาที จึงถูกยุติ อาจทำไปแล้วบางส่วน — ตรวจผลก่อน แล้วรันใหม่ด้วยเวลาที่นานขึ้นหรือแบ่งคำสั่ง (ไม่มีโปรเซสค้างอยู่)")
 }
 
 /// FR-EXEC-11: which cap stopped the work and what to do.
@@ -16,7 +16,7 @@ pub fn rate_limited(limit: super::Limit) -> String {
         FilesPerRun(n) => format!("งานนี้แก้ไฟล์ครบ {n} ไฟล์ตามเพดานต่อรอบแล้ว"),
         BytesPerRun(n) => format!("งานนี้เขียนข้อมูลครบ {n} ไบต์ตามเพดานต่อรอบแล้ว"),
     };
-    format!("{reached} จึงหยุดไว้ก่อน — รอสักครู่แล้วลองใหม่ หรือปรับเพดานที่หน้า Execution Policy")
+    format!("{reached} จึงหยุดไว้ก่อน — รอสักครู่แล้วลองใหม่")
 }
 
 /// UC-EXEC-040 step 3: the stop or the resume happened, but its audit row could not be written.

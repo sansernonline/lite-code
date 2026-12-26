@@ -84,7 +84,9 @@ function answer(turn: readonly StoredMessage[], isLast: boolean): Answer {
     time: clock(message.createdAt),
     text,
     calls: callsOf(turn.flatMap(blocksOf)).map((call) =>
-      call.state === "open" && message.turnStatus !== "running" ? { ...call, state: "lost" as const } : call,
+      (call.state === "open" || call.state === "queued") && message.turnStatus !== "running"
+        ? { ...call, state: "lost" as const }
+        : call,
     ),
     modelLabel: message.modelLabel ?? "โมเดล",
     usage:

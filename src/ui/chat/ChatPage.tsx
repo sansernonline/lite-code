@@ -4,6 +4,7 @@ import { liveCore } from "../app-source";
 import type { MoneySetting } from "./logic/currency";
 import { LiveChat } from "./live/LiveChat";
 import { PreviewChat } from "./PreviewChat";
+import type { Notice } from "../status/ask-data";
 
 export type ChatPageProps = {
   chatId: string | null;
@@ -11,7 +12,7 @@ export type ChatPageProps = {
   requests: PendingDecision[];
   textOf: (id: string) => AskText;
   /** Why core refused an answer to a request. */
-  askNotice: string[];
+  askNotice: Notice[];
   onDecide: (id: string, outcome: PendingOutcome) => void;
   onGo: (page: string) => void;
   onOpenChat: (id: string) => void;

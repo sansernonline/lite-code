@@ -1,4 +1,5 @@
 /** The model's answer to one question: rounds of request and tool calls until it asks for no tool. */
+import { BAD_ARGUMENTS, CUT_BEFORE_RUN, LIMIT_REACHED, NOT_OFFERED, NOT_RECORDED, MAX_ROUNDS } from "./not-run";
 import { createAnswer, resumeChat } from "../providers/stream/answer";
 import { streamChat, type ChatDeps, type ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
@@ -11,13 +12,7 @@ import { CUT_SHORT } from "../obs/turn";
 import { refusedCall, runCall, type CallResult } from "../tools/run-call";
 import type { Step, TurnLog } from "./turn-log";
 
-export const MAX_ROUNDS = 25;
-const LIMIT_REACHED = `ครบ ${MAX_ROUNDS} รอบของคำถามนี้แล้ว จึงไม่ได้ทำ`;
-const CUT_BEFORE_RUN = "คำตอบของโมเดลถูกตัดก่อนจบ จึงไม่ได้ทำ";
-const NOT_RECORDED = "บันทึกลงเครื่องไม่ได้ จึงไม่ได้ทำ";
-const NOT_OFFERED = "ยังไม่เปิดให้โมเดลใช้เครื่องมือ จึงไม่ได้ทำ";
 export const ASKED_WITHOUT_TOOLS = "โมเดลขอใช้เครื่องมือซึ่งยังไม่เปิดให้ใช้ จึงหยุดคำตอบไว้ตรงนี้";
-const BAD_ARGUMENTS = "อาร์กิวเมนต์ไม่ใช่ JSON object ที่อ่านได้ จึงไม่ได้ทำ — ส่งคำสั่งเครื่องมือใหม่ให้ถูกรูปแบบ";
 export const NO_TOOL_SUPPORT = "โมเดลนี้เรียกเครื่องมือไม่ได้ จึงคุยต่อโดยไม่มีเครื่องมือ";
 // A crash or a closed window loses at most this much of an answer (NFR-REL-01).
 const SAVE_EVERY_MS = 1000;
@@ -181,10 +176,10 @@ export async function* toolLoop(input: LoopInput, request: CanonicalRequest): As
 const resultMessage = (
   id: string,
   callId: string,
-  { text, origin, state }: CallResult,
+  { text, origin, state, page }: CallResult,
 ): CanonicalMessage & { origin: ToolOrigin } => ({
   id,
   role: "tool",
   origin,
-  blocks: [{ type: "tool_result", callId, content: [{ type: "text", text }], ...(state && { state }) }],
+  blocks: [{ type: "tool_result", callId, content: [{ type: "text", text }], state, ...(page && { page }) }],
 });

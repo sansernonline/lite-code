@@ -1,5 +1,6 @@
 /** The unit tests' fake core (src/core/chat/fake-core.ts), running in the page, for the tool screens. */
 import { expect, type Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
 import type { FakeRound, fakeCore } from "../src/core/chat/fake-core";
 import type { GrantView, PendingRequest, Rule } from "../src/core/tools/commands";
 
@@ -14,6 +15,12 @@ export interface ToolSetup {
   grants?: Partial<GrantView>[];
   rules?: Rule[];
   isSandboxOff?: boolean;
+  /** Core's answer about setup, over one where setup helps. */
+  setupInfo?: { helps?: boolean; refusal?: string; uninstallRefusal?: string };
+  /** Filled here from core's own list. */
+  setupChanges?: string[][];
+  /** Every call is refused with this text. */
+  refusal?: string;
   /** Requests already waiting when the app opens. */
   pending?: Partial<PendingRequest>[];
 }
@@ -91,6 +98,7 @@ function install(setup: ToolSetup & { grantShape: object }) {
     fake.tools.rules = setup.rules ?? [];
     fake.tools.pending = setup.pending ?? [];
     fake.tools.call = (call: any) => {
+      if (setup.refusal) return { state: "denied", message: setup.refusal, page: "safe" };
       if (!setup.asks?.includes(call.name)) {
         const content = setup.result ?? "ผลของเครื่องมือ";
         return { state: "done", result: { origin: "tool_result", content, truncated: !!setup.isCut } };
@@ -144,6 +152,21 @@ function install(setup: ToolSetup & { grantShape: object }) {
       return { ...list, tools };
     }
     if (command === "tool_list") return toolList(args.conversationId);
+    if (command === "sandbox_setup_info")
+      return {
+        helps: true,
+        refusal: null,
+        uninstallRefusal: null,
+        changes: setup.setupChanges,
+        commands: setup.setupInfo?.refusal
+          ? null
+          : {
+              setup: "& 'C:\\Apps\\lite-code.exe' sandbox setup",
+              uninstall: "& 'C:\\Apps\\lite-code.exe' sandbox uninstall",
+            },
+        ...setup.setupInfo,
+      };
+    if (command === "sandbox_setup") setup.isSandboxOff = false;
     // Grants no page can draw, for as long as the flag stays up: the same list draws once it is down.
     if (command === "grant_list" && (window as any).isGrantListBroken)
       return new Proxy(answer as object[], {
@@ -179,8 +202,16 @@ function install(setup: ToolSetup & { grantShape: object }) {
 /** Longer than a screen ignores presses after the request under a button changes. */
 export const settle = (page: Page) => page.waitForTimeout(700);
 
+// The real words, so what is shot and tested is what core says.
+const CHANGES = [
+  ...readFileSync("src-tauri/src/sandbox_setup.rs", "utf8")
+    .split("pub const CHANGES")[1]
+    .split("\n];")[0]
+    .matchAll(/\("((?:[^"\\]|\\.)*)",\s*"((?:[^"\\]|\\.)*)"\s*,?\s*\)/g),
+].map(([, what, how]) => [what, how].map((text) => text.replaceAll("\\\\", "\\")));
+
 export async function toolCore(page: Page, setup: ToolSetup = {}) {
-  await page.addInitScript(install, { ...setup, grantShape: GRANT });
+  await page.addInitScript(install, { setupChanges: CHANGES, ...setup, grantShape: GRANT });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /วันนี้อยากให้ช่วยอะไร/ })).toBeVisible();
 }

@@ -1,5 +1,6 @@
 //! What a typed rule may name and what it covers (row 14a, N17 and N21). Lines are judged only.
 use super::*;
+use crate::policy::{ShellKind, UserInput, UserText};
 
 fn judged(line: &str, shell: ShellKind, rule: &str) -> Verdict {
     let mut config = PolicyConfig::with_caution(CautionLevel::AllowListed);
@@ -117,4 +118,33 @@ fn fr_exec_17_n21_a_path_rule_is_no_longer_than_a_screen_can_warn_about() {
     assert_eq!(added(path(260)), Ok(()));
     assert_eq!(added(path(261)).map_err(|e| e.code), Err("too_long"));
     assert_eq!(added(padded).map_err(|e| e.code), Err("too_long"));
+}
+
+/// D5: the level table's examples are what core itself says of them.
+#[test]
+fn d5_each_example_of_the_level_table_is_rated_its_level() {
+    let page = include_str!("../../../../src/ui/tools/PolicyChecks.tsx");
+    let table = page.split_once("const LEVELS = [").unwrap().1;
+    let table = table.split_once("];").unwrap().0;
+    let rows: Vec<Vec<&str>> = table
+        .lines()
+        .filter(|line| line.trim_start().starts_with('['))
+        .map(|line| line.split('"').skip(1).step_by(2).collect())
+        .collect();
+    assert_eq!(rows.len(), 4);
+
+    for (level, row) in (1..).zip(rows) {
+        let typed = UserText::typed(row[1].to_string(), UserInput::from_ui());
+        let tried =
+            crate::policy::command::simulate(&typed, ShellKind::Bash, &PolicyConfig::default());
+        let rated = serde_json::to_value(tried.deterministic_risk).unwrap();
+        let wanted = [
+            "read_only",
+            "reversible_change",
+            "irreversible_change",
+            "destructive",
+        ];
+
+        assert_eq!(rated, wanted[level - 1], "{}", row[1]);
+    }
 }

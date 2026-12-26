@@ -18,6 +18,7 @@ mod spec;
 mod state;
 mod web;
 
+pub(crate) use command::usable_rules;
 pub use events::report_cancelled;
 pub use state::Toolbox;
 

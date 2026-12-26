@@ -369,6 +369,7 @@ describe("NFR-SEC-01_key_goes_to_the_keychain_only", () => {
   it.each([
     ["duplicate_name", "ชื่อนี้ถูกใช้แล้ว"],
     ["refused_by_user", "ยกเลิกการเพิ่ม"],
+    ["ask_open", "ตอบหรือปิดหน้าต่างนั้นก่อน"],
     ["invalid_base_url", "https://"],
     ["db_failed", "db_failed"],
   ])("FR-CONN-01_a_%s_from_the_core_is_a_result_with_a_thai_message", async (code, text) => {

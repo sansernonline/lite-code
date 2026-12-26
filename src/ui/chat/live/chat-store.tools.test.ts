@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fakeCore } from "../../../core/chat/fake-core";
 import { createChats, retryOf } from "./chat-store";
 import { threadView } from "./thread-view";
+import { STOPPED_MIDWAY } from "../../../core/tools/run-call";
 import { expectSendable, group, read, setup } from "./tool-rig";
 
 vi.mock("../../../core/tools/offered", () => ({ ARE_TOOLS_OFFERED: true }));
@@ -199,6 +200,39 @@ describe("FR-TOOL-10_waiting_for_the_user", () => {
     fake.provider.script = [{ pieces: ["ต่อ"] }];
     await send("อีกข้อ");
     expectSendable(bodies()[1].messages);
+  });
+
+  it("goes on with what core brought back when a new setting released the request", async () => {
+    const { fake, chats, send, results } = setup();
+    waiting(fake);
+    const sending = send();
+    await vi.waitFor(() => expect(chats.tools.countFor()).toBe(1));
+
+    fake.tools.pending.length = 0;
+    fake.emit("pending:resolved", { pendingId: "p1", resolution: "approved" });
+    fake.emit("pending:outcome", {
+      pendingId: "p1",
+      outcome: { state: "done", result: { origin: "tool_result", content: "released run", truncated: false } },
+    });
+    await sending;
+
+    expect(results()).toEqual(["released run"]);
+    expect(chats.tools.approvals.isApproved("p1")).toBe(true);
+    await vi.waitFor(() => expect(chats.tools.countFor()).toBe(0));
+  });
+
+  it("does not call a released call not done when the stop comes before core's event", async () => {
+    const { fake, chats, send, results, stop } = setup();
+    waiting(fake);
+    // Core has let it go and it is running; the event saying so is still on its way.
+    fake.tools.decideRefusal = "คำขอนี้ตัดสินไปแล้ว (อนุญาตเมื่อ 10:00)";
+    const sending = send();
+    await vi.waitFor(() => expect(chats.tools.countFor()).toBe(1));
+
+    stop();
+    await sending;
+
+    expect(results()).toEqual([STOPPED_MIDWAY]);
   });
 
   it("ends the turn when the core says an emergency stop cancelled the request", async () => {

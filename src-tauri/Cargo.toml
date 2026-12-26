@@ -33,6 +33,8 @@ url = "2"
 # Row 6a (D129): the Windows sandbox's one-time setup needs the local-user, LSA, WFP, DPAPI and
 # Secondary Logon APIs; windows-sys is already in the tree through tauri, so nothing new downloads.
 [target.'cfg(windows)'.dependencies]
+# The folder box is a COM object (IFileOpenDialog), which windows-sys cannot call; in the tree via tauri.
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_Security",

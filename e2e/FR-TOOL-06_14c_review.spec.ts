@@ -237,7 +237,7 @@ test("FR-FS-02_without_a_chat_no_grant_can_end_with_the_chat", async ({ page }) 
   await goTo(page, "โฟลเดอร์และสิทธิ์ไฟล์");
 
   await expect(page.getByRole("row", { name: /erp/ }).getByRole("option", { name: "จบแชต" })).toHaveCount(0);
-  await expect(page.getByText("ดูที่หน้า คำขอที่รออนุมัติ")).toBeVisible();
+  await expect(page.getByText("ดูที่หน้า “คำขอที่รออนุมัติ”")).toBeVisible();
 });
 
 test("FR-TOOL-06_the_confirm_box_names_the_tool_in_words_and_has_square_buttons", async ({ page }) => {

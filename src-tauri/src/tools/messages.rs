@@ -26,6 +26,24 @@ pub const TOO_LARGE: &str = "ไฟล์หรือข้อความให
 pub const NO_INTERPRETER: &str =
     "ไม่พบตัวแปลภาษาที่ต้องใช้ในเครื่องนี้ (Python หรือ Node.js) — ติดตั้งแล้วเปิดแอปใหม่ Lite Code ไม่ดาวน์โหลดให้เอง";
 pub const CANCELLED: &str = "คำสั่งถูกหยุดแล้ว";
+pub const NO_EXIT_CODE: &str = "คำสั่งจบโดยไม่มีรหัสออก อาจทำไปแล้วบางส่วน — ตรวจผลก่อนรันใหม่";
+
+/// A run that had begun and was not seen to its end: stopped, or failed on the way out.
+pub fn cut_short(cause: Option<&crate::sandbox::Refusal>) -> String {
+    use crate::sandbox::Refusal;
+    let why = match cause {
+        None => "คำสั่งถูกหยุดระหว่างทำงาน".to_string(),
+        Some(Refusal::Io(e)) => format!("คำสั่งเริ่มแล้วแต่จบไม่เรียบร้อย ({e})"),
+        Some(_) => "คำสั่งเริ่มแล้วแต่บันทึกผลไม่ได้".to_string(),
+    };
+    format!("{why} อาจทำไปแล้วบางส่วน — ตรวจผลก่อนรันใหม่")
+}
+
+pub fn ran_unreported(cause: &str) -> String {
+    format!("ทำงานไปแล้วแต่ส่งผลกลับไม่ได้ อาจทำไปแล้ว ให้ตรวจก่อนสั่งซ้ำ (สาเหตุ: {cause})")
+}
+
+pub const NOT_RECORDED: &str = "บันทึกข้อมูลไม่ได้ — ปิดแล้วเปิดแอปใหม่";
 pub const STORE_FAILED: &str = "บันทึกข้อมูลไม่ได้ จึงไม่ทำงานนี้ — ปิดแล้วเปิดแอปใหม่";
 
 pub fn bad_arguments(tool: &str) -> String {
@@ -50,6 +68,14 @@ pub fn rule_warning(rule: &str) -> String {
     )
 }
 
+/// Why a listed rule no longer works; the list puts "ใช้ไม่ได้แล้ว" in front.
+pub const RULE_FOLDER_GONE: &str = "ไม่พบโฟลเดอร์หรือไฟล์นี้แล้ว · ลบรายการนี้";
+pub const RULE_POINTS_ELSEWHERE: &str = "ตอนนี้ชี้ไปที่อื่น · ลบรายการนี้";
+pub const RULE_NOT_LOCAL: &str = "เป็นเส้นทางเครือข่ายหรือเส้นทางที่ไม่เต็ม · ลบรายการนี้";
+pub const RULE_PROTECTED: &str = "อยู่ในตำแหน่งที่ระบบคุ้มครอง · ลบรายการนี้";
+pub const RULE_HOLDS_APP: &str =
+    "มีตัวโปรแกรม Lite Code อยู่ข้างใน หรืออยู่ในโฟลเดอร์ของโปรแกรม · ลบรายการนี้";
+pub const RULE_UNOPENABLE: &str = "เปิดเส้นทางนี้ไม่ได้ · ลบรายการนี้";
 pub const RULE_NOT_CONFIRMED: &str = "ยังไม่ได้เพิ่มรายการ — คำถามจะยังถามทุกครั้ง";
 
 pub const NETWORK_PATH: &str =
@@ -69,10 +95,10 @@ pub const GRANT_NOT_CONFIRMED: &str = "ไม่ได้ให้สิทธ�
 pub const GRANT_NOT_FOUND: &str = "ไม่พบสิทธิ์นี้ หรือหมดอายุ/ถูกเพิกถอนแล้ว — ให้สิทธิ์ใหม่";
 pub const UNKNOWN_WORKSPACE: &str = "ไม่พบพื้นที่ทำงานนี้ — เปิดแชตจากรายการแชตแล้วลองอีกครั้ง";
 pub const REVOKE_NOT_STORED: &str =
-    "เพิกถอนแล้วในตอนนี้ แต่บันทึกลงเครื่องไม่ได้ สิทธิ์อาจกลับมาเมื่อเปิดแอปใหม่ — ปิดแล้วเปิดแอปและตรวจที่ ไฟล์ที่อนุญาต";
+    "เพิกถอนแล้วในตอนนี้ แต่บันทึกลงเครื่องไม่ได้ สิทธิ์อาจกลับมาเมื่อเปิดแอปใหม่ — ปิดแล้วเปิดแอปและตรวจที่หน้า “โฟลเดอร์และสิทธิ์ไฟล์”";
 
 pub const GRANT_CHANGED: &str =
-    "สิทธิ์ของโฟลเดอร์นี้เปลี่ยนไประหว่างรอคำตอบ จึงไม่ได้บันทึก — ตรวจที่ ไฟล์ที่อนุญาต แล้วทำใหม่";
+    "สิทธิ์ของโฟลเดอร์นี้เปลี่ยนไประหว่างรอคำตอบ จึงไม่ได้บันทึก — ตรวจที่หน้า “โฟลเดอร์และสิทธิ์ไฟล์” แล้วทำใหม่";
 
 fn terms(grant: &crate::fs::Grant) -> (&'static str, &'static str) {
     use crate::fs::{GrantExpiry, GrantLevel};
@@ -102,7 +128,10 @@ pub fn grant_warning(
         false => "ส่งเนื้อหาให้โมเดลบนคลาวด์ได้",
     };
     let elsewhere = picked.map_or(String::new(), |picked| {
-        format!("\n\nที่คุณเลือกคือ {} ซึ่งพาไปยังโฟลเดอร์ด้านบน", picked.display())
+        format!(
+            "\n\nที่คุณเลือกคือ {} ซึ่งพาไปยังโฟลเดอร์ด้านบน",
+            crate::fs::plain(picked)
+        )
     });
     let replaced = old.map_or(String::new(), |old| {
         let (level, until) = terms(old);
@@ -115,10 +144,25 @@ pub fn grant_warning(
     format!(
         "ให้ agent เข้าถึงโฟลเดอร์นี้หรือไม่\n\n{}{elsewhere}\n\nสิทธิ์: {level}\nนาน: {until}\n{models}{replaced}\n\n\
          ถ้าคุณไม่ได้ขอเอง ให้ตอบ No",
-        grant.path.display()
+        crate::fs::plain(&grant.path)
     )
 }
 
 pub fn not_run(cause: &str) -> String {
     format!("{cause} — ไม่มีอะไรถูกเขียนหรือรัน")
+}
+
+/// The page a refusal of core's own sends the user to, by how it ends: every ending here is
+/// core's own words, so what a model or a command put in a text cannot choose the page.
+pub fn page_of(refusal: &str) -> Option<&'static str> {
+    use crate::sandbox::messages::{RUN_READ_ONLY, WRITE_READ_ONLY};
+    let ends = [
+        (RUN_READ_ONLY, "safe"),
+        (WRITE_READ_ONLY, "safe"),
+        (TOO_MANY_PENDING, "ask"),
+        ("ที่หน้า “โฟลเดอร์และสิทธิ์ไฟล์”", "files"),
+        ("ที่หน้า “กฎอนุญาตคำสั่ง”", "policy"),
+    ];
+    let found = ends.iter().find(|(end, _)| refusal.ends_with(end));
+    found.map(|(_, page)| *page)
 }

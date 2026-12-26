@@ -100,6 +100,34 @@ test("FR-TOOL-10_TC-TOOL-023_five_presses_run_the_call_once_and_say_it_is_decide
   await expect(thread(page)).toContainText("สวัสดีครับ");
   await thread(page).getByText("เขียนไฟล์", { exact: false }).first().click();
   await expect(thread(page).getByText("approved run")).toHaveCount(1);
+  // D168: your own repeat is told quietly, and the note leaves by itself.
+  await expect(page.getByRole("status").filter({ hasText: "คำขอนี้ตัดสินไปแล้ว" })).toHaveCount(0, {
+    timeout: 10_000,
+  });
+});
+
+test("FR-TOOL-10_TC-TOOL-023_the_repeat_note_is_neutral", async ({ page }) => {
+  await waiting(page);
+  await settle(page);
+  await card(page)
+    .getByRole("button", { name: "อนุญาต", exact: true })
+    .evaluate((button: HTMLElement) => {
+      for (let i = 0; i < 5; i++) button.click();
+    });
+  const note = page.getByText("คำขอนี้ตัดสินไปแล้ว");
+  await expect(note).toHaveCount(1);
+  await expect(note).not.toHaveClass(/warm/);
+});
+
+test("FR-TOOL-10_TC-TOOL-023_a_press_on_a_request_decided_elsewhere_warns_and_says_when", async ({ page }) => {
+  await waiting(page);
+  await settle(page);
+  await page.evaluate(() => {
+    window.__fake.fail.pending_decide = () => "คำขอนี้ตัดสินไปแล้ว (อนุญาตเมื่อ 10:00:00)";
+  });
+  await card(page).getByRole("button", { name: "อนุญาต", exact: true }).click();
+
+  await expect(page.getByText("คำขอนี้ตัดสินไปแล้ว (อนุญาตเมื่อ 10:00:00)")).toHaveClass(/warm/);
 });
 
 test("FR-TOOL-06_the_scope_chosen_is_the_scope_sent_and_a_refusal_is_shown_as_not_done", async ({ page }) => {

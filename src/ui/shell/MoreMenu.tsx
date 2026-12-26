@@ -35,7 +35,12 @@ export function MoreMenu({ os, current, onPick, onTheme, onClose }: Props) {
           aria-label="ค้นหาหน้า"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onEnter()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return;
+            // Closing moves the focus to the button that opens this menu, which the same key would press.
+            e.preventDefault();
+            onEnter();
+          }}
         />
         {emptyMessage && (
           <p className="hint" role="status">

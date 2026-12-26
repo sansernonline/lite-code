@@ -161,6 +161,34 @@ pub fn real(path: &str) -> Result<PathBuf, String> {
     real_with(path, read_link, |p| std::fs::canonicalize(p))
 }
 
+/// Where a write to `path` would land, through every link: the nearest folder that is there, by
+/// its real path, then what is not made yet. `None` when that cannot be told.
+pub(super) fn landing(path: &str) -> Option<String> {
+    let given = Path::new(path);
+    if !given.is_absolute() || !on_this_disk(given) || path.starts_with("//") {
+        return None;
+    }
+    // A wildcard may match a link, and which one is known only when it runs.
+    if path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(path)
+        .contains(['*', '?'])
+    {
+        return None;
+    }
+    let full = std::path::absolute(given).ok()?;
+    // Where `..` is not folded away first, what follows a link cannot be told from the text.
+    let climbs = full.components().any(|c| c == Component::ParentDir);
+    if climbs || !stays_local(&full, |p| std::fs::read_link(p).ok()) {
+        return None;
+    }
+    let there = full.ancestors().find(|p| p.symlink_metadata().is_ok())?;
+    let rest = full.strip_prefix(there).ok()?;
+    let mut landed = real(there.to_str()?).ok()?;
+    landed.extend(rest.components());
+    Some(landed.display().to_string())
+}
+
 pub(super) fn real_with(
     path: &str,
     read_link: impl Fn(&Path) -> Option<PathBuf>,
@@ -193,11 +221,5 @@ pub(super) fn real_with(
     if !on_this_disk(&real) {
         return Err(messages::NOT_ABSOLUTE.into());
     }
-    let text = real.to_string_lossy();
-    // Only a drive can lose the prefix: `\\?\Volume{…}` means nothing without it.
-    let plain = text.strip_prefix(r"\\?\");
-    Ok(match plain.filter(|p| p.as_bytes().get(1) == Some(&b':')) {
-        Some(plain) => PathBuf::from(plain),
-        None => real,
-    })
+    Ok(PathBuf::from(crate::fs::plain(&real)))
 }

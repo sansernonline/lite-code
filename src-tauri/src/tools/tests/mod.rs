@@ -141,7 +141,7 @@ fn done(outcome: Outcome) -> ToolResult {
 
 fn refusal(outcome: Outcome) -> String {
     match outcome {
-        Outcome::Denied { message } => message,
+        Outcome::Denied { message, .. } => message,
         other => panic!("expected a refusal, got {other:?}"),
     }
 }

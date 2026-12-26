@@ -30,10 +30,10 @@ describe("FR-OBS-01_TC-OBS-018_account_cannot_be_read_but_the_app_records_are_co
 
   it("shows the message and both buttons", () => {
     expect(html).toContain(
-      "อ่านยอดค่าใช้จ่ายไม่ได้ เพราะต่อบัญชี yolo1 ไม่ติด — งานที่กำลังทำไม่กระทบ แค่ตัวเลขยังไม่อัปเดต ลองเชื่อมอีกครั้ง หรือดูจากหน้าประวัติแทน",
+      "อ่านยอดค่าใช้จ่ายไม่ได้ เพราะต่อบัญชี yolo1 ไม่ติด — งานที่กำลังทำไม่กระทบ แค่ตัวเลขยังไม่อัปเดต ลองเชื่อมอีกครั้ง หรือดูจากหน้า “ประวัติงาน” แทน",
     );
     expect(html).toContain("ลองอีกครั้ง</button>");
-    expect(html).toContain("ดูจากหน้าประวัติ</button>");
+    expect(html).toContain("ดูจากหน้า “ประวัติงาน”</button>");
   });
 
   it("still lists all 5 requests with model, tokens, cost, TTFT and total time", () => {

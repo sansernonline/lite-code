@@ -14,6 +14,7 @@ pub const SE_GROUP_LOGON_ID: u32 = 0xC000_0000;
 pub const PROCESS_ACCESS_TOKEN: i32 = 9;
 
 pub const SE_FILE_OBJECT: i32 = 1;
+pub const OWNER_SECURITY_INFORMATION: u32 = 0x1;
 pub const DACL_SECURITY_INFORMATION: u32 = 0x4;
 pub const LABEL_SECURITY_INFORMATION: u32 = 0x10;
 pub const SDDL_REVISION_1: u32 = 1;
@@ -157,6 +158,8 @@ extern "system" {
     pub fn GetCurrentProcess() -> Handle;
     pub fn CloseHandle(handle: Handle) -> i32;
     pub fn LocalFree(memory: *mut c_void) -> *mut c_void;
+    pub fn CreateDirectoryW(name: *const u16, attributes: *const c_void) -> i32;
+    pub fn SetDefaultDllDirectories(flags: u32) -> i32;
     pub fn SetInformationJobObject(job: Handle, class: i32, info: *const c_void, len: u32) -> i32;
     pub fn GetFileInformationByHandle(file: Handle, info: *mut FileInformation) -> i32;
     pub fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;

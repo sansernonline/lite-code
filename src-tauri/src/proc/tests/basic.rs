@@ -36,5 +36,5 @@ fn fr_exec_01_tc_exec_033_runs_echo_writes_and_reads_a_file_and_lists_processes(
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].command, sleeper.line());
     assert!(listed[0].pid.is_some());
-    assert!(matches!(listed_run, Err(ExecError::Cancelled)));
+    assert!(matches!(listed_run, Err(ExecError::CutShort(None))));
 }

@@ -92,3 +92,11 @@ export function decisionOf(request: PendingRequest): PendingDecision {
 /** TC-TOOL-019, the same words core refuses with. */
 export const ALWAYS_REFUSED =
   "เครื่องมือนี้เขียนไฟล์หรือรันคำสั่ง — ระบบอนุญาตเสมอได้เฉพาะรายเส้นทางที่คุณพิมพ์เอง ดูวิธีที่ “ไม่ต้องถามเส้นทางนี้อีก”";
+
+const TITLE_CHARS = 30;
+
+/** A chat title put between our quotes: short, and unable to close them. */
+export function quotedTitle(title: string) {
+  const chars = Array.from(visible(title).replace(/["“”„‟«»]/g, "'"));
+  return chars.length > TITLE_CHARS ? `${chars.slice(0, TITLE_CHARS).join("")}…` : chars.join("");
+}

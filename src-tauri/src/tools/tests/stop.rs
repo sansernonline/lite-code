@@ -85,3 +85,54 @@ fn nfr_perf_s8_a_search_holds_no_store_lock_and_the_stop_ends_it() {
 
     assert_eq!(refusal(outcome), STOPPED_REQUEST);
 }
+
+#[test]
+fn r2_a_command_cut_at_its_time_limit_is_not_done() {
+    let rig = Rig::new("cuttime");
+    let mut args = shell("ping -n 30 127.0.0.1 > nul");
+    args["timeoutSeconds"] = json!(1);
+
+    let result = rig.approve(rig.call("r", Func::Shell, args));
+
+    assert!(result.unfinished && !result.is_error, "{result:?}");
+    assert!(
+        result.content.contains("อาจทำไปแล้วบางส่วน"),
+        "{}",
+        result.content
+    );
+}
+
+#[test]
+fn r2_a_command_stopped_midway_may_have_done_part_of_its_work() {
+    let rig = Rig::new("cutstop");
+    let line = shell("ping -n 30 127.0.0.1 > nul");
+    let id = pending_id(rig.call("r", Func::Shell, line));
+
+    let outcome = std::thread::scope(|s| {
+        let running = s.spawn(|| rig.decide(&id, Answer::Approve, Scope::ThisCall));
+        while rig.runner.processes().is_empty() {
+            assert!(!running.is_finished(), "the command did not start");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        rig.runner.stop(rig.runner.processes()[0].run_id);
+        running.join().unwrap()
+    });
+
+    let result = done(outcome.unwrap());
+    assert!(result.unfinished, "{result:?}");
+    assert!(
+        result.content.contains("อาจทำไปแล้วบางส่วน"),
+        "{}",
+        result.content
+    );
+}
+
+#[test]
+fn r2_a_command_that_exits_is_finished_whatever_its_code() {
+    let rig = Rig::new("cutnone");
+
+    let result = rig.approve(rig.call("r", Func::Shell, shell("exit 3")));
+
+    assert!(!result.unfinished, "{result:?}");
+}

@@ -489,13 +489,18 @@ fn layer2_deny(
     if let Some((category, _)) = a.hard_deny {
         return Some(hard(d, category));
     }
-    if let Some((class, path)) = &a.protected_write {
+    // As typed, or where a link would carry it.
+    let typed = a
+        .protected_write
+        .as_ref()
+        .map(|(class, path)| (*class, path));
+    if let Some((class, path)) = typed.or_else(|| config.carried_into_protected(&a.writes)) {
         // FR-EXEC-19: agents and skills never edit Lite Code's own security settings, by any tool.
-        if *class == ProtectedClass::LiteCodeConfig && req.caller.actor != ActorType::User {
+        if class == ProtectedClass::LiteCodeConfig && req.caller.actor != ActorType::User {
             return Some(hard(d, HardDeny::SecurityConfig));
         }
-        d.protected = Some(*class);
-        d.rule_id = Some(format!("protected.{}", serde_json_name(class)));
+        d.protected = Some(class);
+        d.rule_id = Some(format!("protected.{}", serde_json_name(&class)));
         return Some((DenyReason::ProtectedPath, messages::protected_write(path)));
     }
     let rule = config.denied_by(a, req.shell)?;

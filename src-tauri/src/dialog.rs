@@ -3,16 +3,37 @@
 /// One question at a time: the web view cannot bury the user in dialogs until one gets a Yes.
 static ASKING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Said when a second window of ours is asked for.
+pub const ALREADY_ASKING: &str = "มีหน้าต่างของ Lite Code เปิดค้างอยู่ — ตอบหรือปิดหน้าต่างนั้นก่อน แล้วลองใหม่";
+
 /// `confirm_over`, answered "no" while another such question is open.
 pub fn ask_one(owner: isize, text: &str) -> bool {
-    one_question(|| confirm_over(owner, text))
+    one_question(|| confirm_over(owner, text)).unwrap_or(false)
 }
 
-fn one_question(ask: impl FnOnce() -> bool) -> bool {
-    let Ok(_only) = ASKING.try_lock() else {
-        return false;
-    };
-    ask()
+/// Runs `work`, whose question goes through the closure it is given. A question that cannot be
+/// shown, another being open, ends in `busy` and not in a "no" nobody gave.
+pub fn with_question<T, E>(
+    owner: isize,
+    busy: E,
+    work: impl FnOnce(&mut dyn FnMut(&str) -> bool) -> Result<T, E>,
+) -> Result<T, E> {
+    let mut is_unshown = false;
+    let done = work(&mut |text| {
+        let answer = one_question(|| confirm_over(owner, text));
+        is_unshown |= answer.is_none();
+        answer.unwrap_or(false)
+    });
+    match is_unshown {
+        true => Err(busy),
+        false => done,
+    }
+}
+
+/// `None` when another question is open.
+fn one_question(ask: impl FnOnce() -> bool) -> Option<bool> {
+    let _only = ASKING.try_lock().ok()?;
+    Some(ask())
 }
 
 /// `true` only on an explicit Yes; No is the default button.
@@ -56,14 +77,30 @@ mod tests {
     use super::*;
 
     #[test]
-    fn fr_exec_17_s7_a_second_question_is_not_shown_while_one_is_open() {
-        let mut second = None;
+    fn d13_every_question_of_the_apps_commands_belongs_to_its_window() {
+        let sources = [
+            include_str!("tools/command.rs"),
+            include_str!("providers/commands.rs"),
+            include_str!("sandbox_setup.rs"),
+        ];
+
+        for source in sources {
+            assert!(!source.contains("ask_one(0") && !source.contains("_over(0"));
+        }
+    }
+
+    /// One test: the two halves share the one-question lock. While it is held no box is drawn.
+    #[test]
+    fn fr_exec_17_s7_a_second_question_is_not_shown_and_not_taken_for_a_no() {
+        let (mut second, mut done) = (None, None);
 
         let first = one_question(|| {
             second = Some(one_question(|| true));
+            done = Some(with_question(0, "busy", |ask| Ok(ask("x"))));
             true
         });
 
-        assert_eq!((first, second), (true, Some(false)));
+        assert_eq!((first, second), (Some(true), Some(None)));
+        assert_eq!(done, Some(Err("busy")));
     }
 }

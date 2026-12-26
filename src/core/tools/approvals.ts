@@ -28,11 +28,17 @@ export function createApprovals(tools: Pick<Tools, "decide">) {
       early.delete(pendingId);
       return Promise.resolve(outcome);
     },
+    /** Core approved it itself: the setting it asked under changed. */
+    allowed(pendingId: string) {
+      approved.add(pendingId);
+      if (approved.size > KEEP_EARLY) approved.delete(approved.keys().next().value!);
+    },
+    /** What core brought back for a request it let go by itself. */
+    answered: settle,
     /** Only an approval lets a request run, and this is the one way to give one. */
     isApproved: (pendingId: string) => approved.has(pendingId),
     async decide(pendingId: string, decision: "approve" | "reject", scope: ApprovalScope) {
-      if (decision === "approve") approved.add(pendingId);
-      if (approved.size > KEEP_EARLY) approved.delete(approved.keys().next().value!);
+      if (decision === "approve") this.allowed(pendingId);
       const { outcome } = await tools.decide(pendingId, decision, scope);
       settle(pendingId, outcome);
       return outcome;

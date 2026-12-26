@@ -1,6 +1,7 @@
 //! FR-SBX-05: where a write may land, checked on the real file system when the file is opened.
 use super::backend::{BlockKind, Blocked, WriteError};
 use super::vcs::{hooks_setting, work_tree_top};
+use crate::fs::plain;
 use crate::policy::{protected_class, ProtectedClass};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -185,6 +186,10 @@ impl WriteRoots {
             .iter()
             .map(|r| r.canonicalize())
             .collect::<io::Result<_>>()?;
+        if roots.iter().any(|root| crate::app_folder::overlaps(root)) {
+            let refused = crate::app_folder::RUN_REFUSED;
+            return Err(io::Error::new(io::ErrorKind::InvalidInput, refused));
+        }
         let git_dirs = roots.iter().flat_map(|r| git_dirs(r)).collect();
         let config_files: Vec<PathBuf> = roots.iter().flat_map(|r| included_configs(r)).collect();
         let hook_dirs = roots
@@ -588,10 +593,4 @@ fn resolve(path: &Path) -> io::Result<PathBuf> {
     }
     let real = existing.canonicalize()?;
     Ok(missing.iter().rev().fold(real, |p, part| p.join(part)))
-}
-
-/// Without the Windows `\\?\` prefix that `canonicalize` adds, the form the policy path rules read.
-fn plain(path: &Path) -> String {
-    let text = path.to_string_lossy();
-    text.strip_prefix(r"\\?\").unwrap_or(&text).to_string()
 }

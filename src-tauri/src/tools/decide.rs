@@ -1,12 +1,23 @@
 //! The user's answer to a pending request. The model has no way to reach this.
 use super::command::Summary;
-use super::engine::{denied, Answer, ApprovalPolicy, Approved, Call, Host, Outcome, Scope};
+use super::engine::{denied, Answer, ApprovalPolicy, Approved, Call, Gate, Host, Outcome, Scope};
 use super::messages;
+use super::spec::Func;
 use super::state::{Closed, Pending, Toolbox};
 use crate::policy::ActorType;
 use crate::proc::messages::STOPPED_REQUEST;
 use crate::store::AuditEntry;
 use serde_json::json;
+
+fn call_of(pending: &Pending) -> Call {
+    Call {
+        conversation_id: pending.conversation_id.clone(),
+        run_id: pending.run_id.clone(),
+        call_id: pending.call_id.clone(),
+        name: pending.func.name().into(),
+        args: pending.args.clone(),
+    }
+}
 
 impl Toolbox {
     #[cfg(test)]
@@ -62,18 +73,69 @@ impl Toolbox {
             return Ok(denied(messages::TOOL_OFF));
         }
         self.remember(host, pending, scope)?;
-        let call = Call {
-            conversation_id: pending.conversation_id.clone(),
-            run_id: pending.run_id.clone(),
-            call_id: pending.call_id.clone(),
-            name: pending.func.name().into(),
-            args: pending.args.clone(),
-        };
+        let call = call_of(pending);
         let approved = Approved {
             pending_id: pending.pending_id.clone(),
             by_user: true,
         };
         Ok(self.execute(host, &call, &pending.input, approved))
+    }
+
+    /// FR-TOOL-07: a new "always" reaches the requests already waiting. Each is judged again,
+    /// oldest first and one at a time, since what one brings back can make the next ask. `taken`
+    /// runs once a request is closed, `done` with what it brought back.
+    pub fn judge_again(
+        &self,
+        host: Host,
+        tool_key: &str,
+        mut taken: impl FnMut(&Pending),
+        mut done: impl FnMut(&Pending, Outcome),
+    ) {
+        let Some(func) = Func::parse(tool_key) else {
+            return;
+        };
+        if self.policy_of(&host.db(), func) != ApprovalPolicy::AllowAlways {
+            return;
+        }
+        let waiting = self.pending(None).into_iter().filter(|p| p.func == func);
+        for pending in waiting {
+            let Some((pending, call, approved)) = self.release(host, &pending) else {
+                continue;
+            };
+            taken(&pending);
+            let outcome = match self.record_decision(host, &pending, "allowed_by_setting") {
+                Ok(()) => self.execute(host, &call, &pending.input, approved),
+                Err(e) => denied(messages::not_run(&e)),
+            };
+            done(&pending, outcome);
+        }
+    }
+
+    /// Takes the request off the queue if nothing asks about it any more. Anything that cannot be
+    /// looked at keeps it waiting.
+    fn release(&self, host: Host, pending: &Pending) -> Option<(Pending, Call, Approved)> {
+        let chat = &pending.conversation_id;
+        if self.is_off(host, chat, pending.func.group()).ok()? {
+            return None;
+        }
+        let call = call_of(pending);
+        let gate = self.gate(host, &call, pending.func, &pending.input);
+        let Gate::Go(mut approved) = gate.ok()?.ok()? else {
+            return None;
+        };
+        let preflight = self.preflight(host, chat, &pending.input);
+        if preflight.ok()?.is_some() {
+            return None;
+        }
+        let at = host.db().local_time().ok()?;
+        let mut state = self.state();
+        // Under the lock the emergency stop closes requests with.
+        if host.runner.is_halted() {
+            return None;
+        }
+        let taken = state.close(&pending.pending_id, Closed::Approved(at))?;
+        approved.pending_id = taken.pending_id.clone();
+        Some((taken, call, approved))
     }
 
     fn take(&self, id: &str, answer: Answer, scope: Scope, at: String) -> Result<Pending, String> {
@@ -129,10 +191,10 @@ impl Toolbox {
             actor_ref: None,
             action: format!("tool_{verdict}"),
             target: Some(pending.title.clone()),
-            result: if verdict == "approved" {
-                "ok"
-            } else {
+            result: if verdict == "rejected" {
                 "rejected"
+            } else {
+                "ok"
             },
             command_request_id: Some(pending.pending_id.clone()),
             device_id: None,

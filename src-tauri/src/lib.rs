@@ -1,3 +1,4 @@
+mod app_folder;
 mod chat;
 mod data;
 mod dialog;
@@ -9,6 +10,7 @@ pub mod policy;
 pub mod proc;
 pub mod providers;
 pub mod sandbox;
+mod sandbox_setup;
 mod startup;
 pub mod store;
 mod tools;
@@ -62,6 +64,8 @@ pub fn run() {
             tools::command::policy_rule_list,
             tools::command::policy_rule_upsert,
             tools::command::policy_rule_delete,
+            sandbox_setup::sandbox_setup_info,
+            sandbox_setup::sandbox_setup,
             chat::conversation_list,
             chat::conversation_create,
             chat::message_list,

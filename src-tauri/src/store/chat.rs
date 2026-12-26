@@ -95,8 +95,9 @@ enum Block {
     ToolResult {
         call_id: String,
         content: Vec<ResultPart>,
-        /// Left out of a call that was done.
+        /// Every result stored from now on has one; a row without is from before.
         state: Option<ResultState>,
+        page: Option<String>,
     },
 }
 
@@ -104,8 +105,11 @@ enum Block {
 #[serde(rename_all = "snake_case")]
 #[allow(dead_code)]
 enum ResultState {
+    Done,
     Refused,
     Failed,
+    /// It may have run: nobody knows.
+    Unknown,
 }
 
 #[derive(Deserialize)]
@@ -237,11 +241,11 @@ fn answer_calls_of(
     for call_id in calls.into_iter().filter(|c| !answered.contains(c)) {
         let sql = "SELECT EXISTS (SELECT 1 FROM started_calls WHERE conversation_id = ?1 AND call_id = ?2)";
         let has_started = conn.query_row(sql, [conversation_id, &call_id], |r| r.get(0))?;
-        let text = match has_started || how == Interrupted::InAnArchive {
-            true => MAY_HAVE_RUN,
-            false => NOT_RUN,
+        let (text, state) = match has_started || how == Interrupted::InAnArchive {
+            true => (MAY_HAVE_RUN, "unknown"),
+            false => (NOT_RUN, "refused"),
         };
-        let content = json!([{ "type": "tool_result", "callId": call_id,
+        let content = json!([{ "type": "tool_result", "callId": call_id, "state": state,
             "content": [{ "type": "text", "text": text }] }]);
         let id = new_id();
         // The time of what it follows: it stays there even if the chat went on.
@@ -527,7 +531,10 @@ impl Store {
     pub fn save_tool_result(&self, turn_id: &str, content_json: &str, origin: &str) -> Result<()> {
         check_id(turn_id)?;
         let results = blocks(content_json)?;
-        if !is_well_placed("tool", origin, &results) {
+        let has_state = results
+            .iter()
+            .all(|b| matches!(b, Block::ToolResult { state: Some(_), .. }));
+        if !has_state || !is_well_placed("tool", origin, &results) {
             return Err(StoreError::InvalidRecord);
         }
         let tx = self.conn.unchecked_transaction()?;

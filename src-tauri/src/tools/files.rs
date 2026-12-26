@@ -1,5 +1,5 @@
 //! The file tool: reads through `fs::FileAccess`, writes through `proc::Runner`.
-use super::engine::{denied, failed, now_ms, Approved, Call, Host, Outcome};
+use super::engine::{denied, failed, files_failed, now_ms, Approved, Call, Host, Outcome};
 use super::exec::{fs_message, Raw};
 use super::input::real;
 use super::messages;
@@ -21,8 +21,8 @@ impl Toolbox {
         self.in_session(host, &call.conversation_id, None, |s| {
             self.files.check_send(s, path, DataRoute::Cloud)
         })
-        .map_err(|e| failed(fs_message(e)))?;
-        let masked = load_for(path, DataRoute::Cloud).map_err(|e| failed(fs_message(e)))?;
+        .map_err(files_failed)?;
+        let masked = load_for(path, DataRoute::Cloud).map_err(files_failed)?;
         Ok(Raw::file(path, masked.text))
     }
 
@@ -32,7 +32,7 @@ impl Toolbox {
                 self.files.cloud_allowed(s, path)?;
                 self.files.list(s, path)
             })
-            .map_err(|e| failed(fs_message(e)))?;
+            .map_err(files_failed)?;
         let names: Vec<String> = entries
             .iter()
             .filter_map(|p| Some(p.file_name()?.to_string_lossy().into_owned()))
@@ -50,7 +50,7 @@ impl Toolbox {
         self.in_session(host, &call.conversation_id, None, |s| {
             self.files.check_search(s, path, query, DataRoute::Cloud)
         })
-        .map_err(|e| failed(fs_message(e)))?;
+        .map_err(files_failed)?;
         let wanted = Query {
             conversation: Some(&call.conversation_id),
             now: now_ms(),
@@ -71,7 +71,7 @@ impl Toolbox {
             .scan(&wanted, SearchLimits::default(), &is_stopped)
             .map_err(|e| match host.runner.is_halted() {
                 true => denied(fs_message(e)),
-                false => failed(fs_message(e)),
+                false => files_failed(e),
             })?;
         let lines: Vec<String> = found
             .hits

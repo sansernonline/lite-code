@@ -19,6 +19,6 @@ export function resumeItem(item: WorkItem, expiredFolder: string | null): { item
   if (expiredFolder === null) return { item: { ...item, status: "running" }, message: null };
   return {
     item,
-    message: `ทำต่อไม่ได้ทันที: สิทธิ์โฟลเดอร์ ${expiredFolder} หมดอายุ — ให้สิทธิ์ใหม่ที่หน้าโฟลเดอร์แล้วกดทำต่อ`,
+    message: `ทำต่อไม่ได้ทันที: สิทธิ์โฟลเดอร์ ${expiredFolder} หมดอายุ — ให้สิทธิ์ใหม่ที่หน้า “โฟลเดอร์และสิทธิ์ไฟล์” แล้วกดทำต่อ`,
   };
 }

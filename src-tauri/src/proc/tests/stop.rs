@@ -1,6 +1,10 @@
 //! TC-EXEC-023, 047, TC-NFR-030, 056 and `resume_all`.
 use super::*;
+use crate::proc::Stop;
 use crate::sandbox::Refusal;
+use crate::sandbox::{
+    Confinement, Mechanism, Profile, SandboxBackend, SandboxStatus, Step, WriteError,
+};
 use crate::store::tests::{MemoryStore, TempDir};
 use crate::store::Store;
 use std::sync::{mpsc, Mutex};
@@ -54,7 +58,7 @@ fn fr_exec_16_tc_exec_023_emergency_stop_ends_three_agents_within_2_s() {
     assert_eq!((report.stopped_runs, report.still_running), (3, 0));
     assert!(results
         .iter()
-        .all(|r| matches!(r, Err(ExecError::Cancelled))));
+        .all(|r| matches!(r, Err(ExecError::CutShort(None)))));
     assert_eq!(sleepers.iter().map(Sleeper::left_running).sum::<usize>(), 0);
     assert!(file == "old temp=0" || file == "whole temp=0", "{file}");
 }
@@ -73,7 +77,7 @@ fn fr_exec_16_tc_exec_047_stop_pressed_on_another_screen_ends_the_hung_command()
         hung.join().unwrap()
     });
 
-    assert!(matches!(result, Err(ExecError::Cancelled)));
+    assert!(matches!(result, Err(ExecError::CutShort(None))));
     assert!(runner.processes().is_empty());
     assert_eq!(sleeper.left_running(), 0);
     assert!(wired.contains("proc::command::emergency_stop"));
@@ -170,7 +174,7 @@ fn nfr_rel_06_tc_nfr_056_emergency_stop_with_one_agent_within_2_s() {
     let after_resume = answer_open_approval();
 
     assert!(took < TWO_SECONDS, "took {took:?}");
-    assert!(matches!(result, Err(ExecError::Cancelled)));
+    assert!(matches!(result, Err(ExecError::CutShort(None))));
     assert_eq!(sleeper.left_running(), 0);
     let message = open_request.unwrap_err().message();
     assert_eq!(message.as_deref(), Some(messages::STOPPED_REQUEST));
@@ -252,4 +256,53 @@ fn uc_exec_040_stop_still_holds_when_the_audit_log_is_not_open() {
 
     assert!(stopped.unwrap_err().starts_with(messages::STOPPED_ALL_DONE));
     assert!(matches!(next, Err(ExecError::Halted)));
+}
+
+/// A backend whose run fails after the command has started, as a failed scan after it does.
+struct BreaksAfterStart(FakeBackend);
+
+impl SandboxBackend for BreaksAfterStart {
+    fn mechanism(&self) -> Option<Mechanism> {
+        self.0.mechanism()
+    }
+    fn status(&self) -> SandboxStatus {
+        self.0.status()
+    }
+    fn spawn_stoppable(
+        &self,
+        command: &CommandSpec,
+        profile: &Profile,
+        confinement: Confinement,
+        stop: &Stop,
+    ) -> std::io::Result<Run> {
+        self.0
+            .spawn_stoppable(command, profile, confinement, stop)?;
+        Err(std::io::Error::other("the scan after the run failed"))
+    }
+    fn write_file(&self, path: &Path, text: &str, profile: &Profile) -> Result<(), WriteError> {
+        self.0.write_file(path, text, profile)
+    }
+    fn probe(&self, steps: &[Step], profile: &Profile, c: Confinement) -> std::io::Result<Run> {
+        self.0.probe(steps, profile, c)
+    }
+}
+
+#[test]
+fn r2_a_run_that_fails_after_it_started_is_cut_short_not_refused() {
+    let world = World::new("cut-broke");
+    let backend = BreaksAfterStart(FakeBackend::default());
+    let runner = runner();
+    let mut launcher = world.launcher(&backend);
+
+    let result = runner.run_command(
+        &mut launcher,
+        approved(QUICK, "p-broke"),
+        &spec(&world, QUICK, MAX_WAIT),
+        "job-1",
+    );
+
+    assert!(
+        matches!(result, Err(ExecError::CutShort(Some(_)))),
+        "{result:?}"
+    );
 }

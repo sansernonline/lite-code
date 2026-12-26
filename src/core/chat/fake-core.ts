@@ -36,6 +36,8 @@ export interface FakeTools {
   list: ToolList | null;
   call: (call: ToolCall) => ToolOutcome | Promise<ToolOutcome>;
   pending: PendingRequest[];
+  /** What `pending_decide` refuses with, when set. */
+  decideRefusal: string;
   rules: Rule[];
   grants: GrantView[];
 }
@@ -79,6 +81,8 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   data_export_all: [],
   data_import_archive: ["mode"],
   emergency_stop: [],
+  sandbox_setup_info: [],
+  sandbox_setup: [],
 };
 
 const sse = (data: unknown) => `data: ${typeof data === "string" ? data : JSON.stringify(data)}\n\n`;
@@ -117,6 +121,7 @@ export function fakeCore() {
     list: null,
     call: () => ({ state: "done", result: { origin: "tool_result", content: "ok", truncated: false } }),
     pending: [],
+    decideRefusal: "",
     rules: [],
     grants: [],
   };
@@ -216,6 +221,7 @@ export function fakeCore() {
     },
     pending_list: () => structuredClone(tools.pending),
     pending_decide: (a) => {
+      if (tools.decideRefusal) throw tools.decideRefusal;
       const request = tools.pending.find((p) => p.pendingId === a.pendingId);
       if (!request) throw "คำขอนี้ตัดสินไปแล้ว";
       tools.pending.splice(tools.pending.indexOf(request), 1);

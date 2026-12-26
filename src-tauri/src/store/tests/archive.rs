@@ -728,4 +728,5 @@ fn nfr_rel_01_an_open_call_from_a_file_is_never_said_not_to_have_run() {
     let rows = b.store.chat_messages(&id).unwrap();
     assert_eq!(rows.len(), 3);
     assert!(rows[2].content_json.contains("อาจทำไปแล้ว"));
+    assert!(rows[2].content_json.contains(r#""state":"unknown""#));
 }

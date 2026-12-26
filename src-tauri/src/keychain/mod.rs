@@ -46,4 +46,6 @@ pub trait SecretStore {
 }
 
 #[cfg(test)]
+pub(crate) mod test_keychain;
+#[cfg(test)]
 mod tests;

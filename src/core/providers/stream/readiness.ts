@@ -44,6 +44,6 @@ interface ModelChoice {
 export function switchModel<T extends { model: ModelChoice }>(conversation: T, next: ModelChoice) {
   if (!isUnusable(next.connection)) return { conversation: { ...conversation, model: next }, refusal: null };
   const label = MODEL_STATUS_LABEL[next.connection.status];
-  const refusal = `สลับไป ${next.name} ไม่ได้ตอนนี้: ${label} — ยังใช้ ${conversation.model.name} ต่อได้ หรือเปิดหน้าการเชื่อมต่อเพื่อแก้`;
+  const refusal = `สลับไป ${next.name} ไม่ได้ตอนนี้: ${label} — ยังใช้ ${conversation.model.name} ต่อได้ หรือเปิดหน้า “การเชื่อมต่อ (API key)” เพื่อแก้`;
   return { conversation, refusal };
 }

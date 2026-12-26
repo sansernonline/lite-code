@@ -28,39 +28,62 @@ pub fn pick_folder(_owner: isize) -> Result<Option<PathBuf>, &'static str> {
     Ok(None)
 }
 
+/// The Explorer box with its path field, set to choose a folder.
+#[cfg(windows)]
+fn folder_box() -> windows::core::Result<windows::Win32::UI::Shell::IFileOpenDialog> {
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_NOCHANGEDIR, FOS_PICKFOLDERS,
+    };
+    // SAFETY: plain COM calls on the object just made, on the thread that made it.
+    unsafe {
+        let dialog: IFileOpenDialog =
+            CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+        let options = dialog.GetOptions()?;
+        dialog.SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_NOCHANGEDIR)?;
+        dialog.SetTitle(windows::core::w!("เลือกโฟลเดอร์ที่จะให้ Lite Code เข้าถึง"))?;
+        Ok(dialog)
+    }
+}
+
+#[cfg(windows)]
+fn choose_folder(owner: isize) -> windows::core::Result<Option<PathBuf>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows::core::HRESULT;
+    use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
+    use windows::Win32::System::Com::CoTaskMemFree;
+    use windows::Win32::UI::Shell::SIGDN_FILESYSPATH;
+    let dialog = folder_box()?;
+    // SAFETY: `owner` is the app's window or zero; the name is freed once, after it is copied.
+    unsafe {
+        match dialog.Show(Some(HWND(owner as _))) {
+            Err(e) if e.code() == HRESULT::from_win32(ERROR_CANCELLED.0) => return Ok(None),
+            shown => shown?,
+        }
+        let name = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+        let path = std::ffi::OsString::from_wide(name.as_wide()).into();
+        CoTaskMemFree(Some(name.0 as _));
+        Ok(Some(path))
+    }
+}
+
 #[cfg(windows)]
 fn show_folders(owner: isize) -> Result<Option<PathBuf>, &'static str> {
-    use windows_sys::Win32::System::Com::{
-        CoInitializeEx, CoTaskMemFree, CoUninitialize, COINIT_APARTMENTTHREADED,
-    };
-    use windows_sys::Win32::UI::Shell::{
-        SHBrowseForFolderW, SHGetPathFromIDListEx, BIF_NEWDIALOGSTYLE, BIF_RETURNONLYFSDIRS,
-        BROWSEINFOW,
-    };
-    let title: Vec<u16> = "เลือกโฟลเดอร์ที่จะให้ Lite Code เข้าถึง\0"
-        .encode_utf16()
-        .collect();
-    let mut path = vec![0u16; PATH_UNITS];
-    // SAFETY: `title` is NUL-terminated and lives until the call returns, `path` is given with its
-    // size, a zeroed BROWSEINFOW is the documented empty value and the item list is freed once.
-    let is_read = unsafe {
-        CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
-        let mut request: BROWSEINFOW = std::mem::zeroed();
-        request.hwndOwner = owner as _;
-        request.lpszTitle = title.as_ptr();
-        request.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
-        let chosen = SHBrowseForFolderW(&request);
-        let is_read = (!chosen.is_null())
-            .then(|| SHGetPathFromIDListEx(chosen, path.as_mut_ptr(), PATH_UNITS as u32, 0) != 0);
-        CoTaskMemFree(chosen as _);
-        CoUninitialize();
-        is_read
-    };
-    match is_read {
-        None => Ok(None),
-        Some(false) => Err("dialog_failed"),
-        Some(true) => outcome(1, 0, &path),
+    in_apartment(|| choose_folder(owner).map_err(|_| "dialog_failed"))
+}
+
+/// COM objects made by `work` are gone before the apartment closes.
+#[cfg(windows)]
+fn in_apartment<T>(work: impl FnOnce() -> T) -> T {
+    use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
+    // SAFETY: paired on this thread.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
+    let done = work();
+    // SAFETY: as above.
+    unsafe { CoUninitialize() };
+    done
 }
 
 /// What the box left behind: a zero `chosen` with no error is the user closing it.
@@ -145,6 +168,18 @@ fn pick(_is_save: bool, _owner: isize) -> Result<Option<PathBuf>, &'static str> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Made and asked for its settings only: it is never shown here.
+    #[cfg(windows)]
+    #[test]
+    fn d10_the_folder_box_is_the_explorer_one_that_picks_folders() {
+        use windows::Win32::UI::Shell::{FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS};
+
+        // SAFETY: a query on the object just made.
+        let options = in_apartment(|| unsafe { folder_box().unwrap().GetOptions().unwrap() });
+
+        assert!(options.contains(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM));
+    }
 
     #[test]
     fn fr_data_02_a_path_that_does_not_fit_is_an_error_not_a_cancel() {

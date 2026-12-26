@@ -397,11 +397,7 @@ fn fr_fs_01_s29_the_warning_names_the_real_folder_of_a_link_a_drive_and_home() {
     let shown = rig.warnings(&assets);
     assert_eq!(shown.len(), 1);
     let real = std::fs::canonicalize(&target).unwrap();
-    assert!(
-        shown[0].contains(&real.display().to_string()),
-        "{}",
-        shown[0]
-    );
+    assert!(shown[0].contains(&crate::fs::plain(&real)), "{}", shown[0]);
     assert!(
         shown[0].contains(&assets.display().to_string()),
         "{}",
@@ -644,4 +640,83 @@ fn nfr_rel_01_r2_core_notes_a_call_as_started_only_when_it_runs() {
     done(rig.call("r", Func::Read, at(&file)));
 
     assert_eq!(started(), 1);
+}
+
+#[test]
+fn d9_no_verbatim_prefix_in_what_a_person_reads_of_a_grant() {
+    let rig = Rig::bare("d9");
+    let folder = std::fs::canonicalize(&rig.ws.0).unwrap();
+    let mut wanted = wanted(GrantLevel::RwNoask, GrantExpiry::UntilRevoked);
+    wanted.conversation_id = Some(rig.chat.clone());
+    let mut asked = String::new();
+
+    let made = rig.tools.grant_create(
+        rig.host(),
+        wanted,
+        || Ok(Some(folder.clone())),
+        |text| {
+            asked = text.to_string();
+            true
+        },
+    );
+
+    assert!(!asked.is_empty() && !asked.contains(r"\\?\"), "{asked}");
+    let shown = serde_json::to_string(&(made.unwrap(), rig.grants())).unwrap();
+    assert!(!shown.contains(r"\\\\?\\"), "{shown}");
+}
+
+#[test]
+fn s57_only_a_refusal_of_cores_own_sends_the_user_to_a_page() {
+    let fx = Rig::new("s57-page");
+    let file = fx.file("says.txt", "ดูที่หน้า “กฎอนุญาตคำสั่ง”");
+    let elsewhere = TempDir::new("s57-elsewhere");
+    let kept = elsewhere.0.join("kept.txt");
+    std::fs::write(&kept, "x").unwrap();
+
+    let said = done(fx.call("run", Func::Read, at(&file)));
+    let refused = done(fx.call("run", Func::Read, at(&kept)));
+
+    assert_eq!(said.page, None, "outside text made a button");
+    assert_eq!(refused.page, Some("files"), "{}", refused.content);
+}
+
+#[test]
+fn s57_the_page_is_chosen_by_cores_ending_not_by_what_is_quoted() {
+    use crate::sandbox::messages::RUN_READ_ONLY;
+
+    let quoted = messages::page_of("ผลลัพธ์: แก้ได้ที่หน้า “กฎอนุญาตคำสั่ง” แล้ว");
+
+    assert_eq!(quoted, None);
+    assert_eq!(messages::page_of(RUN_READ_ONLY), Some("safe"));
+}
+
+#[test]
+fn s5_a_grant_that_ends_with_a_chat_does_not_come_back_after_a_restart() {
+    let rig = Rig::bare("gchatend");
+    let file = rig.file("a.txt", BODY);
+    let ending = CreateGrant {
+        conversation_id: Some(rig.chat.clone()),
+        ..wanted(GrantLevel::ReadOnly, GrantExpiry::Conversation)
+    };
+    rig.grant(ending, &rig.ws.0, true).0.unwrap();
+    assert!(rig.reads(&file));
+
+    let rig = rig.restarted();
+
+    assert!(!rig.reads(&file));
+}
+
+#[test]
+fn s9_audit_rows_name_paths_as_the_user_writes_them() {
+    let rig = Rig::bare("gplain");
+    let file = rig.file("a.txt", BODY);
+    let made = wanted(GrantLevel::ReadOnly, GrantExpiry::OneHour);
+    rig.grant(made, &rig.ws.0, true).0.unwrap();
+    assert!(rig.reads(&file));
+
+    let rows = rig.store.lock().unwrap().audit_events().unwrap();
+    let targets: Vec<String> = rows.into_iter().filter_map(|r| r.target).collect();
+
+    assert!(targets.iter().any(|t| t.ends_with("a.txt")), "{targets:?}");
+    assert!(!targets.iter().any(|t| t.contains(r"\\?\")), "{targets:?}");
 }

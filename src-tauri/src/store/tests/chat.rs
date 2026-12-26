@@ -175,8 +175,7 @@ fn nfr_rel_01_13b_a_turn_that_has_ended_takes_no_first_answer() {
 }
 
 const CALL: &str = r#"[{"type":"tool_use","callId":"c1","name":"fs_read","args":{}}]"#;
-const RESULT: &str =
-    r#"[{"type":"tool_result","callId":"c1","content":[{"type":"text","text":"hello"}]}]"#;
+const RESULT: &str = r#"[{"type":"tool_result","callId":"c1","state":"done","content":[{"type":"text","text":"hello"}]}]"#;
 
 /// One question whose answer called a tool and then finished.
 fn two_rounds(store: &Store) -> (String, String) {
@@ -255,12 +254,7 @@ fn fr_tool_06_14c_a_result_says_whether_it_was_refused_or_failed() {
     let id = store.new_conversation("t").unwrap();
     let turn = store.start_turn(&id, &text("q")).unwrap().turn_id;
     store.save_answer(&turn, CALL, "complete", "m").unwrap();
-    let with = |state: &str| {
-        RESULT.replace(
-            r#""callId":"c1","#,
-            &format!(r#""callId":"c1","state":"{state}","#),
-        )
-    };
+    let with = |state: &str| RESULT.replace("done", state);
 
     assert!(store
         .save_tool_result(&turn, &with("approved"), "tool_result")
@@ -383,6 +377,8 @@ fn nfr_rel_01_r2_recovery_answers_every_call_left_open() {
     assert_eq!(answers.len(), 3);
     let of = |i: usize| answers[i].content_json.as_str();
     assert!(of(1).contains(r#""callId":"ran""#) && of(1).contains("อาจทำไปแล้ว"));
+    assert!(of(1).contains(r#""state":"unknown""#), "{}", of(1));
+    assert!(of(2).contains(r#""state":"refused""#), "{}", of(2));
     assert!(of(2).contains(r#""callId":"waited""#) && of(2).contains("จึงไม่ได้ทำ"));
     assert!(rows.iter().all(|m| m.status == "complete"));
     assert_eq!(rows[1].error_code.as_deref(), Some("interrupted"));
@@ -445,4 +441,21 @@ fn nfr_rel_01_n32_a_turn_is_followed_by_the_parent_index() {
             "{plan:?}"
         );
     }
+}
+
+#[test]
+fn fr_tool_06_14d_a_new_result_says_what_became_of_its_call() {
+    let (_dir, store) = open("14d-state");
+    let (_, turn) = two_rounds(&store);
+
+    let save = |extra: &str| {
+        let json = RESULT.replace(r#""state":"done","#, extra);
+        store.save_tool_result(&turn, &json, "tool_result")
+    };
+
+    assert!(
+        save("").is_err(),
+        "a row without a state is read by its text"
+    );
+    save(r#""state":"done","page":"safe","#).unwrap();
 }

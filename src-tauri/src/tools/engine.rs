@@ -1,8 +1,10 @@
 //! One call from the model and one decision from the user (FR-TOOL-06, 07, 10, 11).
+use super::exec::fs_message;
 use super::input::Input;
 use super::messages;
 use super::spec::Func;
 use super::state::{Pending, Toolbox, MAX_OPEN};
+use crate::fs::FsError;
 use crate::policy::{
     evaluate_and_record, is_hidden_char, Action, ActorType, Caller, Decision, ExternalSource,
     FileOp, PolicyConfig, Request, ShellKind, Tool, TurnTaint, Verdict,
@@ -36,11 +38,12 @@ impl Host<'_> {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The user's rules as they may be used now.
     pub(super) fn rules(&self) -> PolicyConfig {
-        self.policy
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
+        // Checking looks at the disk: on a copy, with the lock free again.
+        super::command::on_a_copy(self.policy, |rules| {
+            super::command::usable_rules(rules.clone())
+        })
     }
 }
 
@@ -68,6 +71,12 @@ pub struct ToolResult {
     /// The call could not be done; the text says why.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub is_error: bool,
+    /// The command ended without an exit code after it began: how much of it was done is not known.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unfinished: bool,
+    /// The page a refusal of core's own sends the user to. Never read out of what a call said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<&'static str>,
 }
 
 /// API-SPEC `tool_call.state`.
@@ -78,14 +87,24 @@ pub struct ToolResult {
     tag = "state"
 )]
 pub enum Outcome {
-    Done { result: ToolResult },
-    AwaitingApproval { pending_id: String },
-    Denied { message: String },
+    Done {
+        result: ToolResult,
+    },
+    AwaitingApproval {
+        pending_id: String,
+    },
+    Denied {
+        message: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        page: Option<&'static str>,
+    },
 }
 
 pub(super) fn denied(message: impl Into<String>) -> Outcome {
+    let message = message.into();
     Outcome::Denied {
-        message: message.into(),
+        page: messages::page_of(&message),
+        message,
     }
 }
 
@@ -99,8 +118,19 @@ pub(super) fn failed(content: impl Into<String>) -> Outcome {
             exit_code: None,
             http_status: None,
             is_error: true,
+            unfinished: false,
+            page: None,
         },
     }
+}
+
+/// The file layer's own refusal, which the model reads as a failure.
+pub(super) fn files_failed(error: FsError) -> Outcome {
+    let mut outcome = failed(fs_message(error));
+    if let Outcome::Done { result } = &mut outcome {
+        result.page = messages::page_of(&result.content);
+    }
+    outcome
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -201,7 +231,7 @@ impl Toolbox {
     }
 
     /// The inner `Err` is a refusal no answer of the user can change.
-    fn gate(
+    pub(super) fn gate(
         &self,
         host: Host,
         call: &Call,

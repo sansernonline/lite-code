@@ -161,7 +161,7 @@ fn fr_exec_08_one_approval_lets_in_only_one_of_two_concurrent_calls() {
         (first.join().unwrap(), second)
     });
 
-    assert!(matches!(first, Err(ExecError::Cancelled)));
+    assert!(matches!(first, Err(ExecError::CutShort(None))));
     assert!(matches!(
         second,
         Err(ExecError::Refused(Refusal::NotApproved))

@@ -8,7 +8,8 @@ use super::spec::Func;
 use super::state::Toolbox;
 use crate::fs::{
     command_reads_secret, enable_tool, mask, mask_for_cloud, program_reads_secret, Access,
-    Checkpoint, FileOpKind, FsError, GrantLevel, GrantStatus, ModelMode, Session, ToolReach,
+    Checkpoint, FileOpKind, FsError, GrantLevel, GrantStatus, Masked, ModelMode, Session,
+    ToolReach,
 };
 use crate::policy::{has_percent_modifier, ExternalSource};
 use crate::sandbox::messages::{RUN_READ_ONLY, WRITE_READ_ONLY};
@@ -26,6 +27,8 @@ pub(super) struct Raw {
     pub truncated: bool,
     pub exit_code: Option<i32>,
     pub http_status: Option<u16>,
+    /// A command that ended without an exit code.
+    pub unfinished: bool,
     /// Lines of Lite Code's own that the cut must not take.
     pub notes: String,
 }
@@ -39,6 +42,7 @@ impl Raw {
             truncated: false,
             exit_code: None,
             http_status: None,
+            unfinished: false,
             notes: String::new(),
         }
     }
@@ -219,17 +223,35 @@ impl Toolbox {
     /// The one way out: masked (nothing goes if the masker fails), cut, labelled, and remembered
     /// as outside content of this chat.
     pub(super) fn finish(&self, host: Host, call: &Call, raw: Raw) -> Outcome {
+        self.finish_with(host, call, raw, mask)
+    }
+
+    pub(super) fn finish_with(
+        &self,
+        host: Host,
+        call: &Call,
+        raw: Raw,
+        masker: fn(&str) -> Masked,
+    ) -> Outcome {
+        // What changed something or sent an address out has done so by now, so a failure here
+        // never reads as not done.
+        let has_run = Func::parse(&call.name).is_some_and(|f| f.changes() || f == Func::Web);
+        let (origin, exit_code) = (raw.origin, raw.exit_code);
+        let lost = |refusal: &str, cause: &str| match has_run {
+            true => unreported(origin, exit_code, cause),
+            false => denied(refusal),
+        };
         let is_outside = super::engine::is_outside(&raw.source);
         let chat = &call.conversation_id;
         // On the chat before the content leaves, whatever the screen does with it next.
         if is_outside && host.db().mark_outside_content(chat).is_err() {
-            return denied(messages::STORE_FAILED);
+            return lost(messages::STORE_FAILED, messages::NOT_RECORDED);
         }
         self.state().taint(&call.conversation_id, raw.source);
-        let masked = |text: &str| mask_for_cloud(text, mask).map(|m| m.text);
+        let masked = |text: &str| mask_for_cloud(text, masker).map(|m| m.text);
         let (mut content, notes) = match (masked(&raw.text), masked(&raw.notes)) {
             (Ok(content), Ok(notes)) => (content, notes),
-            (Err(message), _) | (_, Err(message)) => return denied(message),
+            (Err(message), _) | (_, Err(message)) => return lost(&message, &message),
         };
         let notes: String = notes.chars().take(MAX_NOTE_CHARS).collect();
         let room = MAX_RESULT_CHARS - notes.chars().count();
@@ -246,6 +268,8 @@ impl Toolbox {
                 exit_code: raw.exit_code,
                 http_status: raw.http_status,
                 is_error: false,
+                unfinished: raw.unfinished,
+                page: None,
             },
         }
     }
@@ -378,4 +402,20 @@ pub(super) fn is_where_it_was(granted: &Path) -> bool {
     // `real` refuses a network target before anything opens it, and drops the `\\?\` spelling.
     let resolved = real(&granted.to_string_lossy()).map(std::fs::canonicalize);
     matches!(resolved, Ok(Ok(now)) if now == granted)
+}
+
+/// It ran and what it answered cannot be handed on: the outcome is not known, never "not done".
+fn unreported(origin: &'static str, exit_code: Option<i32>, cause: &str) -> Outcome {
+    Outcome::Done {
+        result: ToolResult {
+            origin,
+            content: messages::ran_unreported(cause),
+            truncated: false,
+            exit_code,
+            http_status: None,
+            is_error: true,
+            unfinished: true,
+            page: None,
+        },
+    }
 }

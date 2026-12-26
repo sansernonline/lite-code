@@ -1,5 +1,5 @@
 /** The chat page as drawn: the thread or the starters, and the composer. Where the messages come from is not its job. */
-import { useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { ApprovalCard } from "../status/ApprovalCard";
 import { Composer } from "./Composer";
 import { Message, type ChatMessage } from "./Message";
@@ -7,6 +7,7 @@ import { ChatIcon } from "./chat-icons";
 import type { Mode } from "./logic/composer";
 import type { MoneySetting } from "./logic/currency";
 import { sendEstimate, type SendEstimate } from "./send-estimate";
+import type { Notice } from "../status/ask-data";
 
 const STARTERS: { title: string; hint: string; prompt: string; mode: Mode }[] = [
   {
@@ -35,7 +36,7 @@ type Props = {
   messages: ChatMessage[];
   requests: ComponentProps<typeof ApprovalCard>["requests"];
   textOf: ComponentProps<typeof ApprovalCard>["textOf"];
-  askNotice: string[];
+  askNotice: Notice[];
   onDecide: ComponentProps<typeof ApprovalCard>["onDecide"];
   onGo: (page: string) => void;
   onRetry: (id: string) => void;
@@ -63,6 +64,10 @@ export function ChatView({
   meter,
 }: Props) {
   const threadRef = useRef<HTMLDivElement>(null);
+  // One function for the life of the page, so a redraw does not redraw every bubble.
+  const latestGo = useRef(onGo);
+  latestGo.current = onGo;
+  const goFromMessage = useCallback((page: string) => latestGo.current(page), []);
   // The app can only chat so far; the preview shows the other modes too.
   const starters = composer.isPreview === false ? STARTERS.filter((s) => s.mode === "chat") : STARTERS;
   const scrollDown = () => threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
@@ -105,12 +110,12 @@ export function ChatView({
       ) : (
         <div className="thread" tabIndex={0} aria-label="ข้อความในแชต" ref={threadRef}>
           {messages.map((m) => (
-            <Message key={m.id} message={m} money={money} onRetry={onRetry} />
+            <Message key={m.id} message={m} money={money} onRetry={onRetry} onGo={goFromMessage} />
           ))}
           <ApprovalCard requests={requests} textOf={textOf} onDecide={onDecide} onGo={onGo} />
-          {askNotice.map((message) => (
-            <p key={message} className="note warm" role="status">
-              {message}
+          {askNotice.map(({ text, isQuiet }) => (
+            <p key={text} className={isQuiet ? "note" : "note warm"} role="status">
+              {text}
             </p>
           ))}
         </div>

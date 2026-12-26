@@ -64,6 +64,6 @@ fn fr_exec_10_stop_button_ends_one_command_tree_within_2_s() {
     });
 
     assert!(took < TWO_SECONDS, "took {took:?}");
-    assert!(matches!(result, Err(ExecError::Cancelled)));
+    assert!(matches!(result, Err(ExecError::CutShort(None))));
     assert_eq!(sleeper.left_running(), 0);
 }

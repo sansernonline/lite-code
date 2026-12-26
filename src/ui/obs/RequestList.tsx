@@ -27,13 +27,13 @@ export function RequestList({ rows, money, unreadableAccount, onRetry }: Props) 
       {unreadableAccount && (
         <div className="note warm" role="alert">
           <p>
-            {`อ่านยอดค่าใช้จ่ายไม่ได้ เพราะต่อบัญชี ${unreadableAccount} ไม่ติด — งานที่กำลังทำไม่กระทบ แค่ตัวเลขยังไม่อัปเดต ลองเชื่อมอีกครั้ง หรือดูจากหน้าประวัติแทน`}
+            {`อ่านยอดค่าใช้จ่ายไม่ได้ เพราะต่อบัญชี ${unreadableAccount} ไม่ติด — งานที่กำลังทำไม่กระทบ แค่ตัวเลขยังไม่อัปเดต ลองเชื่อมอีกครั้ง หรือดูจากหน้า “ประวัติงาน” แทน`}
           </p>
           <button type="button" className="btn sm" onClick={onRetry}>
             ลองอีกครั้ง
           </button>{" "}
           <button type="button" className="btn sm ghost" onClick={() => listRef.current?.focus()}>
-            ดูจากหน้าประวัติ
+            ดูจากหน้า “ประวัติงาน”
           </button>
         </div>
       )}

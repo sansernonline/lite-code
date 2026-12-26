@@ -11,6 +11,8 @@ import { liveMeter } from "./live-meter";
 import { liveMessage, threadView } from "./thread-view";
 import { useModels } from "./use-models";
 
+const STILL_ANSWERING = "กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน";
+
 export function LiveChat(props: ChatPageProps) {
   const { chatId, money, requests, textOf, askNotice, onDecide, onGo, onOpenChat } = props;
   const chats = appChats();
@@ -52,6 +54,11 @@ export function LiveChat(props: ChatPageProps) {
     void chats.open(chatId);
   }, [chatId, isMissing]);
 
+  const isAnswering = !!live;
+  useEffect(() => {
+    if (!isAnswering) setNotice((shown) => (shown === STILL_ANSWERING ? "" : shown));
+  }, [isAnswering]);
+
   const noModel = models.missing
     ? `โมเดลที่เลือกไว้ (${models.missing}) ใช้ไม่ได้ตอนนี้ — เปิดปลายทางของมันแล้วกดลองอีกครั้ง หรือเลือกโมเดลอื่นที่ปุ่มโมเดล`
     : "ยังไม่มีโมเดลให้ส่ง — เพิ่มการเชื่อมต่อก่อน";
@@ -69,7 +76,7 @@ export function LiveChat(props: ChatPageProps) {
   const send = (text: string, isResume?: boolean) => {
     if (!isAvailable) return refuse(NOT_AVAILABLE);
     if (threadLoad !== "ready") return refuse("ยังอ่านข้อความของแชตนี้ไม่ได้ — รอสักครู่ หรือกดลองอีกครั้ง");
-    if (live) return refuse("กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน");
+    if (live) return refuse(STILL_ANSWERING);
     if (!models.choice) return refuse(`${noModel} · ข้อความที่พิมพ์ไว้ยังอยู่`);
     if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
     setNotice("");

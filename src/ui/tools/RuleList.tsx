@@ -26,7 +26,13 @@ export function RuleList() {
             <li key={`${rule.kind} ${rule.value}`}>
               <div>
                 <b className="mono">{visible(rule.value)}</b>
-                <small>{rule.kind === "path" ? "เขียนได้ไม่ต้องถาม" : "รันคำสั่งได้ไม่ต้องถาม"}</small>
+                <small>
+                  {rule.unusable
+                    ? `ใช้ไม่ได้แล้ว — ${rule.unusable}`
+                    : rule.kind === "path"
+                      ? "เขียนได้ไม่ต้องถาม"
+                      : "รันคำสั่งได้ไม่ต้องถาม"}
+                </small>
               </div>
               <button
                 type="button"

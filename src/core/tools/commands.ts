@@ -9,6 +9,9 @@ export interface ToolResult {
   content: string;
   truncated: boolean;
   isError?: boolean;
+  /** The command was not seen to its end: how much of it was done is not known. */
+  unfinished?: boolean;
+  page?: string;
   exitCode?: number;
   httpStatus?: number;
 }
@@ -16,7 +19,7 @@ export interface ToolResult {
 export type ToolOutcome =
   | { state: "done"; result: ToolResult }
   | { state: "awaiting_approval"; pendingId: string }
-  | { state: "denied"; message: string };
+  | { state: "denied"; message: string; page?: string };
 
 export interface ToolCall {
   conversationId: string;
@@ -66,7 +69,8 @@ export interface ToolList {
   sandbox?: { state: "available" } | { state: "unavailable"; reason: string; remedy: string };
 }
 
-export type Rule = { kind: "path" | "command"; value: string };
+/** `unusable`: why a listed rule no longer lets anything through. */
+export type Rule = { kind: "path" | "command"; value: string; unusable?: string | null };
 
 export type GrantLevel = "read_only" | "rw_ask" | "rw_noask";
 export type GrantExpiry = "conversation" | "1h" | "24h" | "until_revoked";
@@ -106,6 +110,19 @@ export interface Simulation {
   disclaimer: string;
 }
 
+/** What core says about setting the sandbox up on this machine. */
+export interface SetupInfo {
+  /** Whether setup mends what is wrong. */
+  helps: boolean;
+  /** Why this copy of the program may not be given administrator rights. */
+  refusal: string | null;
+  /** How to take the sandbox away when this copy may not. */
+  uninstallRefusal: string | null;
+  /** `sandbox setup` as typed in a terminal, with the path of the running program; not with a refusal. */
+  commands: { setup: string; uninstall: string } | null;
+  changes: [what: string, how: string][];
+}
+
 export function tauriTools(invoke: Invoke) {
   const run = <T>(command: string, args: Record<string, unknown> = {}) => invoke(command, args) as Promise<T>;
   return {
@@ -128,6 +145,9 @@ export function tauriTools(invoke: Invoke) {
     /** `null` when the user closed the folder box. */
     createGrant: (grant: NewGrant) => run<Grant | null>("grant_create", { ...grant }),
     updateGrant: (change: GrantChange) => run<Grant>("grant_update", { ...change }),
+    sandboxSetupInfo: () => run<SetupInfo | null>("sandbox_setup_info"),
+    /** `false` when the user said no in core's own box. */
+    setUpSandbox: () => run<boolean>("sandbox_setup"),
     revokeGrant: (grantId: string) => run<boolean>("grant_revoke", { grantId }),
     simulate: (commandLine: string, shell: ShellName) => run<Simulation>("command_simulate", { commandLine, shell }),
   };

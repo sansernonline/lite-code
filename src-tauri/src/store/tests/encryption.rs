@@ -1,5 +1,4 @@
 use super::*;
-use crate::keychain::OsKeychain;
 
 const MARKER: &str = "PLAINTEXT-MARKER-รายงานลับ-7731";
 
@@ -188,13 +187,11 @@ fn nfr_rel_01_database_runs_in_wal_mode_with_full_sync_and_foreign_keys() {
 )]
 fn nfr_sec_03_keychain_store_db_key_lives_in_the_os_keychain() {
     let dir = TempDir::new("oskeychain");
-    let service = format!("lite-code-test-dbkey-{}", std::process::id());
-    let keychain = OsKeychain::new(&service);
+    let keychain = crate::keychain::test_keychain::TestKeychain::new("dbkey");
 
     drop(Store::open(&dir.db(), &keychain).unwrap());
     let reopened = Store::open(&dir.db(), &keychain);
     let saved = keychain.get(DB_KEY).unwrap().map(|s| s.expose().len());
-    keychain.delete(DB_KEY).unwrap();
 
     assert!(reopened.is_ok());
     assert_eq!(saved, Some(64));

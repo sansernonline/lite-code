@@ -28,5 +28,50 @@ pub fn cli(args: &[String]) -> Option<i32> {
     }
 }
 
+/// Whether setup would mend what keeps the sandbox from running now.
+pub fn setup_helps() -> bool {
+    #[cfg(windows)]
+    return windows::setup_helps();
+    #[cfg(not(windows))]
+    false
+}
+
+/// Why this program must not be given administrator rights for `step` ("setup" or "uninstall");
+/// `None` when it may.
+pub fn refusal_of(step: &str) -> Option<String> {
+    #[cfg(windows)]
+    return windows::unsafe_program(step);
+    #[cfg(not(windows))]
+    {
+        let _ = step;
+        None
+    }
+}
+
+/// The remedy alone, for where the refusal is already on screen.
+pub fn uninstall_way() -> Option<String> {
+    refusal_of("uninstall")?;
+    #[cfg(windows)]
+    return Some(windows::UNINSTALL_WAY.to_string());
+    #[cfg(not(windows))]
+    None
+}
+
+/// This program by its real path.
+pub fn program() -> std::io::Result<std::path::PathBuf> {
+    #[cfg(windows)]
+    return windows::program();
+    #[cfg(not(windows))]
+    std::env::current_exe()
+}
+
+/// The `sandbox setup` of `cli`, for the button in the app: Windows asks for administrator rights.
+pub fn run_setup() -> std::io::Result<()> {
+    #[cfg(windows)]
+    return windows::setup();
+    #[cfg(not(windows))]
+    Err(std::io::ErrorKind::Unsupported.into())
+}
+
 #[cfg(test)]
 pub(crate) mod tests;

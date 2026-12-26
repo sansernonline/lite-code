@@ -3,7 +3,8 @@ import { useState } from "react";
 import type { GrantExpiry, GrantLevel } from "../../core/tools/commands";
 import { Dialog } from "../connections/Dialog";
 import { appChats } from "../chat/live/chat-store";
-import { EXPIRIES, LEVELS } from "./grant-text";
+import { useChatTitle } from "./use-chat-title";
+import { EXPIRIES, expiryLabel, LEVELS } from "./grant-text";
 
 export function GrantDialog({ chatId, onClose }: { chatId: string | null; onClose: () => void }) {
   const [level, setLevel] = useState<GrantLevel>("rw_ask");
@@ -11,6 +12,7 @@ export function GrantDialog({ chatId, onClose }: { chatId: string | null; onClos
   const [localOnly, setLocalOnly] = useState(false);
   const [error, setError] = useState("");
   const [isWaiting, setIsWaiting] = useState(false);
+  const chatTitle = useChatTitle()(chatId);
   // Without an open chat there is no chat whose end could end the grant.
   const expiries = EXPIRIES.filter(([id]) => chatId || id !== "conversation");
 
@@ -50,11 +52,12 @@ export function GrantDialog({ chatId, onClose }: { chatId: string | null; onClos
           <select id="gexp" className="inp" value={expiry} onChange={(e) => setExpiry(e.target.value as GrantExpiry)}>
             {expiries.map(([id, label]) => (
               <option key={id} value={id}>
-                {label}
+                {expiryLabel(id, label, chatTitle)}
               </option>
             ))}
           </select>
           <p className="hint">หมดอายุแล้วผู้ช่วยต้องขอใหม่ — เปลี่ยนทีหลังได้ในตาราง</p>
+          {expiry === "conversation" && <p className="hint">แบบจบแชตใช้ได้เฉพาะแชตนี้ และหมดเมื่อปิดแอปด้วย</p>}
         </div>
         <label className="r14-chk">
           <input type="checkbox" checked={localOnly} onChange={(e) => setLocalOnly(e.target.checked)} />

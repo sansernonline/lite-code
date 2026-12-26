@@ -7,14 +7,23 @@ export interface Signed {
   opaque?: string;
 }
 
+export type ResultState = "done" | "refused" | "failed" | "unknown";
+
 export type ContentBlock =
   | ({ type: "text"; text: string } & Signed)
   | { type: "image"; mime: string; blobId: string }
   /** `isRedacted`: `opaque` is the whole encrypted block and there is no text. */
   | ({ type: "reasoning"; text: string; isRedacted?: boolean } & Signed)
   | ({ type: "tool_use"; callId: string; name: string; args: unknown } & Signed)
-  /** `state` is left out of a call that was done. */
-  | { type: "tool_result"; callId: string; content: { type: "text"; text: string }[]; state?: "refused" | "failed" }
+  /** Every new result has a `state`; a row without one is from before and is read by its text. */
+  | {
+      type: "tool_result";
+      callId: string;
+      content: { type: "text"; text: string }[];
+      state?: ResultState;
+      /** Core's own refusals only: the page that helps. */
+      page?: string;
+    }
   | { type: "model_switch"; from: string; to: string };
 
 export interface CanonicalMessage {

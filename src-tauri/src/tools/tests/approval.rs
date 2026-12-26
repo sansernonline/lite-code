@@ -213,3 +213,123 @@ fn fr_tool_10_a_refused_request_writes_nothing_and_stays_refused() {
     assert!(later.starts_with("คำขอนี้ตัดสินไปแล้ว (ไม่อนุญาตเมื่อ "), "{later}");
     assert!(!path.exists());
 }
+
+/// The requests released and what each brought back.
+fn judged_again(rig: &Rig, func: Func) -> Vec<(String, Outcome)> {
+    let mut released = Vec::new();
+    rig.tools.judge_again(
+        rig.host(),
+        func.key(),
+        |_| {},
+        |pending, outcome| released.push((pending.call_id.clone(), outcome)),
+    );
+    released
+}
+
+fn allow_always(rig: &Rig, func: Func) {
+    rig.tools
+        .set_policy(rig.host(), func.key(), ApprovalPolicy::AllowAlways, None)
+        .unwrap();
+}
+
+#[test]
+fn fr_tool_07_a_new_always_for_reading_releases_what_was_waiting_one_audit_row_each() {
+    let rig = Rig::new("again");
+    let (plain, secret) = (rig.file("a.txt", "one"), rig.file(".env", "KEY=x"));
+    rig.tools
+        .set_policy(rig.host(), Func::Read.key(), ApprovalPolicy::AskEvery, None)
+        .unwrap();
+    let first = pending_id(rig.call("r", Func::Read, at(&plain)));
+    pending_id(rig.call("r", Func::Read, at(&plain)));
+    pending_id(rig.call("r", Func::Read, at(&secret)));
+
+    allow_always(&rig, Func::Read);
+    let released = judged_again(&rig, Func::Read);
+
+    assert_eq!(released.len(), 3);
+    let told: Vec<_> = released.iter().map(|(_, o)| format!("{o:?}")).collect();
+    assert!(
+        told[0].contains("one") && told[1].contains("one"),
+        "{told:?}"
+    );
+    // A secret file is refused when it runs, question or no question.
+    assert!(!told[2].contains("KEY=x"), "{told:?}");
+    assert!(rig.tools.pending(None).is_empty());
+    let rows = rig.audit();
+    let by_setting = rows.iter().filter(|(_, a)| a == "tool_allowed_by_setting");
+    assert_eq!(by_setting.count(), 3);
+    assert!(rig
+        .decide(&first, Answer::Approve, Scope::ThisCall)
+        .is_err());
+}
+
+/// A chat that has read outside content is still asked before the web, and one fetch is enough to
+/// put it there. Nothing but this module's own reserved name is looked up.
+#[test]
+fn br_exec_090_a_new_always_for_the_web_keeps_asking_a_chat_that_read_outside_content() {
+    let rig = Rig::new("againweb");
+    let url = json!({ "url": "http://example.invalid/" });
+    let dirty = new_conversation(&rig.store.lock().unwrap(), "two");
+    let file = rig.file("a.txt", "from a file");
+    done(rig.call_in(&dirty, "r", Func::Read, at(&file)));
+    let write_waits = pending_id(rig.call("r", Func::Write, write(&rig.ws.0.join("o"), "1")));
+    let kept = pending_id(rig.call_in(&dirty, "r", Func::Web, url.clone()));
+    pending_id(rig.call("r", Func::Web, url));
+
+    allow_always(&rig, Func::Web);
+    let released = judged_again(&rig, Func::Web);
+
+    assert_eq!(released.len(), 1);
+    let left: Vec<_> = rig
+        .tools
+        .pending(None)
+        .into_iter()
+        .map(|p| p.pending_id)
+        .collect();
+    assert_eq!(left, [write_waits, kept]);
+}
+
+#[test]
+fn fr_tool_07_nothing_is_judged_again_after_a_stop_or_without_an_always() {
+    let rig = Rig::new("againnot");
+    pending_id(rig.call("r", Func::Web, json!({ "url": "http://example.invalid/" })));
+
+    let before = judged_again(&rig, Func::Web);
+    allow_always(&rig, Func::Web);
+    rig.runner.halt();
+    let stopped = judged_again(&rig, Func::Web);
+
+    assert!(before.is_empty() && stopped.is_empty());
+    assert_eq!(rig.tools.pending(None).len(), 1);
+}
+
+/// The audit row says `rejected` for a real No only.
+#[test]
+fn fr_tool_10_only_a_rejection_is_audited_as_rejected() {
+    let rig = Rig::new("verdicts");
+    let url = json!({ "url": "http://example.invalid/" });
+    let yes = pending_id(rig.call("r", Func::Web, url.clone()));
+    let no = pending_id(rig.call("r", Func::Web, url.clone()));
+    rig.decide(&yes, Answer::Approve, Scope::ThisCall).unwrap();
+    rig.decide(&no, Answer::Reject, Scope::ThisCall).unwrap();
+    pending_id(rig.call("r", Func::Web, url));
+    allow_always(&rig, Func::Web);
+    judged_again(&rig, Func::Web);
+
+    let rows = rig.store.lock().unwrap().audit_events().unwrap();
+    let mut told: Vec<_> = rows
+        .iter()
+        .filter(|r| r.category == "other" && r.action.starts_with("tool_"))
+        .map(|r| (r.action.as_str(), r.result.as_str()))
+        .collect();
+    told.sort_unstable();
+
+    assert_eq!(
+        told,
+        [
+            ("tool_allowed_by_setting", "ok"),
+            ("tool_approved", "ok"),
+            ("tool_rejected", "rejected"),
+        ]
+    );
+}

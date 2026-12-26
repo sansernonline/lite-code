@@ -21,9 +21,9 @@ const FILE_FLAG_FIRST_PIPE_INSTANCE: u32 = 0x0008_0000;
 const PIPE_REJECT_REMOTE_CLIENTS: u32 = 0x8;
 const PASSWORD_MAX: u64 = 256;
 
-/// This program again with `args`, through UAC; `None` when it was refused or closed.
-pub fn start(args: &str) -> Option<OwnedHandle> {
-    let exe = std::env::current_exe().ok()?;
+/// This program again with `args`, through UAC; `ERROR_CANCELLED` when that was answered no.
+pub fn start(args: &str) -> io::Result<OwnedHandle> {
+    let exe = super::guard::program()?;
     let (verb, file, params) = (
         ffi::wide("runas"),
         ffi::wide(&exe.to_string_lossy()),
@@ -38,10 +38,13 @@ pub fn start(args: &str) -> Option<OwnedHandle> {
     info.lpParameters = params.as_ptr();
     // SAFETY: `info` is filled in above; the handle is owned from here on.
     unsafe {
-        if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
-            return None;
+        if ShellExecuteExW(&mut info) == 0 {
+            return Err(io::Error::last_os_error());
         }
-        Some(OwnedHandle::from_raw_handle(info.hProcess))
+        if info.hProcess.is_null() {
+            return Err(io::Error::other("no admin process"));
+        }
+        Ok(OwnedHandle::from_raw_handle(info.hProcess))
     }
 }
 

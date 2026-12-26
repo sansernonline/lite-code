@@ -378,6 +378,38 @@ pub fn set_protected(path: &Path, sddl: &str) -> io::Result<()> {
     })
 }
 
+/// Makes `path` with the owner (and DACL, when given) of the SDDL; one already there is left.
+pub fn create_folder(path: &Path, sddl: &str) -> io::Result<()> {
+    let mut descriptor = ptr::null_mut();
+    // SAFETY: the text is null-terminated; the descriptor is freed by `Local`.
+    let made = unsafe {
+        ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            wide(sddl).as_ptr(),
+            SDDL_REVISION_1,
+            &mut descriptor,
+            ptr::null_mut(),
+        )
+    };
+    if made == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let descriptor = Local(descriptor);
+    let attributes = windows_sys::Win32::Security::SECURITY_ATTRIBUTES {
+        nLength: std::mem::size_of::<windows_sys::Win32::Security::SECURITY_ATTRIBUTES>() as u32,
+        lpSecurityDescriptor: descriptor.0,
+        bInheritHandle: 0,
+    };
+    let name = wide(&path.to_string_lossy());
+    // SAFETY: the name and the attributes outlive the call.
+    if unsafe { CreateDirectoryW(name.as_ptr(), (&raw const attributes).cast()) } != 0 {
+        return Ok(());
+    }
+    match io::Error::last_os_error() {
+        e if e.kind() == io::ErrorKind::AlreadyExists => Ok(()),
+        e => Err(e),
+    }
+}
+
 /// A label list made from SDDL.
 struct Label {
     _descriptor: Local,

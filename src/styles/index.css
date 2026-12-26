@@ -2070,6 +2070,8 @@ select.inp {
 }
 .r14-grants select.inp {
   width: auto;
+  max-width: 160px;
+  text-overflow: ellipsis;
   padding: 5px 30px 5px 8px;
   font-size: 12px;
 }
@@ -2264,4 +2266,52 @@ select.inp {
 }
 .r14-eg .mono {
   font-family: var(--fm);
+}
+
+/* Row 14d: a path with nowhere to break wraps where it must, so nothing is wider than its room. */
+.tbl-scroll.r14-grants td.mono {
+  min-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.r14-grants td small {
+  overflow-wrap: anywhere;
+}
+.pre,
+.r14-lst li > div,
+.batch-list li,
+.zen-apv div,
+.askstack .note,
+.apv .ab,
+.apv .ah b,
+.cnote {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.r14-call .t {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.r14-cmd {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+.r14-cmd .pre {
+  flex: 1;
+}
+.r14-changes {
+  list-style: disc;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.7;
+}
+.r14-sbx {
+  margin-top: 32px;
+}
+.r14-sbx > :not(.sect) + :not(.sect) {
+  margin-top: 12px;
+}
+.r14-grants td:nth-child(3) {
+  min-width: 90px;
 }

@@ -61,10 +61,10 @@ fn d129_without_setup_the_status_says_what_to_run() {
     let fits = match (account::readiness(), &status) {
         (account::Readiness::Ready(_), SandboxStatus::Available) => true,
         (account::Readiness::NotSetUp, SandboxStatus::Unavailable { remedy, .. }) => {
-            remedy.contains("lite-code sandbox setup")
+            remedy.contains("ระดับความระวัง")
         }
         (account::Readiness::FiltersGone, SandboxStatus::Unavailable { remedy, .. }) => {
-            remedy.contains("lite-code sandbox setup")
+            remedy.contains("ระดับความระวัง")
         }
         (account::Readiness::SecondaryLogonOff, SandboxStatus::Unavailable { remedy, .. }) => {
             remedy.contains("seclogon")

@@ -42,10 +42,20 @@ impl Toolbox {
         };
         let run = host
             .runner
-            .run_command(&mut launcher, job, &command, &call.run_id)
-            .map_err(refused)?;
+            .run_command(&mut launcher, job, &command, &call.run_id);
+        let run = match run {
+            Ok(run) => run,
+            Err(ExecError::CutShort(cause)) => {
+                return Ok(Raw {
+                    unfinished: true,
+                    ..Raw::tool(func, messages::cut_short(cause.as_ref()))
+                })
+            }
+            Err(e) => return Err(refused(e)),
+        };
         Ok(Raw {
             exit_code: run.exit_code,
+            unfinished: run.exit_code.is_none(),
             notes: notes(&run, seconds),
             ..Raw::tool(func, format!("{}{}", run.stdout, run.stderr))
         })
@@ -134,9 +144,13 @@ fn notes(run: &Run, seconds: u64) -> String {
     if run.timed_out {
         text.push('\n');
         text.push_str(&crate::proc::messages::timed_out(seconds));
+    } else if run.exit_code.is_none() {
+        text.push('\n');
+        text.push_str(messages::NO_EXIT_CODE);
     }
     for blocked in &run.blocked {
-        text.push_str(&format!("\nsandbox: {:?} {}", blocked.kind, blocked.target));
+        let target = crate::fs::plain(blocked.target.as_ref());
+        text.push_str(&format!("\nsandbox: {:?} {target}", blocked.kind));
     }
     text
 }

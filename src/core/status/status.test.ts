@@ -231,7 +231,7 @@ describe("shared status across screens", () => {
 
     expect(result.item.status).toBe("paused");
     expect(result.message).toBe(
-      "ทำต่อไม่ได้ทันที: สิทธิ์โฟลเดอร์ C:/work/app หมดอายุ — ให้สิทธิ์ใหม่ที่หน้าโฟลเดอร์แล้วกดทำต่อ",
+      "ทำต่อไม่ได้ทันที: สิทธิ์โฟลเดอร์ C:/work/app หมดอายุ — ให้สิทธิ์ใหม่ที่หน้า “โฟลเดอร์และสิทธิ์ไฟล์” แล้วกดทำต่อ",
     );
   });
 

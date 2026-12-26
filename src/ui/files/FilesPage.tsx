@@ -9,7 +9,8 @@ import { Icon } from "../shell/icons";
 import { PageHead } from "../shell/PageHead";
 import { useStore } from "../store";
 import { GrantDialog } from "./GrantDialog";
-import { EXPIRIES, expiryOf, levelText, statusText } from "./grant-text";
+import { useChatTitle } from "./use-chat-title";
+import { EXPIRIES, expiryLabel, expiryOf, levelText, statusText } from "./grant-text";
 
 const SECRETS = [
   [".env, .env.*", "ตัวแปรสภาพแวดล้อม — มักมีกุญแจ API"],
@@ -22,11 +23,13 @@ type RowProps = {
   grant: GrantView;
   /** Without one, no grant can be made to end with it. */
   hasChat: boolean;
+  /** The chat this grant ends with. */
+  chatTitle?: string;
   onRevoke: () => void;
   onExpiry: (expiry: GrantExpiry) => void;
 };
 
-function Row({ grant, hasChat, onRevoke, onExpiry }: RowProps) {
+function Row({ grant, hasChat, chatTitle, onRevoke, onExpiry }: RowProps) {
   const isActive = grant.status === "active";
   const path = visible(grant.path);
   return (
@@ -55,10 +58,11 @@ function Row({ grant, hasChat, onRevoke, onExpiry }: RowProps) {
         >
           {EXPIRIES.filter(([id]) => hasChat || id !== "conversation" || expiryOf(grant) === id).map(([id, label]) => (
             <option key={id} value={id}>
-              {label}
+              {expiryLabel(id, label, chatTitle)}
             </option>
           ))}
         </select>
+        {expiryOf(grant) === "conversation" && <small>หมดเมื่อปิดแอปด้วย</small>}
       </td>
       <td>
         {/* A moved folder is still held: one back at that path would open it again. */}
@@ -78,6 +82,7 @@ export function FilesPage({ chatId, onGo }: { chatId: string | null; onGo: (page
   const [isGranting, setIsGranting] = useState(false);
   const [revoking, setRevoking] = useState<GrantView | null>(null);
   const [error, setError] = useState("");
+  const chatTitle = useChatTitle();
   const show = (failure: unknown) => setError(String(failure));
   const act = (work: Promise<unknown>) => {
     setError("");
@@ -127,7 +132,7 @@ export function FilesPage({ chatId, onGo }: { chatId: string | null; onGo: (page
               <div className="card">
                 <p className="hint">เขียนรออนุมัติ</p>
                 <p className="stat">{writes}</p>
-                <p className="hint">ดูที่หน้า คำขอที่รออนุมัติ</p>
+                <p className="hint">ดูที่หน้า “คำขอที่รออนุมัติ”</p>
               </div>
             </div>
             <div className="tbl-scroll r14-grants">
@@ -149,6 +154,8 @@ export function FilesPage({ chatId, onGo }: { chatId: string | null; onGo: (page
                       key={g.id}
                       grant={g}
                       hasChat={!!chatId}
+                      // Its own chat, or the one the choice would bind it to.
+                      chatTitle={chatTitle(g.expiryKind === "conversation" ? g.conversationId : chatId)}
                       onRevoke={() => setRevoking(g)}
                       onExpiry={(expiry) =>
                         act(updateGrant({ grantId: g.id, expiry, ...(chatId && { conversationId: chatId }) }))

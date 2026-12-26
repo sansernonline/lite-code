@@ -313,7 +313,7 @@ describe("B10 switching model", () => {
     const result = switchModel(conversation, b);
 
     expect(result.refusal).toBe(
-      "สลับไป B ไม่ได้ตอนนี้: กุญแจไม่ถูกต้อง — ยังใช้ A ต่อได้ หรือเปิดหน้าการเชื่อมต่อเพื่อแก้",
+      "สลับไป B ไม่ได้ตอนนี้: กุญแจไม่ถูกต้อง — ยังใช้ A ต่อได้ หรือเปิดหน้า “การเชื่อมต่อ (API key)” เพื่อแก้",
     );
     expect(result.conversation.model.name).toBe("A");
     expect(toCanonicalJson(result.conversation.messages)).toBe(before);

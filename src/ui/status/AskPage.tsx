@@ -11,12 +11,12 @@ import { visible } from "../tools/request-view";
 import { MORE_BELOW, useMoreBelow } from "../tools/use-more-below";
 import { formatWait, RequestDetail, RISK_LABEL, riskText, useNow } from "../tools/RequestDetail";
 import { useFocusNext } from "../tools/use-focus-next";
-import type { AskText } from "./ask-data";
+import type { AskText, Notice } from "./ask-data";
 import { BatchDialog } from "./BatchDialog";
 
 type Props = {
   decisions: PendingDecision[];
-  notice: string[];
+  notice: Notice[];
   textOf: (id: string) => AskText;
   onDecide: (id: string, outcome: PendingOutcome, scope?: ApprovalScope) => void;
   onApproveMany: (ids: string[]) => void;
@@ -220,9 +220,9 @@ export function AskPage({ decisions, notice, textOf, onDecide, onApproveMany, on
       </PageHead>
       <div className="col">
         <div className="askstack" role="status">
-          {[...notice, ...(batchMessage ? [batchMessage] : [])].map((m) => (
-            <p key={m} className="note warm">
-              {m}
+          {[...notice, ...(batchMessage ? [{ text: batchMessage, isQuiet: false }] : [])].map(({ text, isQuiet }) => (
+            <p key={text} className={isQuiet ? "note" : "note warm"}>
+              {text}
             </p>
           ))}
         </div>
