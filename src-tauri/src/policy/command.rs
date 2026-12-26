@@ -40,7 +40,8 @@ pub struct SimulateResult {
 
 /// Read-only preview for the Execution Policy page: runs nothing, asks no model, writes no audit row
 /// (it decides nothing). The text is what the user typed into the simulator.
-#[tauri::command]
+// Off the main thread: a long line takes long enough to freeze the window.
+#[tauri::command(async)]
 pub fn command_simulate(
     command_line: String,
     shell: ShellKind,

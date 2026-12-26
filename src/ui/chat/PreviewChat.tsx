@@ -57,7 +57,7 @@ const REPLY: Record<Mode, string> = {
 
 const MOCK = mockOptions(globalThis.location?.search ?? "");
 
-export function PreviewChat({ chatId, money, requests, onDecide, onGo }: ChatPageProps) {
+export function PreviewChat({ chatId, money, requests, textOf, askNotice, onDecide, onGo }: ChatPageProps) {
   const [messages, setMessages] = useState<ChatMessage[]>(
     MOCK ? mockMessages(MOCK) : chatId === CONVERSATION_CHAT_ID ? MOCK_CONVERSATION : [],
   );
@@ -118,6 +118,8 @@ export function PreviewChat({ chatId, money, requests, onDecide, onGo }: ChatPag
     <ChatView
       messages={messages}
       requests={requests}
+      textOf={textOf}
+      askNotice={askNotice}
       onDecide={onDecide}
       onGo={onGo}
       onRetry={retry}

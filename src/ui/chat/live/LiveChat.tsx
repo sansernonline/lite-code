@@ -4,15 +4,18 @@ import { useStore } from "../../store";
 import type { ChatPageProps } from "../ChatPage";
 import { ChatView } from "../ChatView";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
+import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
 import { appChats, retryOf } from "./chat-store";
 import { liveMeter } from "./live-meter";
 import { liveMessage, threadView } from "./thread-view";
 import { useModels } from "./use-models";
 
-export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }: ChatPageProps) {
+export function LiveChat(props: ChatPageProps) {
+  const { chatId, money, requests, textOf, askNotice, onDecide, onGo, onOpenChat } = props;
   const chats = appChats();
   const state = useStore(chats.store);
+  const { pending } = useStore(chats.tools.store);
   const [composer, setComposer] = useState(newComposer);
   const [permId, setPermId] = useState("ask");
   const [notice, setNotice] = useState("");
@@ -27,7 +30,13 @@ export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }
   const live = thread?.live ?? null;
   const stored = useMemo(() => threadView(rows ?? [], null), [rows]);
   // Stored bubbles keep their identity while an answer arrives, so only that one is drawn again.
-  const messages = useMemo(() => (live ? [...stored, liveMessage(live)] : stored), [stored, live]);
+  const messages = useMemo(() => {
+    if (!live) return stored;
+    const waiting = new Set(pending.filter((p) => p.conversationId === chatId).map((p) => p.callId));
+    // The question being answered is not an unanswered one.
+    const before = stored.filter((m) => !m.id.startsWith("unanswered-"));
+    return [...before, liveMessage(live, waiting)];
+  }, [stored, live, pending, chatId]);
   const historyChars = useMemo(
     () => stored.reduce((n, m) => n + (m.kind === "switch" ? 0 : m.text.length), 0),
     [stored],
@@ -100,6 +109,8 @@ export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }
     <ChatView
       messages={messages}
       requests={requests}
+      textOf={textOf}
+      askNotice={askNotice}
       onDecide={onDecide}
       onGo={onGo}
       onRetry={retry}
@@ -121,6 +132,7 @@ export function LiveChat({ chatId, money, requests, onDecide, onGo, onOpenChat }
           threadLoad={threadLoad}
           onReopen={() => chatId && void chats.open(chatId)}
           onGo={onGo}
+          tools={<ToolsNotice chatId={chatId} onGo={onGo} />}
         />
       }
       composer={{

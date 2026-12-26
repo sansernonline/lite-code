@@ -1,4 +1,6 @@
 import { memo } from "react";
+import type { CallView } from "../../core/tools/calls";
+import { ToolCalls } from "../tools/ToolCalls";
 import { messageStats, type MessageStatus, type MessageUsage } from "./logic/message-stats";
 import type { MoneySetting } from "./logic/currency";
 
@@ -10,6 +12,8 @@ export type ChatMessage =
       kind: "ai";
       time: string;
       text: string;
+      /** The tools the answer used, in order. */
+      calls?: CallView[];
       modelLabel: string;
       usage?: MessageUsage;
       status: MessageStatus;
@@ -44,16 +48,20 @@ function MessageView({ message, money, onRetry }: Props) {
       <div className="who">
         {message.modelLabel} · {message.time}
       </div>
-      {(message.text || message.status === "streaming") && (
+      {message.calls?.length ? <ToolCalls calls={message.calls} /> : null}
+      {(message.text || (message.status === "streaming" && !message.calls?.length)) && (
         <div className="bub" aria-busy={message.status === "streaming" || undefined}>
           {(message.text || "กำลังรอคำตอบ…").split("\n\n").map((paragraph, i) => (
             <p key={i}>{paragraph}</p>
           ))}
         </div>
       )}
-      <div className="meta" aria-label="สถิติข้อความ">
-        {stats.text}
-      </div>
+      {/* While tools run and no words have come, the model's name is already above. */}
+      {!(message.status === "streaming" && !message.text && message.calls?.length) && (
+        <div className="meta" aria-label="สถิติข้อความ">
+          {stats.text}
+        </div>
+      )}
       {stats.notice && (
         <div className="mnotice" role="note">
           <span>{stats.notice}</span>

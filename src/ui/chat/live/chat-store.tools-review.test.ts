@@ -25,6 +25,8 @@ const request = (conversationId = "chat-1", runId = "turn-1", callId = "c1") => 
   toolKey: "builtin:fs",
   args: {},
   title: "t",
+  target: "",
+  outside: false,
   risk: 1,
   waitingSince: 0,
 });
@@ -324,7 +326,7 @@ describe("D158_tools_not_offered_yet", () => {
   it("is what the app ships with", async () => {
     const real = await vi.importActual<{ ARE_TOOLS_OFFERED: boolean }>("../../../core/tools/offered");
 
-    expect(real.ARE_TOOLS_OFFERED).toBe(false);
+    expect(real.ARE_TOOLS_OFFERED).toBe(true);
   });
 });
 
@@ -371,10 +373,10 @@ describe("FR-TOOL-11_FR-FS-11_the_store_the_screens_use", () => {
     await tools.createGrant({ level: "read_only", expiry: "1h" });
     expect(tools.store.get().grants).toHaveLength(1);
     await tools.updateGrant({ grantId: "g1", level: "rw_ask" });
-    expect(tools.store.get().grants[0].level).toBe("rw_ask");
+    expect(tools.store.get().grants![0].level).toBe("rw_ask");
     await tools.revokeGrant("g1");
 
-    expect(tools.store.get().grants[0].status).toBe("revoked");
+    expect(tools.store.get().grants![0].status).toBe("revoked");
   });
 
   it("reads the grants again when one expires", async () => {

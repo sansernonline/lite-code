@@ -9,7 +9,7 @@ use crate::store::AuditEntry;
 use serde_json::json;
 
 impl Toolbox {
-    /// The user's answer. The first one wins, and what runs is the call core stored.
+    #[cfg(test)]
     pub fn decide(
         &self,
         host: Host,
@@ -17,8 +17,22 @@ impl Toolbox {
         answer: Answer,
         scope: Scope,
     ) -> Result<(Pending, Outcome), String> {
+        self.decide_with(host, pending_id, answer, scope, || {})
+    }
+
+    /// The user's answer. The first one wins, and what runs is the call core stored.
+    /// `taken` runs once the request is closed and before the call runs, which may take minutes.
+    pub fn decide_with(
+        &self,
+        host: Host,
+        pending_id: &str,
+        answer: Answer,
+        scope: Scope,
+        taken: impl FnOnce(),
+    ) -> Result<(Pending, Outcome), String> {
         let at = host.db().local_time().map_err(|_| messages::STORE_FAILED)?;
         let pending = self.take(pending_id, answer, scope, at)?;
+        taken();
         // The request is closed now, so whatever fails from here is an outcome, not an error.
         let outcome = self
             .carry_out(host, &pending, answer, scope)

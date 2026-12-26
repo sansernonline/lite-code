@@ -24,6 +24,7 @@ mod privacy;
 mod request;
 mod rules;
 mod safety;
+mod screens;
 mod stop;
 mod tools;
 mod web;

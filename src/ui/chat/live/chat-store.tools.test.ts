@@ -130,6 +130,8 @@ describe("FR-TOOL-10_waiting_for_the_user", () => {
         toolKey: "builtin:fs_write",
         args: call.args,
         title: "t",
+        target: "",
+        outside: false,
         risk: 1,
         waitingSince: 0,
       });
@@ -164,7 +166,20 @@ describe("FR-TOOL-10_waiting_for_the_user", () => {
     await sending;
 
     expect(results()[0]).toContain("ไม่อนุญาต");
-    expect(view()[1]).toMatchObject({ text: "จบ", status: "complete" });
+    expect(view()[1]).toMatchObject({ text: "จบ", status: "complete", calls: [{ state: "refused" }] });
+  });
+
+  it("says a tool that ran and failed did not succeed", async () => {
+    const { fake, send, view } = setup();
+    fake.tools.call = () => ({
+      state: "done",
+      result: { origin: "tool_result", content: "exit 1", truncated: false, isError: true },
+    });
+    fake.provider.script = [{ calls: [read("c1")] }, { pieces: ["จบ"] }];
+
+    await send();
+
+    expect(view()[1]).toMatchObject({ calls: [{ name: "fs_read", state: "failed", result: "exit 1" }] });
   });
 
   it.each(["stop", "stopEverything"] as const)("leaves nothing waiting after %s", async (how) => {

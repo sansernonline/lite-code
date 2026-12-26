@@ -61,6 +61,13 @@ pub fn is_deleter(text: &str) -> bool {
 
 impl Ctx {
     pub(super) fn command(&mut self, argv: &[Field], stdin: &Stdin) {
+        if self.a.too_deep {
+            return;
+        }
+        if self.wrappers + self.open.len() >= super::MAX_WRAPPERS {
+            self.a.too_deep = true;
+            return self.opaque("commands wrapped too deep");
+        }
         let first = &argv[0];
         if first.dynamic {
             if first.net {
@@ -340,7 +347,11 @@ impl Ctx {
         let literals = string_literals(code);
         for lit in &literals {
             let mut sub = Ctx::new(self.depth + 1, self.shell);
+            sub.wrappers = self.wrappers + self.open.len();
+            (sub.text_read, sub.paths) = (self.text_read, self.paths);
             sub.text(lit);
+            (self.text_read, self.paths) = (sub.text_read, sub.paths);
+            self.a.too_deep |= sub.a.too_deep;
             if let Some((category, evidence)) = sub.a.hard_deny {
                 return self.deny(category, &evidence);
             }

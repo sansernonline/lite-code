@@ -1,4 +1,5 @@
 /** What the user has to know, or do, before a message can go. */
+import type { ReactNode } from "react";
 import type { Thread } from "./chat-store";
 import type { useModels } from "./use-models";
 
@@ -11,6 +12,8 @@ type Props = {
   /** Given while an answer of this chat is not stored. */
   onSaveAgain?: () => void;
   onGo: (page: string) => void;
+  /** What keeps the tools from working. */
+  tools?: ReactNode;
 };
 
 type NoteProps = { text: string; action?: string; onAction?: () => void };
@@ -26,10 +29,11 @@ const Note = ({ text, action, onAction }: NoteProps) => (
   </div>
 );
 
-export function ChatBanner({ models, threadLoad, missingNote, onSaveAgain, onReopen, onGo }: Props) {
+export function ChatBanner({ models, threadLoad, missingNote, onSaveAgain, onReopen, onGo, tools }: Props) {
   const { load, hasConnections, choices, searching, failed } = models;
   return (
     <div className="cbanner">
+      {tools}
       {threadLoad === "loading" && <p className="hint">กำลังอ่านข้อความของแชตนี้…</p>}
       {threadLoad === "failed" && (
         <Note text="อ่านข้อความของแชตนี้ไม่ได้ — ข้อมูลยังอยู่ในเครื่อง" action="ลองอีกครั้ง" onAction={onReopen} />

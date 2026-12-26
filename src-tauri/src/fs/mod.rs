@@ -25,7 +25,7 @@ pub use local_only::{enable_tool, selectable_routes, DataRoute, ModelMode, ToolR
 pub use mask::{mask, mask_for_cloud, Masked, RedactionCounts};
 pub(crate) use search::{Query, SearchLimits};
 pub use search::{SearchHit, SearchResult, MAX_SEARCH_HITS};
-pub use secrets::{command_reads_secret, is_secret};
+pub use secrets::{command_reads_secret, is_secret, program_reads_secret};
 pub(crate) use secrets::{on_this_disk, stays_local};
 
 #[cfg(test)]

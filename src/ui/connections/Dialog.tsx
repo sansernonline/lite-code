@@ -1,11 +1,17 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
-type Props = { title: string; onClose: () => void; children: ReactNode };
+type Props = {
+  title: string;
+  onClose: () => void;
+  /** A panel on the right edge, with its own close button. */
+  isDrawer?: boolean;
+  children: ReactNode;
+};
 
 const FOCUSABLE = "button:not(:disabled), input, select, textarea, [href]";
 
 /** Keeps the focus inside while open and gives it back to what opened it. */
-export function Dialog({ title, onClose, children }: Props) {
+export function Dialog({ title, onClose, isDrawer, children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // Read while rendering: `autoFocus` moves the focus before any effect runs.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -35,14 +41,28 @@ export function Dialog({ title, onClose, children }: Props) {
       <div className="scrim" onMouseDown={onClose} />
       <div
         ref={box}
-        className="pop batch-dialog"
+        className={isDrawer ? "pop r14-drawer" : "pop batch-dialog"}
         role="dialog"
         aria-modal="true"
         aria-label={title}
         onKeyDown={onKeyDown}
       >
-        <h3>{title}</h3>
-        {children}
+        {isDrawer ? (
+          <>
+            <div className="dh">
+              <b>{title}</b>
+              <button type="button" className="r6-ib" aria-label="ปิด" autoFocus onClick={onClose}>
+                ✕
+              </button>
+            </div>
+            <div className="db">{children}</div>
+          </>
+        ) : (
+          <>
+            <h3>{title}</h3>
+            {children}
+          </>
+        )}
       </div>
     </>
   );

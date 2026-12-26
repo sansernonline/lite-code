@@ -5,10 +5,13 @@
 //! file with more than one name is refused; on Windows the link count needs the unstable
 //! `windows_by_handle` or a new dependency, so that gap and the OS-level deny of `.env`,
 //! `credentials.json` and key files belong to the sandbox backends (rows 6a–6c).
-use crate::policy::{analyze, protected_class, ProtectedClass};
+use crate::policy::{analyze, protected_class, ProtectedClass, MAX_PROGRAM_CHARS};
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf, Prefix};
 
 const SECRET_NAMES: &[&str] = &[".env", "credentials.json"];
+/// Folder levels the words of one command may name together: each is looked up on disk.
+const MAX_LEVELS: usize = 10_000;
 /// Names a wildcard in a shell argument is tried against (`cat .e*`, `type cred*`).
 const SECRET_SAMPLES: &[&str] = &[
     ".env",
@@ -27,8 +30,21 @@ pub fn is_secret(path: &Path) -> bool {
 
 /// The first argument of a shell command that names a secret file, if any (TC-FS-005 step 2).
 /// Command text is not the security boundary (CON-11); this only stops the plain cases early.
-/// Relative arguments are resolved against `cwd`, the folder the command runs in.
+/// Relative arguments are resolved against `cwd`, the folder the command runs in. A command that
+/// names more than [`MAX_LEVELS`] is stopped at the word that passes it: it cannot be checked.
 pub fn command_reads_secret(command: &str, cwd: &Path) -> Option<String> {
+    first_secret(command, cwd, true)
+}
+
+/// The same for program code, where `*` multiplies: Python and Node open no file by wildcard.
+pub fn program_reads_secret(program: &str, cwd: &Path) -> Option<String> {
+    first_secret(program, cwd, false)
+}
+
+fn first_secret(command: &str, cwd: &Path, has_wildcards: bool) -> Option<String> {
+    if command.chars().count() > MAX_PROGRAM_CHARS {
+        return None;
+    }
     let analysis = analyze(command);
     // `cmd` drops quotes and carets before it opens a name (`".e"nv`).
     let unquoted = command.replace(['"', '^'], "");
@@ -46,13 +62,20 @@ pub fn command_reads_secret(command: &str, cwd: &Path) -> Option<String> {
             .trim_matches(['"', '\''])
             .to_string()
     });
+    let mut looked_up = HashSet::new();
+    let mut levels = 0;
     args.chain(raw)
-        .find(|arg| names_secret(arg.rsplit('=').next().unwrap_or(arg), cwd))
+        .filter(|arg| looked_up.insert(arg.clone()))
+        .find(|arg| {
+            levels += Path::new(arg).components().count();
+            levels > MAX_LEVELS
+                || names_secret(arg.rsplit('=').next().unwrap_or(arg), cwd, has_wildcards)
+        })
 }
 
-fn names_secret(arg: &str, cwd: &Path) -> bool {
+fn names_secret(arg: &str, cwd: &Path, has_wildcards: bool) -> bool {
     let name = base_name(arg);
-    let is_glob = name.contains(['*', '?', '[']);
+    let is_glob = has_wildcards && name.contains(['*', '?', '[']);
     // The real path spells out 8.3 short names (`ENV~1` → `.env`). Never asked of a network
     // path: opening one is already a connection.
     let full = cwd.join(arg);
@@ -129,19 +152,45 @@ fn base_name(text: &str) -> &str {
 }
 
 /// `*`, `?` and `[` (any one character) — wide on purpose, a false match only refuses a read.
+/// Goes back to the last `*` only: trying every split at every `*` takes ages for a row of them.
 fn glob(pattern: &str, name: &str) -> bool {
-    match (pattern.chars().next(), name.chars().next()) {
-        (None, _) => name.is_empty(),
-        (Some('*'), _) => (0..=name.len())
-            .filter(|&i| name.is_char_boundary(i))
-            .any(|i| glob(&pattern[1..], &name[i..])),
-        (Some('['), Some(c)) => {
-            let rest = pattern.find(']').map_or("", |end| &pattern[end + 1..]);
-            glob(rest, &name[c.len_utf8()..])
+    let pattern = one_per_character(pattern);
+    let name: Vec<char> = name.chars().collect();
+    let (mut p, mut n) = (0, 0);
+    let mut last_star = None;
+    while n < name.len() {
+        match pattern.get(p) {
+            Some('*') => {
+                last_star = Some((p, n));
+                p += 1;
+            }
+            Some(c) if *c == '?' || c.eq_ignore_ascii_case(&name[n]) => {
+                p += 1;
+                n += 1;
+            }
+            _ => {
+                let Some((star, from)) = last_star else {
+                    return false;
+                };
+                last_star = Some((star, from + 1));
+                (p, n) = (star + 1, from + 1);
+            }
         }
-        (Some(p), Some(c)) if p == '?' || p.eq_ignore_ascii_case(&c) => {
-            glob(&pattern[p.len_utf8()..], &name[c.len_utf8()..])
-        }
-        _ => false,
     }
+    pattern[p..].iter().all(|c| *c == '*')
+}
+
+/// `[…]` as `?`; one that is never closed ends the pattern.
+fn one_per_character(pattern: &str) -> Vec<char> {
+    let mut out = Vec::new();
+    let mut chars = pattern.chars();
+    while let Some(c) = chars.next() {
+        if c == '[' {
+            out.push('?');
+            chars.by_ref().find(|c| *c == ']');
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }

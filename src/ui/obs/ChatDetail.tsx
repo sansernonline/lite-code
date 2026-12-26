@@ -1,5 +1,7 @@
 import { TRACE_SAVED, type ModelCost } from "../../core/obs/store";
 import type { MoneySetting } from "../chat/logic/currency";
+import { liveCore } from "../app-source";
+import { ToolSwitches } from "../tools/ToolSwitches";
 import { appObs } from "./app-obs";
 import { CostTable } from "./CostTable";
 import { TraceView } from "./TraceView";
@@ -19,6 +21,7 @@ export function ChatDetail({ chatId, money, models, isFailed, onGo }: Props) {
   useReloadOn(TRACE_SAVED, traces.reload);
   return (
     <>
+      {liveCore() && <ToolSwitches chatId={chatId} onGo={onGo} />}
       <details className="fold">
         <summary>ค่าใช้จ่ายแชต</summary>
         {isFailed && <p className="hint">อ่านค่าใช้จ่ายไม่ได้</p>}

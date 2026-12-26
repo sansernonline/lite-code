@@ -73,6 +73,27 @@ export const PARTS = [
   ["history-time", "hist", ".tbl-scroll td .mono", ".tbl-scroll td.mono", ["fontFamily", ...FONT, "color"]],
   ["stat-card", "hist", ".col .grid .card", null, [...CARD, ...PAD]],
   ["stat", "hist", ".col .grid .stat", null, [...FONT, "color"]],
+  ["tools-fold", "tools", "#r6f-tl summary", ".hins .fold summary", [...FONT, "color"]],
+  ["tool-name", "tools", "#r6f-tl .tog b", ".hins .tog b", [...FONT, "color"]],
+  ["tool-note", "tools", "#r6f-tl .tog small", ".hins .tog small", [...FONT, "color"]],
+  ["switch", "tools", "#r6f-tl .sw", ".hins .sw", ["width", "height", "backgroundImage", "borderTopLeftRadius"]],
+  [
+    "grant-head",
+    "files",
+    ".r5s-grants th:first-child",
+    ".r14-grants th:first-child",
+    ["backgroundColor", ...PAD, ...FONT, "color"],
+  ],
+  ["grant-revoke", "files", ".r5s-grants .btn.danger", ".r14-grants .btn.danger", BUTTON],
+  ["grant-select", "files", ".r5s-grants select.inp", ".r14-grants select.inp", [...BOX, ...EDGE, ...FONT]],
+  ["grant-stat-card", "files", ".col .grid .card", ".r14-stats .card", [...CARD, ...PAD]],
+  ["grant-stat", "files", ".col .grid .stat", ".r14-stats .stat", [...FONT, "color"]],
+  ["secret-name", "files", ".r5s-locklist .li b", ".r14-lst.locked b", ["fontSize", "fontWeight"]],
+  ["drawer-head", "noask", ".drawer .dh", ".r14-drawer .dh", PAD],
+  ["drawer-note", "noask", ".drawer .note.warm", ".r14-drawer .db > .note.warm", [...CARD, ...PAD, ...FONT, "color"]],
+  ["grant-dialog-title", "grant", ".dlg h3", '[role="dialog"] h3', [...FONT, "color"]],
+  ["grant-level", "grant", ".dlg select.inp", '[role="dialog"] select.inp', [...BOX, ...EDGE, ...PAD, ...FONT]],
+  ["local-only", "grant", ".r5s-chk input", ".r14-chk input", ["width", "height"]],
 ];
 
 /** Runs in the page: the computed values, and two distances in px, of the first element that matches. */

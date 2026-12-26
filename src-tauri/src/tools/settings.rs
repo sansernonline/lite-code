@@ -150,7 +150,11 @@ impl Toolbox {
                 "functions": functions,
             }));
         }
-        Ok(json!({ "tools": tools, "toolSchemaTokens": total }))
+        Ok(json!({
+            "tools": tools,
+            "toolSchemaTokens": total,
+            "sandbox": self.backend.status(),
+        }))
     }
 
     /// The schema tokens of what stays on in this chat (FR-TOOL-11).

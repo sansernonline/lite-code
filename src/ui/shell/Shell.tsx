@@ -6,6 +6,8 @@ import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE } from "./mock-data";
 import { ChatPage } from "../chat/ChatPage";
 import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
+import { FilesPage } from "../files/FilesPage";
+import { PolicyPage } from "../tools/PolicyPage";
 import { ConnectionsPage } from "../connections/ConnectionsPage";
 import { OverviewPanel, useOverviewState, type OverviewState } from "../chat/OverviewPanel";
 import { HistoryPage } from "../obs/HistoryPage";
@@ -13,6 +15,7 @@ import { useMoneySetting } from "../settings/money-setting";
 import { SettingsPage } from "../settings/SettingsPage";
 import { AskPage } from "../status/AskPage";
 import { useAsk } from "../status/ask-store";
+import { PageBoundary } from "./PageBoundary";
 import { LegendPage } from "../status/LegendPage";
 import { useWork } from "../status/work-store";
 import type { Theme, ThemeController } from "../theme/theme";
@@ -80,7 +83,11 @@ export function Shell({ themeController }: { themeController: ThemeController })
     themeController.setTheme(next);
     setThemeState(next);
   };
+  const [visit, setVisit] = useState(0);
   const go = (id: string) => {
+    // A message about a press belongs to the page it was made on.
+    ask.clearNotice();
+    setVisit((n) => n + 1);
     setView(id);
     setOverlay("none");
   };
@@ -154,64 +161,78 @@ export function Shell({ themeController }: { themeController: ThemeController })
             </div>
           </header>
         )}
-        {view === "home" ? (
-          <main className="body chatbody" tabIndex={-1}>
-            <ChatPage
-              key={chatId ?? "new"}
-              chatId={chatId}
-              money={money}
-              requests={pendingList(ask.decisions).filter((p) => p.workItemId === chatId)}
-              onDecide={ask.decideOne}
-              onGo={go}
-              onOpenChat={openChat}
-            />
-          </main>
-        ) : view === "settings" ? (
-          <main className="body" tabIndex={-1}>
-            <SettingsPage theme={theme} money={money} onTheme={setTheme} onMoney={setMoney} onGo={go} />
-          </main>
-        ) : view === "ask" ? (
-          <main className="body" tabIndex={-1}>
-            <AskPage
-              decisions={ask.decisions}
-              notice={ask.notice}
-              onDecide={ask.decideOne}
-              onApproveMany={ask.approveMany}
-              onDecideMany={ask.decideMany}
-              onGo={go}
-            />
-          </main>
-        ) : view === "hist" ? (
-          <main className="body" tabIndex={-1}>
-            <HistoryPage money={money} onGo={go} />
-          </main>
-        ) : view === "conn" && data.isLive ? (
-          <main className="body" tabIndex={-1}>
-            <ConnectionsPage onGo={go} />
-          </main>
-        ) : view === "legend" ? (
-          <main className="body" tabIndex={-1}>
-            <LegendPage onGo={go} />
-          </main>
-        ) : (
-          <main className="body" tabIndex={-1}>
-            <PageHead page={view} sub="หน้านี้ยังไม่เปิดในชิ้นงานนี้" onGo={go} />
-          </main>
-        )}
+        <PageBoundary key={`${view} ${chatId}`} visit={visit} onStop={() => data.stopAll?.()}>
+          {view === "home" ? (
+            <main className="body chatbody" tabIndex={-1}>
+              <ChatPage
+                key={chatId ?? "new"}
+                chatId={chatId}
+                money={money}
+                requests={pendingList(ask.decisions).filter((p) => p.workItemId === chatId)}
+                textOf={ask.textOf}
+                askNotice={ask.noticeFor(chatId)}
+                onDecide={ask.decideOne}
+                onGo={go}
+                onOpenChat={openChat}
+              />
+            </main>
+          ) : view === "settings" ? (
+            <main className="body" tabIndex={-1}>
+              <SettingsPage theme={theme} money={money} onTheme={setTheme} onMoney={setMoney} onGo={go} />
+            </main>
+          ) : view === "ask" ? (
+            <main className="body" tabIndex={-1}>
+              <AskPage
+                decisions={ask.decisions}
+                notice={ask.notice}
+                textOf={ask.textOf}
+                onDecide={ask.decideOne}
+                onApproveMany={ask.approveMany}
+                onDecideMany={ask.decideMany}
+                onGo={go}
+              />
+            </main>
+          ) : view === "hist" ? (
+            <main className="body" tabIndex={-1}>
+              <HistoryPage money={money} onGo={go} />
+            </main>
+          ) : view === "conn" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <ConnectionsPage onGo={go} />
+            </main>
+          ) : view === "files" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <FilesPage chatId={chatId} onGo={go} />
+            </main>
+          ) : view === "policy" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <PolicyPage onGo={go} />
+            </main>
+          ) : view === "legend" ? (
+            <main className="body" tabIndex={-1}>
+              <LegendPage onGo={go} />
+            </main>
+          ) : (
+            <main className="body" tabIndex={-1}>
+              <PageHead page={view} sub="หน้านี้ยังไม่เปิดในชิ้นงานนี้" onGo={go} />
+            </main>
+          )}
+        </PageBoundary>
       </div>
       {view === "home" && overview !== "closed" && (
-        <OverviewPanel
-          key={chatId ?? "new"}
-          chatId={chatId ?? ""}
-          money={money}
-          state={overview}
-          hasWork={!data.isLive && chatId === CONVERSATION_CHAT_ID}
-          isLive={data.isLive}
-          paused={pausedTask}
-          shortcut={shortcutLabel("overview", os)}
-          onState={(next) => setOverview(() => next)}
-          onGo={go}
-        />
+        <PageBoundary key={chatId ?? "new"} visit={visit} isPanel onStop={() => data.stopAll?.()}>
+          <OverviewPanel
+            chatId={chatId ?? ""}
+            money={money}
+            state={overview}
+            hasWork={!data.isLive && chatId === CONVERSATION_CHAT_ID}
+            isLive={data.isLive}
+            paused={pausedTask}
+            shortcut={shortcutLabel("overview", os)}
+            onState={(next) => setOverview(() => next)}
+            onGo={go}
+          />
+        </PageBoundary>
       )}
       {overlay === "more" && (
         <MoreMenu

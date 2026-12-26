@@ -22,6 +22,21 @@ const VIEWS = {
     open.click();
   },
   hist: () => window.go("hist"),
+  tools: () => {
+    window.go("home");
+    window.R6_ins("full");
+    window.R6_open("tl");
+  },
+  files: () => window.go("files"),
+  noask: () => {
+    window.go("ask");
+    window.openDrawer("ปิดคำถามนี้เฉพาะเส้นทางนี้", window.ALLOW());
+  },
+  grant: () => {
+    window.closeDrawer();
+    window.go("files");
+    window.secGrantDlg();
+  },
 };
 
 const browser = await chromium.launch();

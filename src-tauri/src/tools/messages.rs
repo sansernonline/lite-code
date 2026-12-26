@@ -32,6 +32,12 @@ pub fn bad_arguments(tool: &str) -> String {
     format!("อาร์กิวเมนต์ของ {tool} ไม่ตรงรูปแบบ — ดู schema ของเครื่องมือแล้วเรียกใหม่")
 }
 
+/// The name comes from the model, so only its start is repeated.
+pub fn unused_argument(tool: &str, name: &str) -> String {
+    let name: String = name.chars().take(40).collect();
+    format!("{tool} ไม่ใช้ช่อง {name} — เรียกใหม่โดยไม่ส่งช่องนี้")
+}
+
 pub fn run_failed(cause: &std::io::Error) -> String {
     format!("ทำงานไม่สำเร็จ: {cause} — ตรวจแล้วลองใหม่")
 }

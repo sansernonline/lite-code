@@ -47,3 +47,17 @@ describe("FR-UI-06_TC-UI-048_13b_a_stored_answer_says_what_happened_to_it", () =
     expect(stats.text).not.toContain("TTFT");
   });
 });
+
+describe("FR-TOOL-06_a_call_without_a_result", () => {
+  const contentJson = '[{"type":"tool_use","id":"c1","name":"fs_read","input":{"path":"a.txt"}}]';
+
+  it.each([
+    ["running", "open"],
+    ["done", "lost"],
+    ["cancelled", "lost"],
+  ] as const)("in a %s turn is %s", (turnStatus, state) => {
+    const message = only({ contentJson, turnStatus, status: "complete", errorCode: null });
+
+    expect(message.calls?.map((call) => call.state)).toEqual([state]);
+  });
+});

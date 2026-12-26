@@ -95,7 +95,17 @@ enum Block {
     ToolResult {
         call_id: String,
         content: Vec<ResultPart>,
+        /// Left out of a call that was done.
+        state: Option<ResultState>,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[allow(dead_code)]
+enum ResultState {
+    Refused,
+    Failed,
 }
 
 #[derive(Deserialize)]

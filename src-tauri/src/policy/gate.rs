@@ -133,6 +133,8 @@ pub struct Request {
     caller: Caller,
     turn: TurnTaint,
     shell: ShellKind,
+    /// A program the code tool hands to its interpreter: longer than a typed line may be.
+    is_program: bool,
     /// Layer 3: Mini Brain's advisory level, `None` when it is off or did not answer.
     brain_risk: Option<RiskLevel>,
     hook: Option<HookVerdict>,
@@ -145,6 +147,7 @@ impl Request {
             caller,
             turn,
             shell: ShellKind::default(),
+            is_program: false,
             brain_risk: None,
             hook: None,
         }
@@ -162,6 +165,11 @@ impl Request {
 
     pub fn in_shell(mut self, shell: ShellKind) -> Self {
         self.shell = shell;
+        self
+    }
+
+    pub fn as_program(mut self) -> Self {
+        self.is_program = true;
         self
     }
 
@@ -278,22 +286,18 @@ pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
         );
     }
     if is_overlong(req) {
-        let mut d = Decision::start(req);
-        d.layer(1, LayerOutcome::Pass, None, "caller may use this tool");
-        let note = "too many commands on one line to read";
-        d.layer(2, LayerOutcome::Deny, None, note);
-        return d.deny(
-            DenyReason::TooManyCommands,
-            2,
-            messages::TOO_MANY_COMMANDS.into(),
-        );
+        return too_many(req);
     }
-    let judged = readings(req)
+    let (readings, refusals) = (readings(req), refusal_readings(req));
+    if readings.iter().chain(&refusals).any(|a| a.too_deep) {
+        return too_many(req);
+    }
+    let judged = readings
         .iter()
         .map(|a| decide(req, config, a))
         .reduce(stricter)
         .expect("every request has at least one reading");
-    refusal_readings(req).iter().fold(judged, |judged, a| {
+    refusals.iter().fold(judged, |judged, a| {
         let read = decide(req, config, a);
         let is_stricter = read.verdict == Verdict::Deny || read.must_ask && !judged.must_ask;
         match judged.verdict != Verdict::Deny && is_stricter {
@@ -303,20 +307,41 @@ pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
     })
 }
 
+fn too_many(req: &Request) -> Decision {
+    let mut d = Decision::start(req);
+    d.layer(1, LayerOutcome::Pass, None, "caller may use this tool");
+    let note = "too many commands on one line to read";
+    d.layer(2, LayerOutcome::Deny, None, note);
+    d.deny(
+        DenyReason::TooManyCommands,
+        2,
+        messages::TOO_MANY_COMMANDS.into(),
+    )
+}
+
+/// What `cmd.exe` itself takes on one line; the other shells get no more.
+pub const MAX_COMMAND_CHARS: usize = 8191;
+/// The code tool's 8 KiB of code with every quote escaped, and the interpreter before it.
+pub const MAX_PROGRAM_CHARS: usize = 16 * 1024 + 32;
+
 /// Each command of a `cmd` line is read several ways, so a huge or deeply nested line holds the app
 /// up. Separators are counted even when quoted: simpler, and far above what a person writes.
 fn is_overlong(req: &Request) -> bool {
-    /// What `cmd.exe` itself takes on one line.
-    const MAX_CHARS: usize = 8191;
     const MAX_SEPARATORS: usize = 200;
     /// Each `cmd /c` inside another is one more line to read.
     const MAX_SHELLS: usize = 8;
     let Action::Shell(line) = &req.action else {
         return false;
     };
+    let cap = match req.is_program {
+        true => MAX_PROGRAM_CHARS,
+        false => MAX_COMMAND_CHARS,
+    };
+    if line.chars().count() > cap {
+        return true;
+    }
     req.shell == ShellKind::Cmd
-        && (line.chars().count() > MAX_CHARS
-            || line.matches(['&', '|', '\n']).count() > MAX_SEPARATORS
+        && (line.matches(['&', '|', '\n']).count() > MAX_SEPARATORS
             || line.to_lowercase().matches("cmd").count() > MAX_SHELLS
             || [Slash::Switch, Slash::Space]
                 .into_iter()

@@ -7,7 +7,7 @@ use super::grants::{GrantLevel, Grants, NewGrant};
 use super::local_only::{DataRoute, ModelMode};
 use super::mask::{mask, mask_for_cloud, Masked};
 use super::{messages, secrets};
-use crate::policy::{protected_class, Caller};
+use crate::policy::{messages::TOO_MANY_COMMANDS, protected_class, Caller, MAX_PROGRAM_CHARS};
 use crate::store::{self, AuditEntry, Store};
 use serde::Serialize;
 use serde_json::json;
@@ -260,7 +260,23 @@ impl FileAccess {
         command: &str,
         cwd: &Path,
     ) -> Result<Option<String>, FsError> {
-        let Some(arg) = secrets::command_reads_secret(command, cwd) else {
+        let found = secrets::command_reads_secret(command, cwd);
+        self.refuse_secret(s, command, found)
+    }
+
+    /// The part of [`Self::check_command`] that needs the database. The lookups on disk can be
+    /// done first, without holding its lock.
+    pub fn refuse_secret(
+        &self,
+        s: &Session,
+        command: &str,
+        found: Option<String>,
+    ) -> Result<Option<String>, FsError> {
+        // Too long to have been looked through.
+        if command.chars().count() > MAX_PROGRAM_CHARS {
+            return Ok(Some(TOO_MANY_COMMANDS.into()));
+        }
+        let Some(arg) = found else {
             return Ok(None);
         };
         let reason = messages::secret_file(&arg);

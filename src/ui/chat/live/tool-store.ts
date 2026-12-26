@@ -5,6 +5,7 @@
 import { createApprovals } from "../../../core/tools/approvals";
 import {
   tauriTools,
+  type ApprovalPolicy,
   type ApprovalScope,
   type GrantChange,
   type GrantView,
@@ -20,16 +21,17 @@ import { createStore } from "../../store";
 export interface ToolsState {
   /** Every open request, the longest waiting first. */
   pending: PendingRequest[];
-  /** By chat: its switches and the token count of what is on. */
+  /** By chat (`new` for the one not created yet): its switches and the token count of what is on. */
   chats: Record<string, ToolList>;
   rules: Rule[];
-  grants: GrantView[];
+  /** `null` until read. */
+  grants: GrantView[] | null;
 }
 
 export function createToolStore(core: TauriCore) {
   const tools = tauriTools(core.invoke);
   const approvals = createApprovals(tools);
-  const store = createStore<ToolsState>({ pending: [], chats: {}, rules: [], grants: [] });
+  const store = createStore<ToolsState>({ pending: [], chats: {}, rules: [], grants: null });
 
   async function refresh() {
     try {
@@ -39,9 +41,9 @@ export function createToolStore(core: TauriCore) {
     }
   }
 
-  async function loadTools(chatId: string) {
+  async function loadTools(chatId?: string) {
     const list = await tools.list(chatId);
-    if (list) store.set((s) => ({ chats: { ...s.chats, [chatId]: list } }));
+    if (list) store.set((s) => ({ chats: { ...s.chats, [chatId ?? "new"]: list } }));
   }
   const loadRules = async () => store.set({ rules: (await tools.rules()) ?? [] });
   let grantsOf: string | undefined;
@@ -81,9 +83,15 @@ export function createToolStore(core: TauriCore) {
       thenReload(approvals.decide(pendingId, "approve", scope), refresh),
     reject: (pendingId: string) => thenReload(approvals.decide(pendingId, "reject", "this_call"), refresh),
     loadTools,
+    /** The policy holds for every chat: all that are read are read again. */
+    setPolicy: (toolKeys: string[], policy: ApprovalPolicy) =>
+      thenReload(Promise.all(toolKeys.map((key) => tools.setPolicy(key, policy))), async () => {
+        await Promise.all(Object.keys(store.get().chats).map((id) => loadTools(id === "new" ? undefined : id)));
+      }),
     setTool: (chatId: string, toolKey: string, enabled: boolean) =>
       thenReload(tools.setThreadTool(chatId, toolKey, enabled), () => loadTools(chatId)),
     loadRules,
+    simulate: tools.simulate,
     addRule: (rule: Rule) => thenReload(tools.addRule(rule), loadRules),
     removeRule: (rule: Rule) => thenReload(tools.removeRule(rule), loadRules),
     loadGrants,

@@ -53,13 +53,19 @@ impl Toolbox {
             if grants.iter().any(|v| v.grant.id == row.id) {
                 continue;
             }
-            // Not taken up by this run: revoked, or else over (its time, its chat or its folder).
+            // Not taken up by this run: revoked, or else over (its time or its chat).
             let status = match row.revoked_at {
                 Some(_) => GrantStatus::Revoked,
                 None => GrantStatus::Expired,
             };
             if let Some(grant) = from_row(row) {
                 grants.push(GrantView { grant, status });
+            }
+        }
+        for view in &mut grants {
+            let is_timed_out = view.grant.expires_at.is_some_and(|at| now >= at);
+            if view.status != GrantStatus::Revoked && !is_timed_out && !is_usable(&view.grant) {
+                view.status = GrantStatus::Moved;
             }
         }
         Ok(grants)
@@ -182,8 +188,7 @@ impl Toolbox {
     pub fn restore_grants(&self, store: &Store) {
         let rows = store.restorable_grants(now_ms()).unwrap_or_default();
         for grant in rows.into_iter().filter_map(from_row) {
-            let path = grant.path.to_string_lossy();
-            if protected_class(&path).is_none() && is_where_it_was(&grant.path) {
+            if is_usable(&grant) {
                 self.files.grants().put(grant.clone());
                 self.watch(&grant);
             }
@@ -268,6 +273,10 @@ impl Toolbox {
         self.watch(&grant);
         Ok(())
     }
+}
+
+fn is_usable(grant: &Grant) -> bool {
+    protected_class(&grant.path.to_string_lossy()).is_none() && is_where_it_was(&grant.path)
 }
 
 /// A stored row as a grant; `None` for words this version does not know.

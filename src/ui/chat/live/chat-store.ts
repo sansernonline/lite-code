@@ -5,6 +5,7 @@ import { runTurn, type ChatRoute } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
+import { callsOf, type CallView } from "../../../core/tools/calls";
 import { appLog } from "../../app-log";
 import { liveCore } from "../../app-source";
 import { createStore } from "../../store";
@@ -13,6 +14,7 @@ import { createToolStore } from "./tool-store";
 
 export interface LiveAnswer {
   text: string;
+  calls?: CallView[];
   modelLabel: string;
   startedAt: number;
 }
@@ -216,6 +218,9 @@ export function createChats(core: TauriCore) {
     if (!chatId) onCreated(id);
     void loadList();
 
+    let shown: LiveAnswer = live;
+    const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
+
     const result = await runTurn(
       {
         conversationId: id,
@@ -227,7 +232,14 @@ export function createChats(core: TauriCore) {
       },
       deps,
       {
-        onText: (answer) => setThread(id, { live: { ...live, text: answer }, notice: "" }),
+        onText: (answer) => {
+          show({ text: answer });
+          setThread(id, { notice: "" });
+        },
+        onSteps: (steps) => {
+          const calls = callsOf(steps.flatMap((step) => step.blocks));
+          if (calls.length) show({ calls });
+        },
         onWait: () => setThread(id, { notice: WAITING }),
       },
     );

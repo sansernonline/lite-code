@@ -40,6 +40,8 @@ pub struct Field {
     pub many: bool,
     /// Built from the output of a download (`$(curl …)`, `<(wget …)`).
     pub net: bool,
+    /// Longer than [`MAX_EXPANDED`]; nothing of it was kept.
+    pub too_long: bool,
 }
 
 impl Field {
@@ -64,12 +66,30 @@ pub struct SubstInfo {
 }
 
 const MAX_ALTERNATIVES: usize = 64;
+/// Text one word may become: `a=$a$a` doubles it at every repeat.
+const MAX_EXPANDED: usize = super::MAX_READ;
 
 pub fn expand(
     word: &Word,
     env: &Env,
     on_subst: &mut dyn FnMut(&Script) -> SubstInfo,
 ) -> Vec<Field> {
+    expand_within(word, env, on_subst, &mut { MAX_EXPANDED }).unwrap_or_else(|| {
+        vec![Field {
+            dynamic: true,
+            too_long: true,
+            ..Field::default()
+        }]
+    })
+}
+
+/// `None` when the word needs more than `room` bytes.
+fn expand_within(
+    word: &Word,
+    env: &Env,
+    on_subst: &mut dyn FnMut(&Script) -> SubstInfo,
+    room: &mut usize,
+) -> Option<Vec<Field>> {
     let mut alts = vec![Field::default()];
     let mut split = false;
     for part in &word.parts {
@@ -120,33 +140,32 @@ pub fn expand(
                 }
             }
             Part::Brace(words) => {
-                let options: Vec<Field> = words
-                    .iter()
-                    .flat_map(|w| expand(w, env, on_subst))
-                    .collect();
-                alts = cross(&alts, &options);
+                let mut options = Vec::new();
+                for w in words {
+                    options.extend(expand_within(w, env, on_subst, room)?);
+                }
+                alts = cross(&alts, &options, room)?;
                 continue;
             }
         };
+        *room = room.checked_sub(piece.text.len() * alts.len())?;
         for alt in &mut alts {
             alt.text.push_str(&piece.text);
             alt.merge_flags(&piece);
         }
     }
     if !split {
-        return alts;
+        return Some(alts);
     }
-    alts.iter()
-        .flat_map(|alt| {
-            alt.text
-                .split_whitespace()
-                .map(|t| Field {
-                    text: t.into(),
-                    ..alt.clone()
-                })
-                .collect::<Vec<_>>()
-        })
-        .collect()
+    let mut fields = Vec::new();
+    for mut alt in alts {
+        let text = std::mem::take(&mut alt.text);
+        fields.extend(text.split_whitespace().map(|t| Field {
+            text: t.into(),
+            ..alt.clone()
+        }));
+    }
+    Some(fields)
 }
 
 fn variable(name: &str, modified: bool, env: &Env) -> Field {
@@ -165,20 +184,21 @@ fn variable(name: &str, modified: bool, env: &Env) -> Field {
     }
 }
 
-fn cross(alts: &[Field], options: &[Field]) -> Vec<Field> {
+fn cross(alts: &[Field], options: &[Field], room: &mut usize) -> Option<Vec<Field>> {
     let mut out = Vec::new();
     for alt in alts {
         for opt in options {
             if out.len() == MAX_ALTERNATIVES {
-                return out;
+                return Some(out);
             }
+            *room = room.checked_sub(alt.text.len() + opt.text.len())?;
             let mut f = alt.clone();
             f.text.push_str(&opt.text);
             f.merge_flags(opt);
             out.push(f);
         }
     }
-    out
+    Some(out)
 }
 
 /// Expansion with no substitution evaluation, for static output only.
@@ -199,9 +219,14 @@ pub fn static_output(script: &Script, env: &Env) -> Option<String> {
         let Stage::Simple(sc) = stage else {
             return None;
         };
-        let argv: Vec<Field> = sc.words.iter().flat_map(|w| expand_plain(w, env)).collect();
-        if argv.iter().any(|f| f.dynamic) {
-            return None;
+        let mut room = MAX_EXPANDED;
+        let mut argv = Vec::new();
+        for field in sc.words.iter().flat_map(|w| expand_plain(w, env)) {
+            if field.dynamic {
+                return None;
+            }
+            room = room.checked_sub(field.text.len())?;
+            argv.push(field);
         }
         let input = here_input(sc, env).or(text);
         text = Some(stage_output(&argv, input.as_deref())?);

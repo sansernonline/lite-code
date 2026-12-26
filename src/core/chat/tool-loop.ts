@@ -8,7 +8,7 @@ import type { MessageStatus } from "../schema/message";
 import { STOPPED_BY_USER, type Approvals } from "../tools/approvals";
 import type { ToolOrigin, Tools } from "../tools/commands";
 import { CUT_SHORT } from "../obs/turn";
-import { failedCall, runCall, type CallResult } from "../tools/run-call";
+import { refusedCall, runCall, type CallResult } from "../tools/run-call";
 import type { Step, TurnLog } from "./turn-log";
 
 export const MAX_ROUNDS = 25;
@@ -145,7 +145,7 @@ export async function* toolLoop(input: LoopInput, request: CanonicalRequest): As
         return access ? null : NOT_OFFERED;
       };
       const why = refusal();
-      const result: CallResult = why === null ? await runCall(call, { ...access!, onWait }, signal) : failedCall(why);
+      const result: CallResult = why === null ? await runCall(call, { ...access!, onWait }, signal) : refusedCall(why);
       const message = resultMessage(`${turnId}-${index}`, callId, result);
       messages.push(message);
       await save({ kind: "result", blocks: message.blocks, origin: result.origin }, index++);
@@ -181,10 +181,10 @@ export async function* toolLoop(input: LoopInput, request: CanonicalRequest): As
 const resultMessage = (
   id: string,
   callId: string,
-  { text, origin }: CallResult,
+  { text, origin, state }: CallResult,
 ): CanonicalMessage & { origin: ToolOrigin } => ({
   id,
   role: "tool",
   origin,
-  blocks: [{ type: "tool_result", callId, content: [{ type: "text", text }] }],
+  blocks: [{ type: "tool_result", callId, content: [{ type: "text", text }], ...(state && { state }) }],
 });

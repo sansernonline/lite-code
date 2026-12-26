@@ -13,7 +13,8 @@ export type ContentBlock =
   /** `isRedacted`: `opaque` is the whole encrypted block and there is no text. */
   | ({ type: "reasoning"; text: string; isRedacted?: boolean } & Signed)
   | ({ type: "tool_use"; callId: string; name: string; args: unknown } & Signed)
-  | { type: "tool_result"; callId: string; content: { type: "text"; text: string }[] }
+  /** `state` is left out of a call that was done. */
+  | { type: "tool_result"; callId: string; content: { type: "text"; text: string }[]; state?: "refused" | "failed" }
   | { type: "model_switch"; from: string; to: string };
 
 export interface CanonicalMessage {

@@ -77,7 +77,21 @@ impl Input {
             return Err(messages::TOO_LARGE.into());
         }
         let bad = || messages::bad_arguments(func.name());
+        // serde would also read a list by position, past the check for unused fields.
+        if !args.is_object() {
+            return Err(bad());
+        }
         let a = Args::deserialize(args).map_err(|_| bad())?;
+        // What is shown to the user must be what is used.
+        let used = used_by(func);
+        let unused = args.as_object().and_then(|given| {
+            given
+                .iter()
+                .find(|(name, value)| !value.is_null() && !used.contains(&name.as_str()))
+        });
+        if let Some((name, _)) = unused {
+            return Err(messages::unused_argument(func.name(), name));
+        }
         let need = |v: Option<String>| v.filter(|v| !v.is_empty()).ok_or_else(bad);
         let path = |v: Option<String>| need(v).and_then(|p| real(&p));
         Ok(match func {
@@ -118,6 +132,18 @@ impl Input {
                 }
             }
         })
+    }
+}
+
+/// The fields of each tool's schema (`spec.rs`).
+fn used_by(func: Func) -> &'static [&'static str] {
+    match func {
+        Func::Read | Func::List => &["path"],
+        Func::Write => &["path", "content"],
+        Func::Search => &["path", "query"],
+        Func::Shell => &["command", "cwd", "timeoutSeconds"],
+        Func::Web => &["url"],
+        Func::Code => &["code", "language"],
     }
 }
 

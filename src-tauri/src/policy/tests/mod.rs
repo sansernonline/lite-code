@@ -15,6 +15,7 @@ mod trace;
 mod regression;
 mod row14b;
 mod rules;
+mod wrappers;
 
 pub fn agent() -> Caller {
     Caller::new(

@@ -3,6 +3,7 @@ import { approveBatch, decide } from "../../core/status/pending";
 import type { PendingDecision, PendingOutcome } from "../../core/status/models";
 import { liveCore } from "../app-source";
 import { ASK_DECISIONS, ASK_TEXT } from "./ask-data";
+import { useLiveAsk } from "./ask-store.live";
 
 // Two windows share one list through localStorage; every decision re-reads it first (FR-STAT-04, TC-STAT-020).
 const DECIDED_KEY = "ask.decided";
@@ -32,8 +33,8 @@ function save(list: readonly PendingDecision[]) {
 
 const titleOf = (id: string) => ASK_TEXT[id].title;
 
-export function useAsk() {
-  const [decisions, setDecisions] = useState(() => (liveCore() ? [] : withStored(ASK_DECISIONS)));
+function usePreviewAsk() {
+  const [decisions, setDecisions] = useState(() => withStored(ASK_DECISIONS));
   const [notice, setNotice] = useState<string[]>([]);
 
   const commit = (next: PendingDecision[], messages: string[]) => {
@@ -85,5 +86,16 @@ export function useAsk() {
     commit(list, messages);
   };
 
-  return { decisions, notice, decideOne, approveMany, decideMany };
+  return {
+    decisions,
+    notice,
+    noticeFor: () => notice,
+    clearNotice: () => setNotice([]),
+    textOf: (id: string) => ASK_TEXT[id],
+    decideOne,
+    approveMany,
+    decideMany,
+  };
 }
+
+export const useAsk: () => ReturnType<typeof useLiveAsk> = liveCore() ? useLiveAsk : usePreviewAsk;

@@ -96,12 +96,14 @@ function events(input: TurnInput, deps: TurnDeps, loop: Omit<LoopInput, "target"
 
 export interface TurnProgress {
   onText: (text: string) => void;
+  /** The turn's messages, each time one of them changes. */
+  onSteps?: (steps: readonly Step[]) => void;
   /** A tool call is waiting for the user. */
   onWait?: () => void;
 }
 
 /** Never throws: a failure is part of the answer, and `isSaved` says whether it reached the database. */
-export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onWait }: TurnProgress) {
+export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onSteps, onWait }: TurnProgress) {
   const { conversationId, turnId, signal, partial } = input;
   const { modelLabel } = input.route;
   const log = createTurnLog(
@@ -143,7 +145,10 @@ export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onWait
     definitions,
     access,
     log,
-    onStep: (index: number, step: Step) => void (steps[index] = step),
+    onStep: (index: number, step: Step) => {
+      steps[index] = step;
+      onSteps?.(steps);
+    },
     onText,
     onWait,
   };

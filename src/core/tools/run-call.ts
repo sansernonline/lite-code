@@ -5,18 +5,22 @@ import type { ToolCall, ToolOrigin, ToolOutcome, Tools } from "./commands";
 export interface CallResult {
   text: string;
   origin: ToolOrigin;
+  state?: "refused" | "failed";
 }
 
 const STOPPED_MIDWAY = "ผู้ใช้หยุดงานรอบนี้ระหว่างที่เครื่องมือกำลังทำงาน — อาจทำไปแล้ว ให้ตรวจก่อนสั่งซ้ำ";
 const CUT_NOTE = "\n(ผลยาวเกินเพดาน จึงถูกตัด)";
 
-export const failedCall = (text: string): CallResult => ({ origin: "tool_result", text });
+/** A call that was not let run. */
+export const refusedCall = (text: string): CallResult => ({ origin: "tool_result", text, state: "refused" });
+const failedCall = (text: string): CallResult => ({ origin: "tool_result", text, state: "failed" });
 
 function resultOf(outcome: ToolOutcome): CallResult {
-  if (outcome.state === "denied") return failedCall(outcome.message);
-  if (outcome.state !== "done") return failedCall(STOPPED_BY_USER);
-  const { origin, content, truncated } = outcome.result;
-  return { origin, text: truncated ? content + CUT_NOTE : content };
+  if (outcome.state === "denied") return refusedCall(outcome.message);
+  if (outcome.state !== "done") return refusedCall(STOPPED_BY_USER);
+  const { origin, content, truncated, isError, exitCode } = outcome.result;
+  const state = isError || exitCode ? ("failed" as const) : undefined;
+  return { origin, text: truncated ? content + CUT_NOTE : content, ...(state && { state }) };
 }
 
 export async function runCall(
@@ -24,7 +28,7 @@ export async function runCall(
   { tools, approvals, onWait }: { tools: Tools; approvals: Approvals; onWait?: () => void },
   signal: AbortSignal,
 ): Promise<CallResult> {
-  if (signal.aborted) return failedCall(STOPPED_BY_USER);
+  if (signal.aborted) return refusedCall(STOPPED_BY_USER);
   const reject = (pendingId: string) => approvals.decide(pendingId, "reject", "this_call");
   let pendingId: string | undefined;
 
@@ -52,7 +56,7 @@ export async function runCall(
       () => true,
       () => false,
     );
-    return failedCall(isWithdrawn || !approvals.isApproved(pendingId) ? STOPPED_BY_USER : STOPPED_MIDWAY);
+    return isWithdrawn || !approvals.isApproved(pendingId) ? refusedCall(STOPPED_BY_USER) : failedCall(STOPPED_MIDWAY);
   } catch (error) {
     return failedCall(`เรียกเครื่องมือไม่สำเร็จ (${String(error)}) — ลองใหม่`);
   } finally {

@@ -7,8 +7,8 @@ use super::run::{code_argv, code_line};
 use super::spec::Func;
 use super::state::Toolbox;
 use crate::fs::{
-    enable_tool, mask, mask_for_cloud, Access, Checkpoint, FileOpKind, FsError, GrantLevel,
-    GrantStatus, ModelMode, Session, ToolReach,
+    command_reads_secret, enable_tool, mask, mask_for_cloud, program_reads_secret, Access,
+    Checkpoint, FileOpKind, FsError, GrantLevel, GrantStatus, ModelMode, Session, ToolReach,
 };
 use crate::policy::{has_percent_modifier, ExternalSource};
 use crate::sandbox::messages::{RUN_READ_ONLY, WRITE_READ_ONLY};
@@ -88,7 +88,13 @@ impl Toolbox {
                 if cfg!(windows) && has_percent_modifier(command) {
                     return Ok(Some(denied(messages::PERCENT_MODIFIER)));
                 }
-                self.refused_command(host, conversation, command, cwd.as_deref())
+                self.refused_command(
+                    host,
+                    conversation,
+                    command,
+                    cwd.as_deref(),
+                    command_reads_secret,
+                )
             }
             Input::Code {
                 code,
@@ -102,7 +108,13 @@ impl Toolbox {
                     return Ok(Some(denied(messages::NO_INTERPRETER)));
                 }
                 let line = code_line(*language, code);
-                self.refused_command(host, conversation, &line, cwd.as_deref())
+                self.refused_command(
+                    host,
+                    conversation,
+                    &line,
+                    cwd.as_deref(),
+                    program_reads_secret,
+                )
             }
             _ => None,
         })
@@ -114,12 +126,14 @@ impl Toolbox {
         conversation: &str,
         line: &str,
         cwd: Option<&Path>,
+        reads_secret: fn(&str, &Path) -> Option<String>,
     ) -> Option<Outcome> {
         let Some(cwd) = self.run_folder(host, conversation, cwd) else {
             return Some(denied(messages::NEEDS_GRANT));
         };
+        let found = reads_secret(line, &cwd);
         let checked = self.in_session(host, conversation, None, |s| {
-            self.files.check_command(s, line, &cwd)
+            self.files.refuse_secret(s, line, found)
         });
         match checked {
             Ok(reason) => reason.map(denied),
@@ -205,8 +219,7 @@ impl Toolbox {
     /// The one way out: masked (nothing goes if the masker fails), cut, labelled, and remembered
     /// as outside content of this chat.
     pub(super) fn finish(&self, host: Host, call: &Call, raw: Raw) -> Outcome {
-        // Lite Code's own "written" answers carry nothing from outside.
-        let is_outside = raw.source != ExternalSource::ToolResult(Func::Write.key().into());
+        let is_outside = super::engine::is_outside(&raw.source);
         let chat = &call.conversation_id;
         // On the chat before the content leaves, whatever the screen does with it next.
         if is_outside && host.db().mark_outside_content(chat).is_err() {
@@ -232,6 +245,7 @@ impl Toolbox {
                 truncated: raw.truncated || cut.is_some(),
                 exit_code: raw.exit_code,
                 http_status: raw.http_status,
+                is_error: false,
             },
         }
     }

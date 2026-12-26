@@ -34,6 +34,8 @@ const FOLLOW_PX = 120;
 type Props = {
   messages: ChatMessage[];
   requests: ComponentProps<typeof ApprovalCard>["requests"];
+  textOf: ComponentProps<typeof ApprovalCard>["textOf"];
+  askNotice: string[];
   onDecide: ComponentProps<typeof ApprovalCard>["onDecide"];
   onGo: (page: string) => void;
   onRetry: (id: string) => void;
@@ -49,6 +51,8 @@ type Props = {
 export function ChatView({
   messages,
   requests,
+  textOf,
+  askNotice,
   onDecide,
   onGo,
   onRetry,
@@ -103,7 +107,12 @@ export function ChatView({
           {messages.map((m) => (
             <Message key={m.id} message={m} money={money} onRetry={onRetry} />
           ))}
-          <ApprovalCard requests={requests} onDecide={onDecide} onGo={onGo} />
+          <ApprovalCard requests={requests} textOf={textOf} onDecide={onDecide} onGo={onGo} />
+          {askNotice.map((message) => (
+            <p key={message} className="note warm" role="status">
+              {message}
+            </p>
+          ))}
         </div>
       )}
       {banner}

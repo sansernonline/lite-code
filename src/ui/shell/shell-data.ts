@@ -49,6 +49,7 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
   const { list, threads } = useStore(chats.store);
   const connectionState = useStore(connections.store);
   const { connectionId } = useStore(activeModel);
+  const { pending } = useStore(chats.tools.store);
 
   useEffect(() => {
     void chats.loadList();
@@ -61,7 +62,10 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
     return () => window.removeEventListener(DATA_IMPORTED, reload);
   }, []);
 
-  const statusOf = (id: string): WorkStatus => (threads[id]?.live ? "running" : "idle");
+  const statusOf = (id: string): WorkStatus => {
+    if (pending.some((p) => p.conversationId === id)) return "awaiting_approval";
+    return threads[id]?.live ? "running" : "idle";
+  };
   return {
     isLive: true,
     projects: [],

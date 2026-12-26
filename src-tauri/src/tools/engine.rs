@@ -65,6 +65,9 @@ pub struct ToolResult {
     pub exit_code: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub http_status: Option<u16>,
+    /// The call could not be done; the text says why.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_error: bool,
 }
 
 /// API-SPEC `tool_call.state`.
@@ -95,6 +98,7 @@ pub(super) fn failed(content: impl Into<String>) -> Outcome {
             truncated: false,
             exit_code: None,
             http_status: None,
+            is_error: true,
         },
     }
 }
@@ -210,9 +214,7 @@ impl Toolbox {
             let is_allowed = run.allowed.contains(&func);
             (state.sources_of(&call.conversation_id), is_allowed)
         };
-        // Lite Code's own "written" answers carry nothing from outside.
-        let own = ExternalSource::ToolResult(Func::Write.key().into());
-        let outside: Vec<_> = sources.into_iter().filter(|s| *s != own).collect();
+        let outside: Vec<_> = sources.into_iter().filter(is_outside).collect();
         let is_outside = !outside.is_empty();
         let policy = self.policy_of(&host.db(), func);
         let pending_id = Uuid::now_v7().to_string();
@@ -293,14 +295,17 @@ impl Toolbox {
             return denied(messages::TOO_MANY_PENDING);
         }
         let pending_id = Uuid::now_v7().to_string();
+        let sources = state.sources_of(&call.conversation_id);
         state.open.push(Pending {
             pending_id: pending_id.clone(),
             conversation_id: call.conversation_id.clone(),
             run_id: call.run_id.clone(),
             call_id: call.call_id.clone(),
             tool_key: func.key(),
-            args: call.args.clone(),
+            args: as_used(&call.args, &input),
             title: title(&input),
+            target: target(&input),
+            outside: sources.iter().any(is_outside),
             risk,
             waiting_since: now_ms(),
             func,
@@ -308,6 +313,22 @@ impl Toolbox {
         });
         Outcome::AwaitingApproval { pending_id }
     }
+}
+
+/// The arguments for the card: a time limit over the cap shows as the cap.
+fn as_used(args: &Value, input: &Input) -> Value {
+    let mut shown = args.clone();
+    if let Input::Shell { seconds, .. } = input {
+        if let Some(limit) = shown.get_mut("timeoutSeconds") {
+            *limit = (*seconds).into();
+        }
+    }
+    shown
+}
+
+/// Lite Code's own "written" answers carry nothing from outside.
+pub(super) fn is_outside(source: &ExternalSource) -> bool {
+    *source != ExternalSource::ToolResult(Func::Write.key().into())
 }
 
 /// Who every tool call comes from.
@@ -329,7 +350,11 @@ pub(super) fn request(func: Func, action: Action, sources: &[ExternalSource]) ->
         _ => SHELL,
     };
     let taint = TurnTaint::after(sources.to_vec());
-    Request::from_caller(agent(), action, taint).in_shell(shell)
+    let request = Request::from_caller(agent(), action, taint).in_shell(shell);
+    match func {
+        Func::Code => request.as_program(),
+        _ => request,
+    }
 }
 
 /// One line for the user, with everything that could hide or reorder it spelled out.
@@ -347,6 +372,23 @@ fn title(input: &Input) -> String {
         Input::Web { url } => format!("เปิดหน้าเว็บ {url}"),
         Input::Code { cwd, .. } => format!("รันโปรแกรมที่โมเดลเขียน{}", folder(cwd)),
     };
+    shown(&text)
+}
+
+/// The folder, file or address the call would act on, as resolved.
+fn target(input: &Input) -> String {
+    let path = match input {
+        Input::Read { path }
+        | Input::Write { path, .. }
+        | Input::List { path }
+        | Input::Search { path, .. } => Some(path),
+        Input::Shell { cwd, .. } | Input::Code { cwd, .. } => cwd.as_ref(),
+        Input::Web { url } => return shown(url),
+    };
+    path.map_or_else(String::new, |p| shown(&p.display().to_string()))
+}
+
+fn shown(text: &str) -> String {
     text.chars()
         .map(|c| match is_hidden_char(c) {
             true => format!("\\u{{{:04X}}}", u32::from(c)),

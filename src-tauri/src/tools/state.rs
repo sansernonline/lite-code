@@ -31,6 +31,9 @@ pub struct Pending {
     pub tool_key: &'static str,
     pub args: Value,
     pub title: String,
+    pub target: String,
+    /// The chat had read content from outside when this was asked for.
+    pub outside: bool,
     pub risk: Option<u8>,
     pub waiting_since: i64,
     #[serde(skip)]

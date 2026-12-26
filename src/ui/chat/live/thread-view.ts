@@ -1,5 +1,6 @@
 /** Stored messages and the arriving answer, as the thread shows them. */
 import { blocksOf, textOf, type StoredMessage } from "../../../core/chat/history";
+import { callsOf } from "../../../core/tools/calls";
 import { COMPACTION_FAILED } from "../../../core/obs/turn";
 import { errorEvent, isErrorClass } from "../../../core/providers/stream/errors";
 import type { ChatMessage } from "../Message";
@@ -82,6 +83,9 @@ function answer(turn: readonly StoredMessage[], isLast: boolean): Answer {
     kind: "ai",
     time: clock(message.createdAt),
     text,
+    calls: callsOf(turn.flatMap(blocksOf)).map((call) =>
+      call.state === "open" && message.turnStatus !== "running" ? { ...call, state: "lost" as const } : call,
+    ),
     modelLabel: message.modelLabel ?? "โมเดล",
     usage:
       usage && usage.tokensIn !== null && usage.tokensOut !== null
@@ -91,8 +95,15 @@ function answer(turn: readonly StoredMessage[], isLast: boolean): Answer {
   };
 }
 
-export function liveMessage({ text, modelLabel, startedAt }: LiveAnswer): ChatMessage {
-  return { id: "live", kind: "ai", time: clock(startedAt), text, modelLabel, status: "streaming" };
+/** `waiting` holds the ids of the calls the user has not answered. */
+export function liveMessage(
+  { text, calls = [], modelLabel, startedAt }: LiveAnswer,
+  waiting: ReadonlySet<string> = new Set(),
+): ChatMessage {
+  const shown = calls.map((c) =>
+    c.state === "open" && waiting.has(c.callId) ? { ...c, state: "waiting" as const } : c,
+  );
+  return { id: "live", kind: "ai", time: clock(startedAt), text, calls: shown, modelLabel, status: "streaming" };
 }
 
 const unanswered = ({ id, createdAt }: StoredMessage): ChatMessage => ({

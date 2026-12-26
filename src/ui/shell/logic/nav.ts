@@ -89,6 +89,7 @@ const TAB_GROUPS = [
   ["run", "ask", "dag", "swarm", "loops", "activity"],
   ["hist", "usage"],
   ["acct", "conn", "models", "xacct", "quota", "ext"],
+  ["safe", "policy", "files", "audit"],
   ["settings", "brain"],
 ];
 

@@ -1,6 +1,7 @@
 /** The app looks like mockup round 23: computed styles of matching parts, and readable text, in both themes. */
 import { expect, test, type Page } from "@playwright/test";
 import { addOllama, fakeCore, input, rail, send, thread } from "./fake-app";
+import { toolCore } from "./tool-core";
 import { measure, PARTS } from "./mockup-parts.mjs";
 import mockup from "./mockup-styles.json" with { type: "json" };
 
@@ -108,6 +109,37 @@ const unreadable = () => {
   return [...new Set(found)];
 };
 
+const TOOLS: View[] = [
+  [
+    "tools",
+    async (page) => {
+      await toolCore(page);
+      await input(page).fill("ทักทายหน่อย");
+      await send(page).click();
+      await expect(thread(page)).toContainText("สวัสดีครับ");
+      await page.getByRole("button", { name: "แผงภาพรวม", exact: true }).click();
+      await page.getByRole("button", { name: "รายละเอียด", exact: true }).click();
+      await page.getByText("เครื่องมือของแชตนี้").click();
+    },
+  ],
+  ["files", (page) => goTo(page, "โฟลเดอร์และสิทธิ์ไฟล์")],
+  [
+    "noask",
+    async (page) => {
+      await goTo(page, "กฎอนุญาตคำสั่ง");
+      await page.getByRole("button", { name: "เพิ่มรายการ" }).click();
+    },
+  ],
+  [
+    "grant",
+    async (page) => {
+      await page.getByRole("dialog").getByRole("button", { name: "ปิด" }).click();
+      await goTo(page, "โฟลเดอร์และสิทธิ์ไฟล์");
+      await page.locator(".pghead").getByRole("button", { name: "ให้สิทธิ์โฟลเดอร์" }).click();
+    },
+  ],
+];
+
 async function checkViews(page: Page, views: View[], theme: "light" | "dark") {
   // One deliberate difference: white text on the mockup's dark #3B6FF0 is 4.45:1, so the app starts a shade darker.
   const expected: Record<string, object> = JSON.parse(
@@ -153,6 +185,10 @@ for (const theme of ["light", "dark"] as const) {
 
     test(`FR-UI-03_TC-UI-003_${theme}_app_pages_match_the_mockup_and_stay_readable`, async ({ page }) => {
       await checkViews(page, APP, theme);
+    });
+
+    test(`FR-UI-03_TC-UI-003_${theme}_tool_screens_match_the_mockup_and_stay_readable`, async ({ page }) => {
+      await checkViews(page, TOOLS, theme);
     });
   });
 }

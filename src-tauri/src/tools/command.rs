@@ -133,8 +133,10 @@ pub async fn pending_decide(
     app: AppHandle,
 ) -> Result<Decided, String> {
     work(app, move |tools, host, app| {
-        let (pending, outcome) = tools.decide(host, &pending_id, decision, scope)?;
-        let _ = app.emit("pending:resolved", events::resolved(&pending_id, decision));
+        let taken = || {
+            let _ = app.emit("pending:resolved", events::resolved(&pending_id, decision));
+        };
+        let (pending, outcome) = tools.decide_with(host, &pending_id, decision, scope, taken)?;
         Ok(Decided {
             pending_id,
             call_id: pending.call_id,

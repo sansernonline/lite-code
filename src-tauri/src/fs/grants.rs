@@ -80,6 +80,8 @@ pub enum GrantStatus {
     Active,
     Expired,
     Revoked,
+    /// The folder is no longer where it was granted, or may no longer be granted.
+    Moved,
 }
 
 pub struct NewGrant<'a> {

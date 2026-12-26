@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
 
-type Item = { id: string; title: string; sub: string };
+type Item = { id: string; title: string; sub: string; detail?: ReactNode };
 type Props = {
   title: string;
   intro: ReactNode;
@@ -31,6 +31,7 @@ export function BatchDialog({ title, intro, items, confirmLabel, isDanger, onCan
             <li key={i.id}>
               <b>{i.title}</b>
               <small>{i.sub}</small>
+              {i.detail}
             </li>
           ))}
         </ul>
@@ -38,7 +39,11 @@ export function BatchDialog({ title, intro, items, confirmLabel, isDanger, onCan
           <button ref={cancel} type="button" className="btn ghost" onClick={onCancel}>
             ยกเลิก
           </button>
-          <button type="button" className={isDanger ? "btn danger" : "btn pri"} onClick={onConfirm}>
+          <button
+            type="button"
+            className={isDanger ? "btn danger" : "btn pri"}
+            onClick={(e) => e.detail <= 1 && onConfirm()}
+          >
             {confirmLabel}
           </button>
         </div>

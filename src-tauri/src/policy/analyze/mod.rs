@@ -21,7 +21,7 @@ use super::paths::{
 };
 use super::risk::RiskLevel;
 use super::shell::{
-    self, Part, Pipeline, RedirOp, Redirect, Script, ShellKind, Simple, Stage, Word,
+    self, ParseError, Part, Pipeline, RedirOp, Redirect, Script, ShellKind, Simple, Stage, Word,
 };
 use expand::{default_env, expand, Env, Field, SubstInfo, VarVal};
 use std::collections::BTreeSet;
@@ -44,7 +44,26 @@ pub struct Analysis {
     pub homoglyph: bool,
     /// FR-VCS-04: history-destroying git (force push, hard reset, branch delete) — asked every time.
     pub always_ask: bool,
+    /// Wrappers deeper than [`MAX_WRAPPERS`] or text longer than [`MAX_READ`] or
+    /// [`MAX_PATHS`]: the rest of the line was not read.
+    pub too_deep: bool,
 }
+
+/// Commands inside one another (`sudo env nice …`). Each level reads the rest of the line again.
+const MAX_WRAPPERS: usize = 16;
+
+/// Text all words of a line may become together, variables filled in: four times the longest
+/// program a tool sends.
+const MAX_READ: usize = 64 * 1024;
+/// What one word costs on top of its letters, so that many short ones are too many as well.
+const WORD_COST: usize = 8;
+
+/// Text of all paths of a line together: the folder of a `cd` goes in front of every one of them,
+/// and each wrapper keeps its own copy of what is written.
+const MAX_PATHS: usize = 4 * 1024 * 1024;
+
+/// Longest folder a `cd` is followed into; the same as `PATH_MAX`.
+const MAX_CWD: usize = 4096;
 
 /// One simple command with what it writes (its own redirects included) and whether it uses the network.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -76,6 +95,7 @@ impl Default for Analysis {
             elevated: false,
             homoglyph: false,
             always_ask: false,
+            too_deep: false,
         }
     }
 }
@@ -138,6 +158,12 @@ struct Ctx {
     shell: ShellKind,
     /// Segments being analysed, innermost last; a write counts for all of them.
     open: Vec<usize>,
+    /// Commands already open around the text this context reads.
+    wrappers: usize,
+    /// Text read so far, see [`MAX_READ`].
+    text_read: usize,
+    /// Path text built so far, see [`MAX_PATHS`].
+    paths: usize,
     /// Working directory relative to the start, `None` once a `cd` cannot be followed.
     cwd: Option<String>,
 }
@@ -153,6 +179,9 @@ impl Ctx {
             egress_count: 0,
             shell,
             open: Vec::new(),
+            wrappers: 0,
+            text_read: 0,
+            paths: 0,
             cwd: Some(".".into()),
         }
     }
@@ -169,7 +198,15 @@ impl Ctx {
     }
 
     /// A relative path as seen from the start of the line, after any `cd` before it.
-    fn resolve(&self, f: &Field) -> Field {
+    fn resolve(&mut self, f: &Field) -> Field {
+        let folder = self.cwd.as_ref().map_or(0, String::len);
+        self.count_paths(folder + f.text.len());
+        if self.a.too_deep {
+            return Field {
+                dynamic: true,
+                ..Field::default()
+            };
+        }
         if f.dynamic || f.text.is_empty() || is_absolute(&f.text) {
             return f.clone();
         }
@@ -186,7 +223,12 @@ impl Ctx {
         }
     }
 
-    fn is_wipe_target(&self, f: &Field) -> bool {
+    fn count_paths(&mut self, bytes: usize) {
+        self.paths += bytes;
+        self.a.too_deep |= self.paths > MAX_PATHS;
+    }
+
+    fn is_wipe_target(&mut self, f: &Field) -> bool {
         let f = self.resolve(f);
         !f.dynamic && is_wipe_root(&f.text)
     }
@@ -199,7 +241,9 @@ impl Ctx {
         };
         self.read(t);
         let next = self.resolve(t);
-        self.cwd = (!next.dynamic && next.text != "-").then(|| normalize(&next.text));
+        self.cwd = (!next.dynamic && next.text != "-")
+            .then(|| normalize(&next.text))
+            .filter(|dir| dir.len() <= MAX_CWD);
     }
 
     /// Runs `f` in a child scope (subshell, nested code). A `cd` inside that changed the directory
@@ -247,6 +291,10 @@ impl Ctx {
         if text.is_empty() {
             return;
         }
+        self.count_paths(text.len() * self.open.len());
+        if self.a.too_deep {
+            return;
+        }
         self.a.writes.push(text.clone());
         for &i in &self.open {
             self.a.segments[i].writes.push(text.clone());
@@ -267,9 +315,13 @@ impl Ctx {
 
     /// Parse and analyse code found inside the command (`bash -c`, `eval`, decoded payloads).
     fn text(&mut self, code: &str) {
+        if self.a.too_deep {
+            return;
+        }
         match shell::parse_at(code, self.depth, self.shell) {
             Ok(script) => self.script(&script),
-            Err(_) => {
+            Err(error) => {
+                self.a.too_deep |= error == ParseError::TooDeep;
                 self.a.parse_failed |= self.depth == 0;
                 self.opaque("unparseable code");
             }
@@ -331,6 +383,15 @@ impl Ctx {
                 self.opaque(reason);
                 StageOut::default()
             }
+            // Only bash counts in `((…))`; elsewhere the brackets are groups round a command.
+            Stage::Arith(text) if self.shell != ShellKind::Bash => {
+                let before = self.net_count;
+                self.nested_text(&format!("({text})"));
+                StageOut {
+                    network: self.net_count > before,
+                    ..StageOut::default()
+                }
+            }
             Stage::Arith(text) => {
                 if text.contains("$(") || text.contains('`') {
                     self.opaque("arithmetic with substitution");
@@ -347,9 +408,26 @@ impl Ctx {
         }
     }
 
+    /// Once a line is refused for its size, no more of it is filled in.
     fn expand(&mut self, word: &Word) -> Vec<Field> {
+        let unread = Field {
+            dynamic: true,
+            ..Field::default()
+        };
+        if self.a.too_deep {
+            return vec![unread];
+        }
         let env = self.env.clone();
-        expand(word, &env, &mut |script| self.substitution(script))
+        let fields = expand(word, &env, &mut |script| self.substitution(script));
+        self.text_read += fields
+            .iter()
+            .map(|f| f.text.len() + WORD_COST)
+            .sum::<usize>();
+        if self.text_read > MAX_READ || fields.iter().any(|f| f.too_long) {
+            self.a.too_deep = true;
+            return vec![unread];
+        }
+        fields
     }
 
     /// A substitution runs, so it is analysed in full; its output is used only if static.

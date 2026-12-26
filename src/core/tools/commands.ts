@@ -8,6 +8,7 @@ export interface ToolResult {
   origin: ToolOrigin;
   content: string;
   truncated: boolean;
+  isError?: boolean;
   exitCode?: number;
   httpStatus?: number;
 }
@@ -37,6 +38,10 @@ export interface PendingRequest {
   toolKey: string;
   args: unknown;
   title: string;
+  /** The resolved folder, file or address. */
+  target: string;
+  /** The chat had read content from outside when this was asked for. */
+  outside: boolean;
   risk: number | null;
   waitingSince: number;
 }
@@ -58,6 +63,7 @@ export interface ToolList {
   tools: ToolGroup[];
   /** Of the groups that are on. */
   toolSchemaTokens: number;
+  sandbox?: { state: "available" } | { state: "unavailable"; reason: string; remedy: string };
 }
 
 export type Rule = { kind: "path" | "command"; value: string };
@@ -77,7 +83,7 @@ export interface Grant {
   revokedAt: number | null;
   localOnly: boolean;
 }
-export type GrantView = Grant & { status: "active" | "expired" | "revoked" };
+export type GrantView = Grant & { status: "active" | "expired" | "revoked" | "moved" };
 
 /** No path: core opens the folder box itself. */
 export interface NewGrant {
@@ -89,10 +95,21 @@ export interface NewGrant {
 }
 export type GrantChange = Partial<Omit<NewGrant, "workspaceId">> & { grantId: string };
 
+export type ShellName = "bash" | "pwsh" | "cmd";
+
+/** API-SPEC 4.2.7 `command_simulate`. */
+export interface Simulation {
+  parse: { ok: boolean; commands: string[]; opaque: string[] };
+  deterministicRisk: "read_only" | "reversible_change" | "irreversible_change" | "destructive";
+  verdict: "allow" | "ask" | "deny";
+  message: string | null;
+  disclaimer: string;
+}
+
 export function tauriTools(invoke: Invoke) {
   const run = <T>(command: string, args: Record<string, unknown> = {}) => invoke(command, args) as Promise<T>;
   return {
-    list: (conversationId: string) => run<ToolList | null>("tool_list", { conversationId }),
+    list: (conversationId?: string) => run<ToolList | null>("tool_list", { conversationId }),
     call: (call: ToolCall) => run<ToolOutcome>("tool_call", { call }),
     decide: (pendingId: string, decision: "approve" | "reject", scope: ApprovalScope) =>
       run<{ pendingId: string; callId: string; outcome: ToolOutcome }>("pending_decide", {
@@ -112,6 +129,7 @@ export function tauriTools(invoke: Invoke) {
     createGrant: (grant: NewGrant) => run<Grant | null>("grant_create", { ...grant }),
     updateGrant: (change: GrantChange) => run<Grant>("grant_update", { ...change }),
     revokeGrant: (grantId: string) => run<boolean>("grant_revoke", { grantId }),
+    simulate: (commandLine: string, shell: ShellName) => run<Simulation>("command_simulate", { commandLine, shell }),
   };
 }
 export type Tools = ReturnType<typeof tauriTools>;

@@ -1,2 +1,2 @@
-/** D158: the model is offered no tool until the approval screens exist; row 14c turns this on. */
-export const ARE_TOOLS_OFFERED: boolean = false;
+/** D158: off until the approval screens existed (row 14c). */
+export const ARE_TOOLS_OFFERED: boolean = true;
