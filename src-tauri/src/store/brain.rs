@@ -2,7 +2,7 @@
 use super::chat::text_of;
 use super::{now_ms, Result, Store, StoreError};
 use crate::keychain::redact;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, OptionalExtension, Row};
 use serde_json::{json, Value};
 
 /// The turn Mini Brain is asked about.
@@ -146,22 +146,43 @@ impl Store {
         let sql = "SELECT turn_id, intent, intent_confidence, original_text, duration_ms, \
                    schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device \
                    FROM brain_decisions WHERE turn_id = ?1";
-        let row = self.conn.query_row(sql, [turn_id], |r| {
-            Ok(BrainDecision {
-                turn_id: r.get(0)?,
-                intent: r.get(1)?,
-                intent_confidence: r.get(2)?,
-                original_text: r.get(3)?,
-                duration_ms: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
-                is_schema_valid: r.get(5)?,
-                fallback: r.get(6)?,
-                connection_id: r.get(7)?,
-                model: r.get(8)?,
-                prompt_versions_json: r.get(9)?,
-                reason: r.get(10)?,
-                is_on_device: r.get(11)?,
-            })
-        });
+        let row = self.conn.query_row(sql, [turn_id], read_decision);
         Ok(row.optional()?)
     }
+
+    /// Without what was typed. The ids of turns grow with time (UUID v7).
+    pub fn newest_brain_decision(&self) -> Result<Option<BrainDecision>> {
+        let sql = "SELECT turn_id, intent, intent_confidence, '', duration_ms, \
+                   schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device \
+                   FROM brain_decisions ORDER BY turn_id DESC LIMIT 1";
+        Ok(self.conn.query_row(sql, [], read_decision).optional()?)
+    }
+
+    /// Of the calls that reached the model and were not stopped by the user, newest first.
+    pub fn brain_times(&self, limit: u32) -> Result<Vec<i64>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT total_ms FROM usage_records WHERE kind = 'brain' AND total_ms IS NOT NULL \
+             AND ifnull(error_code, '') NOT IN ('cancelled', 'unreachable') \
+             ORDER BY created_at DESC, rowid DESC LIMIT ?1",
+        )?;
+        let times = stmt.query_map([limit], |r| r.get(0))?;
+        Ok(times.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+fn read_decision(r: &Row) -> rusqlite::Result<BrainDecision> {
+    Ok(BrainDecision {
+        turn_id: r.get(0)?,
+        intent: r.get(1)?,
+        intent_confidence: r.get(2)?,
+        original_text: r.get(3)?,
+        duration_ms: r.get::<_, Option<i64>>(4)?.unwrap_or(0),
+        is_schema_valid: r.get(5)?,
+        fallback: r.get(6)?,
+        connection_id: r.get(7)?,
+        model: r.get(8)?,
+        prompt_versions_json: r.get(9)?,
+        reason: r.get(10)?,
+        is_on_device: r.get(11)?,
+    })
 }

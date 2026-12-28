@@ -2329,3 +2329,123 @@ select.inp {
 .r14-grants td:nth-child(3) {
   min-width: 90px;
 }
+
+/* Mini Brain: rules copied from mockup round 23 (.brainline .bdot .oq) */
+.brainline {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  min-height: 32px;
+  padding: 0 4px;
+}
+.brainline b {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.brainline .bt {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bdot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--pill);
+  background: var(--ink-3);
+  flex: none;
+}
+.bdot.on {
+  background: var(--ok);
+}
+/* The menu hangs on the whole row, not on its button: the chat column cuts what passes its edge. */
+.crow {
+  position: relative;
+}
+.brainwrap {
+  position: static;
+}
+.brainpop {
+  width: min(480px, 100%);
+}
+.brainpop h4 {
+  margin: 0;
+  padding: 8px 8px 4px;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-weight: 600;
+}
+.oq {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 4px 8px 8px;
+  flex-wrap: wrap;
+}
+.oql {
+  font-size: 14px;
+  color: var(--ink);
+}
+.seg button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.brainstep {
+  margin: 16px 0;
+}
+.brainnote .btn {
+  display: flex;
+  margin-top: 12px;
+}
+.brainswitch {
+  margin-bottom: 24px;
+}
+.brainswitch .tog {
+  padding: 0;
+}
+.brainswitch .hint {
+  margin-top: 12px;
+  padding: 0;
+}
+.g2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.brainform > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.brainform .hint {
+  padding: 0;
+}
+.brainsave {
+  grid-column: 1 / -1;
+}
+.brainempty {
+  gap: 12px;
+}
+.brainempty .btn {
+  align-self: flex-start;
+}
+.brainhint {
+  padding: 0 0 12px;
+}
+.braintime {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (max-width: 1100px) {
+  .g2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 900px) {
+  .brainline .hint {
+    display: none;
+  }
+}

@@ -1,5 +1,7 @@
 /** The app: stored chats and real models. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BrainLine, BrainOptions } from "../../brain/BrainBar";
+import { BrainNotice } from "../../brain/BrainNotice";
 import { useStore } from "../../store";
 import type { ChatPageProps } from "../ChatPage";
 import { ChatView } from "../ChatView";
@@ -139,7 +141,12 @@ export function LiveChat(props: ChatPageProps) {
           threadLoad={threadLoad}
           onReopen={() => chatId && void chats.open(chatId)}
           onGo={onGo}
-          tools={<ToolsNotice chatId={chatId} onGo={onGo} />}
+          tools={
+            <>
+              <ToolsNotice chatId={chatId} onGo={onGo} />
+              <BrainNotice brain={chats.brain} chatId={chatId} onGo={onGo} />
+            </>
+          }
         />
       }
       composer={{
@@ -159,6 +166,8 @@ export function LiveChat(props: ChatPageProps) {
         onSend: () => send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
         isPreview: false,
+        options: <BrainOptions brain={chats.brain} chatId={chatId} onGo={onGo} />,
+        below: <BrainLine brain={chats.brain} chatId={chatId} money={money} />,
         inputRef,
       }}
     />

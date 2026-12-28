@@ -275,3 +275,27 @@ fn fr_obs_01_a_figure_no_screen_can_show_exactly_is_refused() {
 
     assert_eq!(saved, Err(StoreError::InvalidRecord));
 }
+
+#[test]
+fn fr_brain_08_brain_times_are_the_newest_calls_that_reached_the_model() {
+    let (_dir, store) = open("braintimes");
+    let call = |kind: &str, total_ms: i64, error_code: Option<&str>| {
+        store
+            .add_usage(&NewUsage {
+                kind: kind.into(),
+                total_ms: Some(total_ms),
+                error_code: error_code.map(String::from),
+                ..usage("c1", "m")
+            })
+            .unwrap();
+    };
+    call("brain", 1, None);
+    call("brain", 2, Some("timeout"));
+    call("brain", 3, Some("cancelled"));
+    call("brain", 4, Some("unreachable"));
+    call("chat", 5, None);
+    call("brain", 6, None);
+
+    assert_eq!(store.brain_times(100).unwrap(), [6, 2, 1]);
+    assert_eq!(store.brain_times(2).unwrap(), [6, 2]);
+}

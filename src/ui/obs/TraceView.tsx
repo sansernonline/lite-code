@@ -1,7 +1,10 @@
 import { useState } from "react";
+import { tauriBrain } from "../../core/brain/brain";
 import { COMPACTION_FAILED } from "../../core/obs/turn";
 import type { TurnTrace } from "../../core/obs/store";
 import type { LedgerCategory } from "../../core/schema/context-item";
+import { BrainStep } from "../brain/BrainStep";
+import { liveCore } from "../app-source";
 import type { MoneySetting } from "../chat/logic/currency";
 import { usageCells } from "./format";
 
@@ -38,6 +41,7 @@ function facts(trace: TurnTrace, money: MoneySetting): [string, string[]][] {
 export function TraceView({ traces, money }: { traces: TurnTrace[]; money: MoneySetting }) {
   const [turnId, setTurnId] = useState("");
   const trace = traces.find((t) => t.turnId === turnId) ?? traces[0];
+  const core = liveCore();
   if (!trace) return <p className="hint">ยังไม่มีร่องรอย — ส่งข้อความก่อน</p>;
   return (
     <>
@@ -55,6 +59,7 @@ export function TraceView({ traces, money }: { traces: TurnTrace[]; money: Money
           {COMPACTION_FAILED}
         </p>
       )}
+      {core && <BrainStep key={trace.turnId} turnId={trace.turnId} decision={tauriBrain(core.invoke).decision} />}
       <dl className="kv">
         {facts(trace, money).map(([term, values]) => (
           <div key={term}>

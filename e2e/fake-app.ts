@@ -8,6 +8,20 @@ type Options = {
   isListHeld?: boolean;
   fail?: Record<string, string>;
   pieces?: string[];
+  /** A core with Mini Brain; left out, the core has none. */
+  brain?: FakeBrain;
+  /** What a model list holds. */
+  models?: string[];
+};
+
+export type FakeBrain = {
+  /** Why the step is skipped; `null` as a runtime that works. */
+  reason?: string | null;
+  isKeyUnreadable?: boolean;
+  /** The runtime is asked about a chosen model until `__answer()`. */
+  isChoiceHeld?: boolean;
+  /** Connections from a file that nobody confirmed here. */
+  unconfirmed?: string[];
 };
 
 /** A Rust core in the page. Its data is in localStorage, so a reload is a reopened app. */
@@ -23,6 +37,13 @@ export async function fakeCore(page: Page, options: Options = {}) {
           usage: [],
           traces: [],
         };
+      const loadBrain = () =>
+        JSON.parse(localStorage.getItem("fake.brain") ?? "null") ?? {
+          config: { enabled: true, timeoutMs: 800, idleUnloadMin: 5, connectionId: null, model: null },
+          chats: {},
+          decisions: {},
+          isDown: false,
+        };
       const calls: string[] = [];
       const config = {
         status: 200,
@@ -31,7 +52,10 @@ export async function fakeCore(page: Page, options: Options = {}) {
         /** Connections whose model list cannot be read. */
         down: JSON.parse(localStorage.getItem("fake.down") ?? "[]") as string[],
         fail: {} as Record<string, string>,
+        /** Commands that never answer. */
+        silent: [] as string[],
         pieces: ["สวัสดีจากโมเดลจริง"],
+        models: ["llama3"],
         ...initial,
       };
       const cancels: Record<string, () => void> = {};
@@ -41,6 +65,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
         const unknown = Object.keys(a).filter((name) => !commandArgs[command]?.includes(name));
         if (!commandArgs[command] || unknown.length) throw new Error(`${command}: unknown ${unknown.join(", ")}`);
         if (config.fail[command]) throw config.fail[command];
+        if (config.silent.includes(command)) return new Promise(() => {});
         const db = load();
         const save = () => localStorage.setItem("fake.db", JSON.stringify(db));
         const row = (id: string, role: string, extra: object) => ({
@@ -64,7 +89,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
             type: "status",
             status: method === "GET" && config.down.includes(connectionId) ? 500 : config.status,
           });
-          if (method === "GET") send(bytes(JSON.stringify({ data: [{ id: "llama3" }] })));
+          if (method === "GET") send(bytes(JSON.stringify({ data: config.models.map((id) => ({ id })) })));
           else {
             for (const content of config.pieces)
               send(bytes(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`));
@@ -72,6 +97,83 @@ export async function fakeCore(page: Page, options: Options = {}) {
             send(bytes(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`));
           }
           return send({ type: "end" });
+        }
+        const brain = config.brain;
+        if (brain && command.startsWith("brain_")) {
+          const state = loadBrain();
+          const keep = () => localStorage.setItem("fake.brain", JSON.stringify(state));
+          const isCloud = (model: string) => model.includes("cloud");
+          const asked = () => ({
+            ...state.config,
+            chatEnabled: state.chats[a.conversationId] ?? null,
+            unconfirmedConnections: brain.unconfirmed ?? [],
+          });
+          switch (command) {
+            case "brain_config_get":
+              return asked();
+            case "brain_config_set": {
+              const { timeoutMs, idleUnloadMin, connectionId, model } = a.change;
+              if (model && brain.isChoiceHeld) await new Promise((done) => Object.assign(window, { __answer: done }));
+              if (model && isCloud(model)) throw "brain_model_not_local";
+              if (timeoutMs !== undefined && !(timeoutMs >= 100 && timeoutMs <= 5000)) throw "brain_timeout_range";
+              if (idleUnloadMin !== undefined && !(idleUnloadMin >= 1 && idleUnloadMin <= 240))
+                throw "brain_idle_range";
+              Object.assign(state.config, a.change);
+              if (!state.config.enabled) state.isDown = false;
+              if (connectionId === "") Object.assign(state.config, { connectionId: null, model: null });
+              keep();
+              return asked();
+            }
+            case "brain_thread_set":
+              state.chats[a.conversationId] = a.enabled;
+              return keep();
+            case "brain_models":
+              return a.models
+                .filter((m: any) => db.connections.some((c: any) => c.id === m.connectionId))
+                .map((m: any) => ({ ...m, isLocal: !isCloud(m.model) }));
+            case "brain_run": {
+              const { conversationId } = db.turns[a.turnId];
+              if (a.directSend || !state.config.enabled || state.chats[conversationId] === false)
+                return { state: "off", isNoticeDue: false, isKeyUnreadable: false, decision: null };
+              const reason = brain.reason ?? null;
+              const isSent = !["no_connection", "no_model"].includes(reason ?? "");
+              const decision = {
+                turnId: a.turnId,
+                model: isSent ? (state.config.model ?? "ministral-3:3b") : null,
+                isOnDevice: isSent,
+                intent: reason ? null : "code_edit",
+                intentConfidence: reason ? null : 0.9,
+                fallback: reason ? "error" : "none",
+                reason,
+                isSchemaValid: reason !== "off_schema",
+                durationMs: 41,
+                promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v1" : null },
+                notRun: ["rewrite", "route", "skill", "context", "risk"],
+              };
+              const isTrouble =
+                ["no_model", "unreachable", "http_status"].includes(reason ?? "") || !!brain.isKeyUnreadable;
+              const isNoticeDue = isTrouble && !state.isDown;
+              state.isDown = isTrouble;
+              state.decisions[a.turnId] = decision;
+              keep();
+              const isKeyUnreadable = !!brain.isKeyUnreadable;
+              return { state: reason ? "skipped" : "ran", isNoticeDue, isKeyUnreadable, decision };
+            }
+            case "brain_decision_get":
+              return state.decisions[a.turnId] ?? null;
+            case "brain_status": {
+              const made = Object.values(state.decisions);
+              const times = made.map((d: any) => d.durationMs);
+              return {
+                last: made.at(-1) ?? null,
+                p95Ms: times.length ? Math.max(...(times as number[])) : null,
+                sampleCount: times.length,
+                isKeyUnreadable: !!brain.isKeyUnreadable,
+              };
+            }
+            default:
+              return null;
+          }
         }
         switch (command) {
           case "provider_cancel":
@@ -171,5 +273,6 @@ export async function addOllama(page: Page) {
   await dialog.getByLabel("ค่าสำเร็จรูป").selectOption("ollama");
   await dialog.getByRole("button", { name: "ทดสอบและบันทึก" }).dblclick();
   await expect(dialog).toBeHidden();
-  await expect(page.getByRole("row", { name: /Ollama/ })).toContainText("1 ตัว");
+  const count = await page.evaluate(() => (window as any).__config.models.length);
+  await expect(page.getByRole("row", { name: /Ollama/ })).toContainText(new RegExp(`(?<!\\d)${count} ตัว`));
 }

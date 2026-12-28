@@ -1,5 +1,4 @@
 /** The app's chats: what is stored, and what is arriving right now. */
-import { tauriBrain } from "../../../core/brain/brain";
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute } from "../../../core/chat/turn";
@@ -8,6 +7,7 @@ import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
 import { callsOf, type CallView } from "../../../core/tools/calls";
 import { appLog } from "../../app-log";
+import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { createStore } from "../../store";
 import { hasSomethingToKeep, turnsOf } from "./thread-view";
@@ -123,12 +123,12 @@ export function createChats(core: TauriCore) {
   });
   const history = tauriHistory(core.invoke);
   const toolStore = createToolStore(core);
+  const brain = createBrainStore(core);
   const deps = {
     client: tauriClient(core),
     obs: tauriObs(core.invoke),
     saveAnswer: history.saveAnswer,
     saveResult: history.saveResult,
-    brain: tauriBrain(core.invoke),
     access: { tools: toolStore.tools, approvals: toolStore.approvals },
     log: appLog,
   };
@@ -215,12 +215,15 @@ export function createChats(core: TauriCore) {
     running.set(id, controller);
     if (isPaused) controller.abort();
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
+    const isRaw = !isResume && brain.takeRaw(chatId ?? "new");
     setThread(id, { load: "ready", rows: [...before.rows, question], live, notice: "" });
     // Whatever was typed while the question was being stored stays.
     const key = chatId ?? "new";
     if (!isResume && store.get().drafts[key]?.trim() === text) setDraft(key, "");
     if (!chatId) onCreated(id);
     void loadList();
+    // The user turned the step off for this chat: when that is not kept, this message still skips it.
+    const isSwitchKept = !!chatId || (await brain.adopt(id));
 
     let shown: LiveAnswer = live;
     const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
@@ -233,10 +236,10 @@ export function createChats(core: TauriCore) {
         route,
         signal: controller.signal,
         partial: cut && textOf(cut),
-        isDirect,
+        isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
       },
-      deps,
+      { ...deps, brain: brain.stepOf(id) },
       {
         onText: (answer) => {
           show({ text: answer });
@@ -341,6 +344,7 @@ export function createChats(core: TauriCore) {
   return {
     store,
     tools: toolStore,
+    brain,
     loadList,
     open,
     send,

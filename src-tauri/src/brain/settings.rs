@@ -1,7 +1,7 @@
 //! `brain.*` of `app_settings`. Checked here on the way in and again on the way out.
 use super::endpoint::{is_local_model, is_on_this_machine, Call};
 use super::pick::is_choosable;
-use super::{db_failed, locked, Brain};
+use super::{db_failed, locked, Brain, Health};
 use crate::keychain::SecretStore;
 use crate::store::{Result, Store};
 use serde::{Deserialize, Serialize};
@@ -143,5 +143,9 @@ pub async fn choose(
     }
     let saved = set_settings(store, change)?;
     brain.forget();
+    if !saved.enabled {
+        // The screen drops its notice, so an outage that goes on is told again after "on".
+        *locked(&brain.health) = Health::default();
+    }
     Ok(saved)
 }

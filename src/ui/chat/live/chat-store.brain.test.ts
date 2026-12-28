@@ -132,3 +132,161 @@ describe("FR-BRAIN-09_the_step_never_holds_the_user", () => {
     error.mockRestore();
   });
 });
+
+describe("FR-BRAIN-02_07_the_choices_of_the_message_box", () => {
+  const ran = { state: "ran", isNoticeDue: false, isKeyUnreadable: false, decision: { intent: "question" } };
+  const due = { state: "skipped", isNoticeDue: true, isKeyUnreadable: false, decision: { fallback: "error" } };
+
+  it("FR-BRAIN-07_TC-BRAIN-009_raw_lasts_one_message", async () => {
+    const { fake, chats, send } = setup();
+    await chats.brain.choose(null, "raw");
+
+    await send("หนึ่ง");
+    await send("สอง");
+
+    expect(fake.named("brain_run").map((a) => a.directSend)).toEqual([true, false]);
+  });
+
+  it("FR-BRAIN-02_TC-BRAIN-003_off_before_the_first_message_is_of_the_new_chat_only", async () => {
+    const { fake, chats, send, chatId } = setup();
+    await chats.brain.choose(null, "off");
+
+    await send("q");
+    await send("r");
+
+    expect(fake.named("brain_thread_set")).toEqual([{ conversationId: chatId(), enabled: false }]);
+    expect(fake.calls.map(([name]) => name).indexOf("brain_thread_set")).toBeLessThan(
+      fake.calls.map(([name]) => name).indexOf("brain_run"),
+    );
+  });
+
+  it("FR-BRAIN-09_TC-NFR-055_the_notice_stays_until_mini_brain_works_again", async () => {
+    const { fake, chats, send } = setup();
+    fake.brain.outcome = due;
+    await send("q");
+    fake.brain.outcome = { ...due, isNoticeDue: false };
+    await send("r");
+    expect(chats.brain.store.get().notice).toBe("down");
+
+    fake.brain.outcome = ran;
+    await send("s");
+
+    expect(chats.brain.store.get().notice).toBeNull();
+  });
+});
+
+describe("FR-BRAIN-02_the_screen_shows_a_choice_only_once_it_is_kept", () => {
+  const config = { enabled: true, chatEnabled: null };
+  const ran = { state: "ran", isNoticeDue: false, isKeyUnreadable: false, decision: { intent: "question" } };
+
+  it("a_failed_off_for_all_leaves_it_on_and_says_so", async () => {
+    const { fake, chats } = setup();
+    chats.brain.store.set({ config: config as never });
+    fake.brain.config = config;
+    fake.fail.brain_config_set = "db_failed";
+
+    await chats.brain.choose("chat-1", "allOff");
+
+    expect(chats.brain.store.get().config?.enabled).toBe(true);
+    expect(chats.brain.store.get().errors["chat-1"]).toContain("ลองเลือกอีกครั้ง");
+  });
+
+  it("a_failed_off_for_one_chat_leaves_it_on_and_says_so", async () => {
+    const { fake, chats } = setup();
+    fake.fail.brain_thread_set = "db_failed";
+
+    await chats.brain.choose("chat-1", "off");
+
+    expect(chats.brain.store.get().chats["chat-1"]).toBeUndefined();
+    expect(chats.brain.store.get().errors["chat-1"]).toContain("ลองเลือกอีกครั้ง");
+  });
+
+  it("a_new_chat_whose_off_is_not_kept_says_so_and_this_message_still_skips_the_step", async () => {
+    const { fake, chats, send, chatId } = setup();
+    await chats.brain.choose(null, "off");
+    fake.fail.brain_thread_set = "db_failed";
+
+    await send("q");
+
+    expect(chats.brain.store.get().chats[chatId()]).toBeUndefined();
+    expect(chats.brain.store.get().errors[chatId()]).toContain("เลือก “ปิดแชตนี้” อีกครั้ง");
+    expect(fake.named("brain_run")).toEqual([{ turnId: "turn-1", directSend: true }]);
+  });
+
+  it("the_error_leaves_with_the_next_choice_that_is_kept", async () => {
+    const { fake, chats } = setup();
+    fake.fail.brain_thread_set = "db_failed";
+    await chats.brain.choose("chat-1", "off");
+    delete fake.fail.brain_thread_set;
+
+    await chats.brain.choose("chat-1", "off");
+
+    expect(chats.brain.store.get()).toMatchObject({ errors: { "chat-1": "" }, chats: { "chat-1": false } });
+  });
+
+  it("FR-BRAIN-07_a_raw_message_does_not_show_the_result_of_the_one_before", async () => {
+    const { fake, chats, send, chatId } = setup();
+    fake.brain.outcome = ran;
+    await send("หนึ่ง");
+    const id = chatId();
+    expect(chats.brain.store.get().last[id]).toBeDefined();
+
+    fake.brain.outcome = { state: "off", isNoticeDue: false, isKeyUnreadable: false, decision: null };
+    await chats.send({ chatId: id, text: "สอง", route }, () => {});
+
+    expect(chats.brain.store.get().last[id]).toBeUndefined();
+  });
+});
+
+describe("NFR-REL-05_the_notice_follows_the_rule_of_the_core", () => {
+  const after = async (reason: string, isKeyUnreadable = false) => {
+    const { fake, chats, send } = setup();
+    chats.brain.store.set({ notice: "down" });
+    fake.brain.outcome = { state: "skipped", isNoticeDue: false, isKeyUnreadable, decision: { reason } };
+    await send("q");
+    return chats.brain.store.get().notice;
+  };
+
+  it.each(["too_large", "bad_body", "off_schema", "abstain", "no_connection"])("%s_ends_the_outage", async (reason) => {
+    expect(await after(reason)).toBeNull();
+  });
+
+  it.each(["cancelled", "not_local", "timeout", "no_model", "unreachable", "http_status"])(
+    "%s_does_not_end_the_outage",
+    async (reason) => {
+      expect(await after(reason)).toBe("down");
+    },
+  );
+
+  it("an_unreadable_key_does_not_end_the_outage", async () => {
+    expect(await after("no_connection", true)).toBe("down");
+  });
+});
+
+describe("FR-BRAIN-02_what_the_screen_holds_after_a_failure", () => {
+  it("shows_what_the_core_kept_when_only_the_second_step_of_on_failed", async () => {
+    const { fake, chats } = setup();
+    chats.brain.store.set({ config: { enabled: false } as never, chats: { "chat-1": false } });
+    fake.brain.config = { enabled: false, chatEnabled: null };
+    fake.fail.brain_config_set = "db_failed";
+
+    await chats.brain.choose("chat-1", "on");
+
+    const { config, chats: switches, errors } = chats.brain.store.get();
+    expect(fake.named("brain_config_get")).toEqual([{ conversationId: "chat-1" }]);
+    expect([config?.enabled, switches["chat-1"]]).toEqual([false, null]);
+    expect(errors["chat-1"]).toContain("ลองเลือกอีกครั้ง");
+    expect(errors["chat-1"]).not.toContain("ค่าเดิม");
+  });
+
+  it("off_for_one_chat_keeps_the_notice_and_off_for_all_clears_it", async () => {
+    const { chats } = setup();
+    chats.brain.store.set({ notice: "down", config: { enabled: true } as never });
+
+    await chats.brain.choose("chat-1", "off");
+    expect(chats.brain.store.get().notice).toBe("down");
+    await chats.brain.choose("chat-1", "allOff");
+
+    expect(chats.brain.store.get().notice).toBeNull();
+  });
+});

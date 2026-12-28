@@ -1,7 +1,7 @@
 use super::*;
 use crate::providers::tests::{answer, Server};
 use crate::store::tests::{MemoryStore, TempDir};
-use crate::store::{ConnectionRow, ImportMode, Store};
+use crate::store::{ConnectionRow, ImportMode, NewUsage, Store};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -714,6 +714,22 @@ fn nfr_sec_01_a_connection_from_a_file_is_not_picked_by_itself() {
     assert_eq!(rig.ask("hi").state, State::Ran);
 }
 
+/// Off takes the notice off the screen, so the outage is told again to the user who switches it on.
+#[test]
+fn fr_brain_09_an_outage_is_told_again_after_the_system_was_switched_off() {
+    let server = Server::route(|_, stream| answer("500 Internal Server Error", "", "")(stream));
+    let rig = Rig::new("brain-off-on", &server.url);
+    let mut told = vec![rig.ask("hi").is_notice_due, rig.ask("hi").is_notice_due];
+
+    rig.choose(json!({ "timeoutMs": 900 })).unwrap();
+    told.push(rig.ask("hi").is_notice_due);
+    rig.choose(json!({ "enabled": false })).unwrap();
+    rig.choose(json!({ "enabled": true })).unwrap();
+    told.push(rig.ask("hi").is_notice_due);
+
+    assert_eq!(told, [true, false, false, true]);
+}
+
 #[test]
 fn fr_brain_09_abstaining_is_an_answer_not_an_outage() {
     let server = endpoint(&GOOD.replace(r#""abstain":false"#, r#""abstain":true"#));
@@ -1248,4 +1264,179 @@ fn con_02_a_runtime_whose_list_fails_gets_no_text_and_no_remembered_yes() {
     let told_once = [true, false].map(|is_told| ("http_status".to_string(), is_told));
     assert_eq!((refused, sent), (told_once, 0));
     assert_eq!(rig.ask("hi").state, State::Ran);
+}
+
+/// A keychain that is there and will not give a key.
+struct Locked;
+
+impl crate::keychain::SecretStore for Locked {
+    fn set(&self, _: &str, _: &str) -> std::result::Result<(), crate::keychain::KeychainError> {
+        Ok(())
+    }
+    fn get(
+        &self,
+        _: &str,
+    ) -> std::result::Result<Option<crate::keychain::Secret>, crate::keychain::KeychainError> {
+        Err(crate::keychain::KeychainError::Unavailable)
+    }
+    fn delete(&self, _: &str) -> std::result::Result<(), crate::keychain::KeychainError> {
+        Ok(())
+    }
+}
+
+#[test]
+fn fr_brain_09_an_unreadable_key_of_the_chosen_connection_is_told_once() {
+    let server = Fake::default().serve();
+    let rig = Rig::bare("brain-locked");
+    rig.connect(&format!("{}/v1", server.url), "on_device", "openrouter");
+    rig.set(json!({ "connectionId": ID, "model": MODEL }))
+        .unwrap();
+    let ask = |text: &str| {
+        let turn = rig.turn(text);
+        let run = run(&rig.store, &Locked, &rig.brain, &turn, false);
+        tauri::async_runtime::block_on(run).unwrap().0
+    };
+
+    let told = [ask("one"), ask("two")].map(|o| (o.is_key_unreadable, o.is_notice_due));
+
+    assert_eq!(told, [(true, true), (true, false)]);
+    assert!(status(&rig.store, &Locked).unwrap().is_key_unreadable);
+    assert!(server.requests().is_empty());
+}
+
+#[test]
+fn fr_brain_10_the_status_is_made_of_stored_decisions() {
+    let server = Fake::default().serve();
+    let rig = Rig::new("brain-status", &server.url);
+    let empty = status(&rig.store, &rig.secrets).unwrap();
+    for text in ["one", "two"] {
+        let turn = rig.turn(text);
+        rig.run_turn(&turn, false);
+        let store = rig.store.lock().unwrap();
+        // The answer's own record, which the turn loop writes.
+        store
+            .add_usage(&NewUsage {
+                kind: "chat".into(),
+                conversation_id: Some(rig.conversation.clone()),
+                turn_id: Some(turn),
+                message_id: None,
+                route_id: None,
+                route_label: "r".into(),
+                model_label: "m".into(),
+                tokens_in: None,
+                tokens_out: None,
+                estimated: true,
+                price_in_micros: None,
+                price_out_micros: None,
+                ttft_ms: None,
+                total_ms: Some(999_999),
+                status: "ok".into(),
+                error_code: None,
+            })
+            .unwrap();
+    }
+
+    let made = status(&rig.store, &rig.secrets).unwrap();
+
+    assert_eq!((empty.sample_count, empty.p95_ms), (0, None));
+    assert_eq!(made.sample_count, 2);
+    assert!(made.p95_ms.unwrap() < 999_999);
+    assert_eq!(made.last.unwrap().intent.as_deref(), Some("code_edit"));
+}
+
+#[test]
+fn fr_brain_11_tc_brain_014_only_models_of_this_machine_are_listed_and_cloud_ones_marked() {
+    let rig = Rig::new("brain-models", "http://127.0.0.1:9");
+    rig.add(
+        OTHER,
+        "far",
+        "https://api.openai.com/v1",
+        "direct",
+        "openai",
+    );
+    let listed = |connection_id: &str, model: &str| Model {
+        connection_id: connection_id.into(),
+        model: model.into(),
+        is_local: false,
+    };
+    let asked = vec![
+        listed(ID, MODEL),
+        listed(ID, "gpt-oss:120b-cloud"),
+        listed(OTHER, "gpt-5"),
+    ];
+
+    let found = local_models(&rig.store, asked).unwrap();
+
+    let found: Vec<_> = found
+        .iter()
+        .map(|m| (m.model.as_str(), m.is_local))
+        .collect();
+    assert_eq!(found, [(MODEL, true), ("gpt-oss:120b-cloud", false)]);
+}
+
+/// A decision and its usage record as `run` leaves them; one that was not sent has no record.
+fn keep_decision(rig: &Rig, duration_ms: i64, reason: Option<&str>, is_sent: bool) {
+    let made = BrainDecision {
+        turn_id: rig.turn("q"),
+        duration_ms,
+        is_schema_valid: true,
+        fallback: if reason.is_some() { "error" } else { "none" }.into(),
+        reason: reason.map(String::from),
+        prompt_versions_json: json!({ "intent": is_sent.then_some("v1") }).to_string(),
+        ..BrainDecision::default()
+    };
+    let row = rig.store.lock().unwrap().connection(ID).unwrap().unwrap();
+    let asked = Asked {
+        pick: Some(Pick {
+            row,
+            model: MODEL.into(),
+        }),
+        is_sent,
+        ..Asked::default()
+    };
+    let store = rig.store.lock().unwrap();
+    record_usage(&store, &rig.conversation, &asked, &made);
+    store.save_brain_decision(&made).unwrap();
+}
+
+#[test]
+fn fr_brain_08_p95_is_the_nearest_rank_of_the_calls_that_reached_the_model() {
+    let rig = Rig::new("brain-p95", CLOSED_PORT);
+    // 10, 20 .. 200 ms, out of order; the 19th of them is 190.
+    for step in 0..20 {
+        keep_decision(&rig, (step * 7 % 20 + 1) * 10, None, true);
+    }
+    for (reason, is_sent) in [
+        ("cancelled", true),
+        ("unreachable", true),
+        ("no_model", false),
+    ] {
+        keep_decision(&rig, 9_999, Some(reason), is_sent);
+    }
+
+    let made = status(&rig.store, &rig.secrets).unwrap();
+
+    assert_eq!((made.p95_ms, made.sample_count), (Some(190), 20));
+    // The newest one is shown although it was never sent.
+    assert_eq!(made.last.unwrap().reason.as_deref(), Some("no_model"));
+}
+
+#[test]
+fn fr_brain_11_the_screen_is_told_which_connections_nobody_confirmed() {
+    let rig = Rig::new("brain-unconfirmed", CLOSED_PORT);
+    let shown = || {
+        let config = command::config(&rig.store, None, settings(&rig.store).unwrap()).unwrap();
+        serde_json::to_value(config).unwrap()["unconfirmedConnections"].clone()
+    };
+    let save = |ids: Value| {
+        let store = rig.store.lock().unwrap();
+        store.save_setting("connections.imported", &ids).unwrap();
+    };
+
+    save(json!([ID]));
+    assert_eq!(shown(), json!([ID]));
+    let confirmed = rig.store.lock().unwrap().confirm_connection(ID, "ready");
+
+    assert!(confirmed.unwrap());
+    assert_eq!(shown(), json!([]));
 }

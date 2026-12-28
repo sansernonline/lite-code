@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { BrainPage } from "../brain/BrainPage";
 import { pendingList } from "../../core/status/pending";
 import { pageLabel, type Os } from "./logic/nav";
 import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
@@ -200,6 +201,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
           ) : view === "conn" && data.isLive ? (
             <main className="body" tabIndex={-1}>
               <ConnectionsPage onGo={go} />
+            </main>
+          ) : view === "brain" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <BrainPage onGo={go} />
             </main>
           ) : view === "files" && data.isLive ? (
             <main className="body" tabIndex={-1}>

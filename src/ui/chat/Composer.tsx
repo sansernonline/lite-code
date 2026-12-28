@@ -1,4 +1,4 @@
-import type { KeyboardEvent, RefObject } from "react";
+import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { ChatIcon } from "./chat-icons";
 import { LOOP_STOP_OPTIONS, loopStopNote, setMode, type ComposerState, type Mode } from "./logic/composer";
 import { Icon } from "../shell/icons";
@@ -44,6 +44,9 @@ type Props = {
   onStop?: () => void;
   /** The preview shows what agent and loop modes will say; the app has no engine for them yet. */
   isPreview?: boolean;
+  /** Mini Brain's menu in the message box and its line under it. */
+  options?: ReactNode;
+  below?: ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
@@ -118,6 +121,7 @@ export function Composer(p: Props) {
             onPick={p.onPerm}
             isIconOnly
           />
+          {p.options}
           <span className="spacer" />
           {p.onStop ? (
             <button
@@ -137,6 +141,7 @@ export function Composer(p: Props) {
           )}
         </div>
       </div>
+      {p.below}
       {p.notice && (
         <div className="note warm cnote" role="alert">
           {p.notice}

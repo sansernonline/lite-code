@@ -8,7 +8,8 @@ async function fakeCore(page: Page, answers: Record<string, unknown>) {
     const invoke = async (command: string) => {
       const answer = w.core[command];
       if (typeof answer === "string") throw answer;
-      return answer ?? (command === "tool_list" ? null : []);
+      // One thing, not a list: no tool list, and a core without Mini Brain.
+      return answer ?? (command === "tool_list" || command.startsWith("brain_") ? null : []);
     };
     w.__TAURI__ = { core: { invoke, Channel: class {} } };
   }, answers);

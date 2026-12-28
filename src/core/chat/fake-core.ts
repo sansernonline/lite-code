@@ -63,6 +63,8 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   brain_run: ["turnId", "directSend"],
   brain_decision_get: ["turnId"],
   brain_cancel: ["turnId"],
+  brain_status: [],
+  brain_models: ["models"],
   tool_message_save: ["turnId", "contentJson", "origin"],
   tool_list: ["conversationId"],
   tool_call: ["call"],
@@ -131,8 +133,8 @@ export function fakeCore() {
     rules: [],
     grants: [],
   };
-  /** What `brain_run` answers; `null` as a core without Mini Brain. */
-  const brain: { outcome: unknown } = { outcome: null };
+  /** What `brain_run` and `brain_config_get` answer; `null` as a core without Mini Brain. */
+  const brain: { outcome: unknown; config: unknown } = { outcome: null, config: null };
   const connections: Record<string, unknown>[] = [];
   const conversations: { id: string; title: string; updatedAt: number }[] = [];
   const messages: Record<string, StoredMessage[]> = {};
@@ -221,6 +223,7 @@ export function fakeCore() {
       thread.splice(at + 1, 0, result);
     },
     brain_run: () => brain.outcome,
+    brain_config_get: () => brain.config,
     tool_list: () => tools.list,
     tool_call: (a) => tools.call(a.call),
     thread_tool_set: (a) => {

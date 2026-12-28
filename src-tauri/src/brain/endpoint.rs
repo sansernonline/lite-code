@@ -1,7 +1,7 @@
 //! The only way Mini Brain reaches a model: a local connection, checked here at the moment of the
 //! call, through the app's HTTP client (no redirect, no proxy, FR-BRAIN-01, CON-07).
 use super::{Reason, MAX_MODEL_CHARS};
-use crate::keychain::SecretStore;
+use crate::keychain::{api_key_entry, SecretStore};
 use crate::policy::is_hidden_char;
 use crate::providers::{is_local, target_for, CallError, Providers, Reply, Request, Target};
 use crate::store::{ConnectionRow, Store};
@@ -47,6 +47,16 @@ pub fn local_target(
     (target.is_on_device && is_here)
         .then_some(target)
         .ok_or(Reason::NoConnection)
+}
+
+/// A connection that cannot be used because the keychain does not give its key.
+pub fn is_key_unreadable(
+    store: &Mutex<Store>,
+    secrets: &dyn SecretStore,
+    connection_id: &str,
+) -> bool {
+    local_target(store, secrets, connection_id).is_err()
+        && secrets.get(&api_key_entry(connection_id)).is_err()
 }
 
 /// A runtime's own API sits beside the OpenAI one, not under it.

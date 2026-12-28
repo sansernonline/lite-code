@@ -14,6 +14,9 @@ export type BrainReason =
   | "timeout"
   | "cancelled";
 
+/** Functions that do not run yet. */
+export type BrainNotRun = "rewrite" | "route" | "skill" | "context" | "risk";
+
 export interface BrainDecision {
   turnId: string;
   /** `null`: no local model was found. */
@@ -27,8 +30,7 @@ export interface BrainDecision {
   isSchemaValid: boolean;
   durationMs: number;
   promptVersions: Record<string, string | null>;
-  /** Functions that do not run yet. */
-  notRun: ("rewrite" | "route" | "skill" | "context" | "risk")[];
+  notRun: BrainNotRun[];
 }
 
 export interface BrainOutcome {
@@ -36,6 +38,8 @@ export interface BrainOutcome {
   state: "off" | "ran" | "skipped";
   /** The first turn of an outage: tell the user once. */
   isNoticeDue: boolean;
+  /** The chosen connection's key cannot be read from the keychain. */
+  isKeyUnreadable: boolean;
   decision: BrainDecision | null;
 }
 
@@ -48,10 +52,27 @@ export interface BrainConfig {
   model: string | null;
   /** Of the chat asked about; `null` follows `enabled`. */
   chatEnabled: boolean | null;
+  /** From a file and not confirmed here: the default model is never looked for in them. */
+  unconfirmedConnections: string[];
 }
 
 /** What is left out stays as it is. An empty `connectionId` returns to the default. */
-export type BrainChange = Partial<Omit<BrainConfig, "chatEnabled">>;
+export type BrainChange = Partial<Omit<BrainConfig, "chatEnabled" | "unconfirmedConnections">>;
+
+export interface BrainStatus {
+  last: BrainDecision | null;
+  /** Of the calls that reached the model. */
+  p95Ms: number | null;
+  sampleCount: number;
+  isKeyUnreadable: boolean;
+}
+
+/** A model of a connection on this machine; `isLocal`: its name does not say it runs elsewhere. */
+export interface BrainModel {
+  connectionId: string;
+  model: string;
+  isLocal: boolean;
+}
 
 export function tauriBrain(invoke: Invoke) {
   return {
@@ -61,6 +82,8 @@ export function tauriBrain(invoke: Invoke) {
     decision: (turnId: string) => invoke("brain_decision_get", { turnId }) as Promise<BrainDecision | null>,
     config: (conversationId?: string) => invoke("brain_config_get", { conversationId }) as Promise<BrainConfig>,
     setConfig: (change: BrainChange) => invoke("brain_config_set", { change }) as Promise<BrainConfig>,
+    status: () => invoke("brain_status", {}) as Promise<BrainStatus>,
+    models: (models: Omit<BrainModel, "isLocal">[]) => invoke("brain_models", { models }) as Promise<BrainModel[]>,
     setChat: async (conversationId: string, enabled: boolean | null) =>
       void (await invoke("brain_thread_set", { conversationId, enabled })),
   };

@@ -1,5 +1,5 @@
 //! What the screens and the turn loop call.
-use super::{Brain, Change, DecisionView, Outcome, Settings};
+use super::{Brain, Change, DecisionView, Model, Outcome, Settings, Status};
 use crate::keychain::app_secret_store;
 use crate::store::Store;
 use serde::Serialize;
@@ -15,22 +15,24 @@ pub struct Config {
     settings: Settings,
     /// The asked chat's own switch; `null` follows `enabled`.
     chat_enabled: Option<bool>,
+    /// From a file and not confirmed here, so the default model is never looked for in them.
+    unconfirmed_connections: Vec<String>,
 }
 
-fn config(
+pub(super) fn config(
     store: &Mutex<Store>,
     conversation_id: Option<String>,
     settings: Settings,
 ) -> Result<Config, String> {
+    let store = super::locked(store);
     let chat_enabled = match conversation_id {
-        Some(id) => super::locked(store)
-            .chat_brain_enabled(&id)
-            .map_err(super::db_failed)?,
+        Some(id) => store.chat_brain_enabled(&id).map_err(super::db_failed)?,
         None => None,
     };
     Ok(Config {
         settings,
         chat_enabled,
+        unconfirmed_connections: store.imported_connections().map_err(super::db_failed)?,
     })
 }
 
@@ -79,6 +81,16 @@ pub async fn brain_run(
 #[tauri::command]
 pub fn brain_cancel(turn_id: String, brain: State<Brain>) {
     brain.cancel(&turn_id);
+}
+
+#[tauri::command(async)]
+pub fn brain_status(store: Database) -> Result<Status, String> {
+    super::status(&store, &app_secret_store())
+}
+
+#[tauri::command(async)]
+pub fn brain_models(models: Vec<Model>, store: Database) -> Result<Vec<Model>, String> {
+    super::local_models(&store, models)
 }
 
 #[tauri::command(async)]

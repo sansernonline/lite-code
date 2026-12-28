@@ -52,6 +52,8 @@ pub fn run() {
             brain::command::brain_run,
             brain::command::brain_cancel,
             brain::command::brain_decision_get,
+            brain::command::brain_status,
+            brain::command::brain_models,
             policy::command::command_simulate,
             proc::command::emergency_stop,
             proc::command::resume_all,

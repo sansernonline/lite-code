@@ -10,11 +10,11 @@ type Props = {
   isIconOnly?: boolean;
 };
 
-// A chip that opens a small radio menu above it; Esc and outside clicks close it.
-export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props) {
+/** A small popup: Esc and outside clicks close it. */
+export function usePopup() {
   const [isOpen, setIsOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const active = items.find((i) => i.id === current) ?? items[0];
+  const trigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -25,15 +25,29 @@ export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props
     return () => document.removeEventListener("mousedown", onDown);
   }, [isOpen]);
 
+  /** The focus goes back to the button that opened it. */
+  const close = () => {
+    setIsOpen(false);
+    trigger.current?.focus();
+  };
+
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key !== "Escape" || !isOpen) return;
     e.stopPropagation();
-    setIsOpen(false);
+    close();
   };
+  return { isOpen, setIsOpen, close, box, trigger, onKeyDown };
+}
+
+// A chip that opens a small radio menu above it.
+export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props) {
+  const { isOpen, setIsOpen, close, box, trigger, onKeyDown } = usePopup();
+  const active = items.find((i) => i.id === current) ?? items[0];
 
   return (
     <div className="cwrap" ref={box} onKeyDown={onKeyDown}>
       <button
+        ref={trigger}
         type="button"
         className="btn ghost ag-pill"
         aria-haspopup="menu"
@@ -57,7 +71,7 @@ export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props
               className="ag-mi"
               onClick={() => {
                 onPick(item.id);
-                setIsOpen(false);
+                close();
               }}
             >
               {item.icon}
