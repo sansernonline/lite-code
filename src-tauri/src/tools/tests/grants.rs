@@ -596,7 +596,7 @@ fn fr_fs_10_r12_a_grant_that_is_revoked_replaced_or_expires_tells_the_screen() {
     let first = first.0.unwrap();
     let second = rig.grant(kept(GrantLevel::RwAsk), &rig.ws.0, true);
     let second = second.0.unwrap();
-    assert_eq!(*heard.lock().unwrap(), [first.clone()]);
+    assert_eq!(*heard.lock().unwrap(), std::slice::from_ref(&first));
     rig.tools.grant_revoke(rig.host(), &second).unwrap();
     assert_eq!(*heard.lock().unwrap(), [first, second]);
 

@@ -124,7 +124,7 @@ fn fr_sbx_05_tc_sbx_018_r6a_what_cannot_be_quarantined_stays_and_is_reported() {
     std::fs::write(world.path("sub/.git/a-commit"), "work").unwrap();
     let _held = std::fs::OpenOptions::new()
         .write(true)
-        .create(true)
+        .create_new(true)
         .share_mode(0)
         .open(world.path("sub/.git/z-held"))
         .unwrap();

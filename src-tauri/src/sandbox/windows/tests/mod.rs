@@ -219,7 +219,9 @@ fn r6a_granting_a_project_does_not_change_folders_its_links_point_to() {
 #[test]
 fn r6a_a_folder_that_cannot_be_listed_does_not_stop_the_scan() {
     let world = World::new("r6a-unreadable");
-    let rules = WriteRoots::new(&[world.ws.0.clone()]).unwrap().rules();
+    let rules = WriteRoots::new(std::slice::from_ref(&world.ws.0))
+        .unwrap()
+        .rules();
     let before = scan::suspects(&rules).unwrap();
     let shut = world.path("a/shut");
     std::fs::create_dir_all(&shut).unwrap();

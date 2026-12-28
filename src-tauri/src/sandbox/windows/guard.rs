@@ -381,15 +381,15 @@ mod round_two {
     fn r2_a_refused_uninstall_removes_nothing_not_even_the_password() {
         let done = std::cell::RefCell::new(Vec::new());
         let note = |what| done.borrow_mut().push(what);
+        let remove = || {
+            note("remove");
+            Ok(())
+        };
 
-        let refused = in_order(
-            || Err(io::Error::other("no")),
-            || note("forget"),
-            || Ok(note("remove")),
-        );
+        let refused = in_order(|| Err(io::Error::other("no")), || note("forget"), remove);
         assert!(refused.is_err() && done.borrow().is_empty());
 
-        in_order(|| Ok(()), || note("forget"), || Ok(note("remove"))).unwrap();
+        in_order(|| Ok(()), || note("forget"), remove).unwrap();
         assert_eq!(*done.borrow(), ["forget", "remove"]);
     }
 
