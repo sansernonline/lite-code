@@ -64,6 +64,31 @@ fn fr_obs_01_a_model_without_a_price_costs_unknown_and_never_zero() {
 }
 
 #[test]
+fn fr_brain_01_calls_of_mini_brain_are_not_among_the_requests() {
+    let (_dir, store) = open("nobrain");
+    for kind in ["chat", "chat", "brain", "brain"] {
+        store
+            .add_usage(&NewUsage {
+                kind: kind.into(),
+                price_in_micros: (kind == "brain").then_some(0),
+                price_out_micros: (kind == "brain").then_some(0),
+                ..usage("c1", kind)
+            })
+            .unwrap();
+    }
+
+    // The cap is filled by requests the user made, and none of them has a known price.
+    for limit in [2, 100] {
+        let rows = store.usage_requests(limit).unwrap();
+        let shown: Vec<_> = rows
+            .iter()
+            .map(|r| (r.model_label.as_str(), r.cost_usd_micros))
+            .collect();
+        assert_eq!(shown, [("chat", None), ("chat", None)]);
+    }
+}
+
+#[test]
 fn fr_obs_07_tc_obs_007_cost_by_model_adds_up_to_every_request() {
     let (_dir, store) = open("obs007");
     for (model, tokens) in [("A", 7), ("B", 11), ("A", 13)] {

@@ -322,13 +322,31 @@ fn as_real(rule: Rule) -> Rule {
     })
 }
 
-/// FR-EXEC-17: the folder or file a path rule may open, judged and refused as a folder grant is.
-/// A folder that holds Lite Code is refused too, since a rule writes with no question.
-pub(super) fn rule_folder(text: &str) -> Result<PathBuf, String> {
-    let real = super::input::real(text)?;
-    let real = crate::fs::grantable(&real)?;
+/// Why no path rule may name a path.
+pub(super) enum RuleRefusal {
+    Protected,
+    HoldsApp,
+    Other(String),
+}
+
+/// FR-EXEC-17: the folder or file a path rule may open, judged as a folder grant is. A folder that
+/// holds Lite Code is refused too, since a rule writes with no question.
+pub(super) fn rule_folder(text: &str) -> Result<PathBuf, RuleRefusal> {
+    let typed = super::input::real(text).map_err(RuleRefusal::Other)?;
+    let judged = crate::fs::grantable(&typed);
+    // The app's folder is known by its canonical name, which `typed` is not.
+    let is_program =
+        std::fs::canonicalize(&typed).is_ok_and(|real| crate::app_folder::overlaps(&real));
+    if is_program {
+        return Err(RuleRefusal::HoldsApp);
+    }
+    let real = judged.map_err(|refusal| match refusal.as_str() {
+        crate::fs::messages::PROTECTED_GRANT => RuleRefusal::Protected,
+        _ => RuleRefusal::Other(refusal),
+    })?;
+    // Asked again of what is returned: a link may have turned between the two looks.
     if crate::app_folder::overlaps(&real) {
-        return Err(crate::fs::messages::PROTECTED_GRANT.into());
+        return Err(RuleRefusal::HoldsApp);
     }
     Ok(PathBuf::from(crate::fs::plain(&real)))
 }
@@ -340,18 +358,16 @@ fn rule_trouble(text: &str) -> Option<&'static str> {
         Err(refusal) => refusal,
     };
     // A network path is refused from its text, and is not looked for.
-    if refusal == messages::NOT_ABSOLUTE {
+    if matches!(&refusal, RuleRefusal::Other(words) if words == messages::NOT_ABSOLUTE) {
         return Some(messages::RULE_NOT_LOCAL);
     }
-    let Ok(real) = std::fs::canonicalize(text) else {
+    if std::fs::canonicalize(text).is_err() {
         return Some(messages::RULE_FOLDER_GONE);
-    };
-    Some(if refusal != crate::fs::messages::PROTECTED_GRANT {
-        messages::RULE_UNOPENABLE
-    } else if crate::app_folder::overlaps(&real) {
-        messages::RULE_HOLDS_APP
-    } else {
-        messages::RULE_PROTECTED
+    }
+    Some(match refusal {
+        RuleRefusal::HoldsApp => messages::RULE_HOLDS_APP,
+        RuleRefusal::Protected => messages::RULE_PROTECTED,
+        RuleRefusal::Other(_) => messages::RULE_UNOPENABLE,
     })
 }
 
@@ -387,9 +403,13 @@ pub(super) fn add_rule(
     let checked = PolicyConfig::default()
         .add_allow(rule.clone())
         .and_then(|()| match &typed {
-            Rule::Path(text) => rule_folder(text).map(drop).map_err(|message| RuleError {
+            Rule::Path(text) => rule_folder(text).map(drop).map_err(|refusal| RuleError {
                 code: "path_refused",
-                message,
+                message: match refusal {
+                    RuleRefusal::Protected => messages::RULE_ADD_PROTECTED.into(),
+                    RuleRefusal::HoldsApp => messages::RULE_ADD_HOLDS_APP.into(),
+                    RuleRefusal::Other(words) => words,
+                },
             }),
             Rule::Command(_) => Ok(()),
         });

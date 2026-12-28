@@ -6,14 +6,14 @@ pub fn path_not_found(path: &str) -> String {
 }
 
 /// FS-010-E2
-pub const PROTECTED_GRANT: &str = "ให้สิทธิ์ path นี้ไม่ได้ เพราะเป็นเส้นทางคุ้มครอง (BR-EXEC-100)";
+pub const PROTECTED_GRANT: &str = "ให้สิทธิ์ path นี้ไม่ได้ เพราะเป็นเส้นทางคุ้มครอง";
 
 // The FSD gives no wording for the ones below (proposal, reported as a spec gap).
 pub const CONVERSATION_MISSING: &str =
     "สิทธิ์แบบสิ้นสุดเมื่อจบบทสนทนาต้องผูกกับบทสนทนา — เปิดบทสนทนาก่อนแล้วให้สิทธิ์ใหม่";
 
 pub fn secret_file(path: &str) -> String {
-    format!("{path} เป็นไฟล์ความลับ (FR-FS-03) — ระบบไม่ให้ agent อ่านเสมอ แม้อยู่ในโฟลเดอร์ที่อนุญาต")
+    format!("{path} เป็นไฟล์ความลับ — ระบบไม่ให้ agent อ่านเสมอ แม้อยู่ในโฟลเดอร์ที่อนุญาต")
 }
 
 pub fn no_grant(path: &str) -> String {
@@ -25,7 +25,7 @@ pub fn read_only(path: &str) -> String {
 }
 
 pub fn protected_write(path: &str) -> String {
-    format!("{path} เป็นเส้นทางคุ้มครอง (BR-EXEC-100) — สิทธิ์ไฟล์เปิดการเขียนให้ไม่ได้")
+    format!("{path} เป็นเส้นทางคุ้มครอง — สิทธิ์ไฟล์เปิดการเขียนให้ไม่ได้")
 }
 
 /// TC-FS-033

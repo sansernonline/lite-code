@@ -1,4 +1,5 @@
 /** One question to one model: streamed, traced, recorded, and stored as it happens. */
+import type { Brain, BrainOutcome } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
 import type { TraceInput } from "../obs/store";
@@ -35,6 +36,10 @@ export interface TurnInput {
   signal: AbortSignal;
   /** The text of a cut answer to continue; `messages` then ends before it. */
   partial?: string;
+  /** "ส่งดิบ": past Mini Brain (FR-BRAIN-07). */
+  isDirect?: boolean;
+  /** "ลองต่อ": the stored question is the app's own words, so Mini Brain is not asked. */
+  isResume?: boolean;
 }
 
 export interface TurnDeps {
@@ -45,6 +50,8 @@ export interface TurnDeps {
   };
   saveAnswer: History["saveAnswer"];
   saveResult: History["saveResult"];
+  /** The step before the turn; left out where there is no Mini Brain. */
+  brain?: Pick<Brain, "run" | "cancel">;
   /** Left out where there are no tools. */
   access?: ToolAccess;
   log: Pick<ReturnType<typeof createLogger>, "error">;
@@ -102,6 +109,33 @@ export interface TurnProgress {
   onWait?: () => void;
 }
 
+/** Advice only: the request is built from the stored messages whatever this returns (CON-09). */
+async function askBrain(input: TurnInput, { brain, log }: TurnDeps): Promise<BrainOutcome | null> {
+  const { turnId, isDirect = false, isResume, signal } = input;
+  if (!brain || isResume || signal.aborted) return null;
+  let stop = () => {};
+  // Stop must not wait for the core: the call is cancelled there and no longer waited for here.
+  const stopped = new Promise<null>((resolve) => {
+    stop = () => {
+      void brain.cancel(turnId).catch((error) => log.error("mini brain not cancelled", { code: String(error) }));
+      resolve(null);
+    };
+  });
+  signal.addEventListener("abort", stop);
+  try {
+    const outcome = await Promise.race([brain.run(turnId, isDirect), stopped]);
+    const cause = outcome?.decision?.reason;
+    // A stop is what the user asked for, not an error.
+    if (outcome?.state === "skipped" && cause !== "cancelled") log.error("mini brain skipped", { cause });
+    return outcome;
+  } catch (error) {
+    log.error("mini brain not run", { code: String(error) });
+    return null;
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
 /** Never throws: a failure is part of the answer, and `isSaved` says whether it reached the database. */
 export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onSteps, onWait }: TurnProgress) {
   const { conversationId, turnId, signal, partial } = input;
@@ -115,7 +149,9 @@ export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onStep
   );
   const steps: Step[] = [{ kind: "answer", round: 1, blocks: [], status: "streaming" }];
   const warnings = new Set<string>();
+  let brain: BrainOutcome | null = null;
   const outcome = (isSaved: boolean, isSent: boolean, stopReason: string | null) => ({
+    brain,
     steps,
     isSaved,
     isSent,
@@ -127,6 +163,13 @@ export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onStep
   // The answer's place is stored first: a crash before any text still leaves something to retry, and
   // the core takes no first answer once the turn has ended.
   if (!(await log.push(steps[0]))) return outcome(false, false, null);
+
+  brain = await askBrain(input, deps);
+  if (signal.aborted) {
+    // Nothing will be sent, so nothing else closes the answer's place.
+    steps[0] = { kind: "answer", round: 1, blocks: [], status: "partial" };
+    await log.push(steps[0]);
+  }
 
   const access = ARE_TOOLS_OFFERED ? deps.access : undefined;
   let definitions: ToolDefinition[] = [];

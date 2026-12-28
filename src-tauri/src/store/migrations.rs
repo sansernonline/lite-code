@@ -44,6 +44,7 @@ pub const MIGRATIONS: &[Migration] = &[
     entity!(16, "conversation-mark"),
     entity!(17, "started-call"),
     entity!(18, "message-parent"),
+    entity!(19, "mini-brain"),
 ];
 
 // FR-CTX-20 and FR-EXEC-15 rest on these; a database missing one was tampered with.

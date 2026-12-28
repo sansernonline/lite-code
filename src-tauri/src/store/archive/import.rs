@@ -4,9 +4,10 @@ use super::audit::{audit_row, data_audit, Chain};
 use super::read::{read_archive, values};
 use super::rows::{exists, free_name, insert};
 use super::{columns, Column, ARCHIVE_TABLES, MAX_CONNECTIONS};
+use crate::brain::{is_local_model, INTENTS, MAX_MODEL_CHARS};
 use crate::store::chat::{check_imported, end_interrupted, Interrupted};
 use crate::store::usage::is_bounded;
-use crate::store::{ConnectionRow, Limit, Result, Store, StoreError};
+use crate::store::{ConnectionRow, Limit, Result, Store, StoreError, IMPORTED};
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,9 @@ use std::path::Path;
 
 /// Longer than any field of a connection the app writes.
 const MAX_CONNECTION_TEXT_BYTES: usize = 4096;
+/// An id or a prompt name of a decision.
+const MAX_ID_BYTES: usize = 64;
+const MAX_VERSIONS_BYTES: usize = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -54,6 +58,8 @@ struct Importer<'a> {
     seen: HashSet<u128>,
     /// Chats that got anything from the file.
     touched: HashSet<String>,
+    /// Turns this file brought; only they may get a Mini Brain decision.
+    new_turns: HashSet<String>,
     store: &'a Store,
     chain: Chain,
     report: ImportReport,
@@ -91,6 +97,14 @@ impl Importer<'_> {
                 return Err(StoreError::InvalidArchive);
             }
             "messages" => check_message(columns, &values)?,
+            "brain_decisions" => {
+                check_decision(columns, &values)?;
+                let turn = text_of(columns, &values, "turn_id");
+                if !turn.is_some_and(|id| self.new_turns.contains(id)) {
+                    self.report.skipped += 1;
+                    return Ok(());
+                }
+            }
             _ => {}
         }
         let chat_column = match table {
@@ -101,8 +115,10 @@ impl Importer<'_> {
             Some(Sql::Text(id)) if c.name == chat_column => Some(id.clone()),
             _ => None,
         });
+        let turn = (table == "turns").then(|| text_of(columns, &values, "id").map(String::from));
         match insert(self.conn, table, columns, &values)? {
             true => {
+                self.new_turns.extend(turn.flatten());
                 self.report.imported += 1;
                 self.touched.extend(chat);
             }
@@ -128,14 +144,70 @@ impl Importer<'_> {
     }
 }
 
-fn check_message(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
-    let text = |name: &str| {
-        let found = columns.iter().zip(values).find(|(c, _)| c.name == name);
-        match found {
-            Some((_, Some(Sql::Text(text)))) => text.as_str(),
-            _ => "",
-        }
+fn value_of<'a>(columns: &[Column], values: &'a [Option<Sql>], name: &str) -> Option<&'a Sql> {
+    let found = columns.iter().zip(values).find(|(c, _)| c.name == name)?;
+    found.1.as_ref().filter(|value| **value != Sql::Null)
+}
+
+fn text_of<'a>(columns: &[Column], values: &'a [Option<Sql>], name: &str) -> Option<&'a str> {
+    match value_of(columns, values, name) {
+        Some(Sql::Text(text)) => Some(text),
+        _ => None,
+    }
+}
+
+/// Security finding 71: a decision from a file holds only what this app writes itself. The closed
+/// lists of `fallback` and `reason` are the table's own checks.
+fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
+    let text = |name: &str| text_of(columns, values, name);
+    let not_written = [
+        "rewritten_text",
+        "edited_text",
+        "route_chosen_json",
+        "skills_chosen_json",
+        "dropped_context_json",
+        "risk_suggested",
+        "est_saved_micros",
+    ];
+    let is_named = |model: &str| match text("reason") {
+        // The one it refused, so it may be any name.
+        Some("not_local") => model.chars().count() <= MAX_MODEL_CHARS,
+        _ => is_local_model(model),
     };
+    let is_sound = not_written
+        .iter()
+        .all(|name| value_of(columns, values, name).is_none())
+        && text("rewrite_result").is_none_or(|result| result == "none")
+        && matches!(
+            value_of(columns, values, "answered_by_brain"),
+            None | Some(Sql::Integer(0))
+        )
+        && text("intent").is_none_or(|intent| INTENTS.contains(&intent))
+        && text("model").is_none_or(is_named)
+        && (matches!(
+            value_of(columns, values, "is_on_device"),
+            None | Some(Sql::Integer(0))
+        ) || text("model").is_some() && text("reason") != Some("not_local"))
+        && text("connection_id").is_none_or(|id| id.len() <= MAX_ID_BYTES)
+        && text("prompt_versions_json").is_none_or(is_prompt_versions);
+    is_sound.then_some(()).ok_or(StoreError::InvalidArchive)
+}
+
+/// A small object of prompt names, or `null` for a function that did not run.
+fn is_prompt_versions(json: &str) -> bool {
+    let parsed = (json.len() <= MAX_VERSIONS_BYTES)
+        .then(|| serde_json::from_str::<Map<String, Value>>(json).ok())
+        .flatten();
+    parsed.is_some_and(|versions| {
+        versions.iter().all(|(name, version)| {
+            let is_short = version.as_str().is_some_and(|v| v.len() <= MAX_ID_BYTES);
+            name.len() <= MAX_ID_BYTES && (version.is_null() || is_short)
+        })
+    })
+}
+
+fn check_message(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
+    let text = |name: &str| text_of(columns, values, name).unwrap_or("");
     check_imported(
         text("role"),
         text("origin"),
@@ -145,6 +217,22 @@ fn check_message(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
 }
 
 impl Store {
+    /// Security finding 68: the connections this file adds, on top of those noted before. Mini Brain
+    /// does not take one of them by itself.
+    fn brought_by(&self, incoming: &[ImportedConnection]) -> Result<Vec<String>> {
+        let here = self.connections()?;
+        let mut brought = self.imported_connections()?;
+        for ImportedConnection { row, .. } in incoming {
+            let is_here = here.iter().any(|h| {
+                h.id == row.id && h.base_url == row.base_url && h.status_checked_at.is_some()
+            });
+            if !is_here && !brought.contains(&row.id) {
+                brought.push(row.id.clone());
+            }
+        }
+        Ok(brought)
+    }
+
     /// The connections a file holds, for the caller to vet before `import_archive`.
     pub fn archive_connections(&self, path: &Path) -> Result<Vec<ImportedConnection>> {
         let columns = columns(&self.conn, "connections")?;
@@ -179,6 +267,8 @@ impl Store {
     ) -> Result<(ImportReport, Vec<String>)> {
         let tx = self.conn.unchecked_transaction()?;
         tx.execute_batch("PRAGMA defer_foreign_keys = ON")?;
+        // Before a replace takes the local records away.
+        let brought = self.brought_by(connections)?;
         let dropped = match mode {
             ImportMode::Replace => self.clear_for_replace(&tx, connections)?,
             ImportMode::Merge => Vec::new(),
@@ -191,6 +281,7 @@ impl Store {
                 .collect::<Result<_>>()?,
             seen: HashSet::new(),
             touched: HashSet::new(),
+            new_turns: HashSet::new(),
             store: self,
             chain: Chain::default(),
             report: ImportReport::default(),
@@ -208,6 +299,9 @@ impl Store {
                 "UPDATE conversations SET has_outside_content = 1 WHERE id = ?1",
                 [chat],
             )?;
+        }
+        if !brought.is_empty() {
+            self.save_setting(IMPORTED, &json!(brought))?;
         }
         for connection in connections {
             if self.connection(&connection.row.id)?.is_some() {
@@ -244,6 +338,7 @@ impl Store {
         tx.execute_batch("DELETE FROM workspaces")?;
         let mut dropped = Vec::new();
         for local in self.connections()? {
+            self.clear_brain_choice(&local.id)?;
             if incoming.iter().any(|c| c.row.id == local.id) {
                 tx.execute("DELETE FROM connections WHERE id = ?1", [&local.id])?;
                 continue;
@@ -264,6 +359,7 @@ impl Store {
         imported: &ImportedConnection,
     ) -> Result<()> {
         let row = &imported.row;
+        self.clear_brain_choice(&row.id)?;
         tx.execute(
             "INSERT INTO connections (id, name, dialect, base_url, preset_id, data_route, status, \
              status_checked_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",

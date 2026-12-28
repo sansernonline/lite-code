@@ -1,0 +1,469 @@
+//! Mini Brain: a small local model looks at the question before the turn is sent. It only advises:
+//! nothing here approves, lowers a level or skips a gate (CON-09). Of its functions only the intent
+//! one runs so far (D165).
+pub mod command;
+mod endpoint;
+mod intent;
+mod pick;
+mod reason;
+mod settings;
+
+pub use endpoint::is_local_model;
+pub use intent::INTENTS;
+pub use reason::Reason;
+pub use settings::{choose, settings, Change, Settings, MAX_MODEL_CHARS};
+use settings::{HOLD_LIMIT, REMOTE_CHECK_FOR};
+
+use crate::keychain::SecretStore;
+use crate::providers::{Providers, Target};
+use crate::store::{BrainDecision, NewUsage, Store};
+use endpoint::{at_origin, local_target, Call, MAX_ANSWER_BODY};
+use pick::{pick, Pick};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
+use std::time::Duration;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
+
+const NOT_RUN: [&str; 5] = ["rewrite", "route", "skill", "context", "risk"];
+const MAX_EARLY_STOPS: usize = 16;
+/// The largest whole number every screen shows exactly.
+const MAX_FIGURE: i64 = 1 << 53;
+
+/// Whether the user has been told that the runtime is in trouble.
+#[derive(Default)]
+struct Health {
+    is_down: bool,
+    timeouts_in_a_row: u32,
+}
+
+impl Health {
+    /// `true` when this is the turn to tell the user: the first of an outage.
+    fn after(&mut self, reason: Option<Reason>) -> bool {
+        let is_trouble = match reason {
+            // Says nothing about the runtime.
+            Some(Reason::Cancelled | Reason::NotLocal) => return false,
+            // D171: one timeout is a model still loading.
+            Some(Reason::Timeout) => {
+                self.timeouts_in_a_row += 1;
+                if self.timeouts_in_a_row < 2 {
+                    return false;
+                }
+                true
+            }
+            Some(Reason::NoModel | Reason::Unreachable | Reason::HttpStatus) => {
+                self.timeouts_in_a_row = 0;
+                true
+            }
+            // The runtime answered, or there is none to be in trouble (D172).
+            Some(
+                Reason::NoConnection
+                | Reason::TooLarge
+                | Reason::BadBody
+                | Reason::OffSchema
+                | Reason::Abstain,
+            )
+            | None => {
+                self.timeouts_in_a_row = 0;
+                false
+            }
+        };
+        let is_new = is_trouble && !self.is_down;
+        self.is_down = is_trouble;
+        is_new
+    }
+}
+
+#[derive(Default)]
+struct Stops {
+    running: HashMap<String, CancellationToken>,
+    /// A stop can overtake the step it names; the last few are remembered.
+    early: VecDeque<String>,
+}
+
+#[derive(Default)]
+pub struct Brain {
+    /// Its own calls, so that they never take one of the chat's slots.
+    providers: Providers,
+    stops: Mutex<Stops>,
+    health: Mutex<Health>,
+    /// The connection and model the search found, for this run of the app.
+    found: Mutex<Option<(String, String)>>,
+    /// The ids of the connections as the next search tries them; empty until one hung.
+    order: Mutex<Vec<String>>,
+    /// When each model was last seen to run here.
+    checked: Mutex<HashMap<String, std::time::Instant>>,
+    is_holding: AtomicBool,
+}
+
+impl Brain {
+    pub fn cancel(&self, turn_id: &str) {
+        let mut stops = locked(&self.stops);
+        if let Some(token) = stops.running.get(turn_id) {
+            return token.cancel();
+        }
+        stops.early.push_back(turn_id.into());
+        if stops.early.len() > MAX_EARLY_STOPS {
+            stops.early.pop_front();
+        }
+    }
+
+    /// The emergency stop, and a page that was reloaded.
+    pub fn cancel_all(&self) {
+        for token in locked(&self.stops).running.values() {
+            token.cancel();
+        }
+        self.providers.cancel_all();
+    }
+
+    fn forget(&self) {
+        *locked(&self.found) = None;
+        locked(&self.checked).clear();
+    }
+
+    /// `None` when the turn is already being asked about.
+    fn begin(&self, turn_id: &str) -> Option<Running<'_>> {
+        let mut stops = locked(&self.stops);
+        if stops.running.contains_key(turn_id) {
+            return None;
+        }
+        let token = CancellationToken::new();
+        if stops.early.iter().any(|id| id == turn_id) {
+            token.cancel();
+        }
+        stops.running.insert(turn_id.into(), token.clone());
+        Some(Running {
+            brain: self,
+            turn_id: turn_id.into(),
+            cancel: token,
+        })
+    }
+
+    fn end(&self, turn_id: &str) {
+        locked(&self.stops).running.remove(turn_id);
+    }
+}
+
+/// A turn being asked about, until this is dropped.
+struct Running<'a> {
+    brain: &'a Brain,
+    turn_id: String,
+    cancel: CancellationToken,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        self.brain.end(&self.turn_id);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    /// Switched off or skipped by the user: no call, no step in the trace.
+    Off,
+    Ran,
+    /// The question goes as typed; `decision.reason` says why.
+    Skipped,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DecisionView {
+    pub turn_id: String,
+    pub model: Option<String>,
+    /// Said only of a model that was found to run here.
+    pub is_on_device: bool,
+    pub intent: Option<String>,
+    pub intent_confidence: Option<f64>,
+    pub fallback: String,
+    pub reason: Option<String>,
+    pub is_schema_valid: bool,
+    pub duration_ms: i64,
+    pub prompt_versions: Value,
+    /// Functions that do not run yet.
+    pub not_run: [&'static str; 5],
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    pub state: State,
+    /// The first turn of an outage: tell the user once.
+    pub is_notice_due: bool,
+    pub decision: Option<DecisionView>,
+}
+
+impl Outcome {
+    fn off() -> Self {
+        Self {
+            state: State::Off,
+            is_notice_due: false,
+            decision: None,
+        }
+    }
+
+    fn of(decision: BrainDecision, is_notice_due: bool) -> Self {
+        let decision = DecisionView::from(decision);
+        Self {
+            state: match decision.reason {
+                None => State::Ran,
+                Some(_) => State::Skipped,
+            },
+            is_notice_due,
+            decision: Some(decision),
+        }
+    }
+}
+
+impl From<BrainDecision> for DecisionView {
+    fn from(d: BrainDecision) -> Self {
+        Self {
+            turn_id: d.turn_id,
+            is_on_device: d.is_on_device,
+            model: d.model,
+            intent: d.intent,
+            intent_confidence: d.intent_confidence,
+            fallback: d.fallback,
+            reason: d.reason,
+            is_schema_valid: d.is_schema_valid,
+            duration_ms: d.duration_ms,
+            prompt_versions: serde_json::from_str(&d.prompt_versions_json).unwrap_or_default(),
+            not_run: NOT_RUN,
+        }
+    }
+}
+
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn db_failed<E>(_: E) -> String {
+    "db_failed".into()
+}
+
+pub fn view(store: &Mutex<Store>, turn_id: &str) -> Result<Option<DecisionView>, String> {
+    let found = locked(store).brain_decision(turn_id).map_err(db_failed)?;
+    Ok(found.map(DecisionView::from))
+}
+
+/// What one step did, for the decision and the record of the call.
+#[derive(Default)]
+struct Asked {
+    pick: Option<Pick>,
+    /// The pick was found to run here.
+    is_on_device: bool,
+    /// The question left for the model.
+    is_sent: bool,
+    response: Option<Value>,
+}
+
+/// Tells Ollama to keep the model loaded for the idle time (NFR-PERF-08); it also loads a model that
+/// the wait time was too short for, so the next turn finds it.
+pub struct Hold {
+    target: Target,
+    model: String,
+    keep_alive_secs: u64,
+}
+
+impl Hold {
+    /// One at a time: a runtime that hangs does not collect them.
+    pub async fn send(self, brain: &Brain) {
+        if brain.is_holding.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let body = json!({ "model": self.model, "keep_alive": self.keep_alive_secs });
+        let call = Call {
+            providers: &brain.providers,
+            deadline: Instant::now() + HOLD_LIMIT,
+            cancel: &CancellationToken::new(),
+        };
+        // A runtime that cannot do this unloads on its own time.
+        let _ = call
+            .json(self.target, "/api/generate", Some(&body), MAX_ANSWER_BODY)
+            .await;
+        brain.is_holding.store(false, Ordering::SeqCst);
+    }
+}
+
+/// The step before a turn. The question is read from the store, never taken from the web view.
+pub async fn run(
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    brain: &Brain,
+    turn_id: &str,
+    is_direct: bool,
+) -> Result<(Outcome, Option<Hold>), String> {
+    // Before the decision is read: once the first press is over, its decision is there to find.
+    let Some(running) = brain.begin(turn_id) else {
+        return Ok((Outcome::off(), None));
+    };
+    let (turn, config) = {
+        let store = locked(store);
+        let turn = store.brain_turn(turn_id).map_err(db_failed)?;
+        // A second press must not ask again.
+        if let Some(made) = store.brain_decision(turn_id).map_err(db_failed)? {
+            return Ok((Outcome::of(made, false), None));
+        }
+        if !turn.is_running {
+            return Err("invalid_record".into());
+        }
+        if is_direct {
+            store.mark_direct_send(turn_id).map_err(db_failed)?;
+            return Ok((Outcome::off(), None));
+        }
+        (turn, settings::load(&store).map_err(db_failed)?)
+    };
+    if !config.enabled || turn.is_chat_enabled == Some(false) {
+        return Ok((Outcome::off(), None));
+    }
+
+    let started = Instant::now();
+    let call = Call {
+        providers: &brain.providers,
+        deadline: started + Duration::from_millis(config.timeout_ms),
+        cancel: &running.cancel,
+    };
+    let mut asked = Asked::default();
+    let found = ask(
+        brain, store, secrets, &config, &turn.text, &call, &mut asked,
+    )
+    .await;
+    let reason = found.as_ref().err().copied();
+    let found = found.ok();
+    let decision = BrainDecision {
+        turn_id: turn_id.into(),
+        intent: found.map(|(intent, _)| intent.to_string()),
+        intent_confidence: found.map(|(_, confidence)| confidence),
+        original_text: turn.text,
+        duration_ms: started.elapsed().as_millis() as i64,
+        is_schema_valid: reason != Some(Reason::OffSchema),
+        fallback: reason.map_or("none", Reason::fallback).into(),
+        reason: reason.map(|r| r.code().into()),
+        connection_id: asked.pick.as_ref().map(|p| p.row.id.clone()),
+        model: asked.pick.as_ref().map(|p| p.model.clone()),
+        is_on_device: asked.is_on_device,
+        prompt_versions_json: json!({
+            "intent": asked.is_sent.then_some(intent::PROMPT_ID),
+            "rewrite": null, "route": null, "skill": null, "context": null, "risk": null,
+        })
+        .to_string(),
+    };
+    let is_notice_due = locked(&brain.health).after(reason);
+    let saved = {
+        let store = locked(store);
+        record_usage(&store, &turn.conversation_id, &asked, &decision);
+        store.save_brain_decision(&decision)
+    };
+    saved.map_err(db_failed)?;
+    let hold = hold_of(store, secrets, &config, &asked, reason);
+    Ok((Outcome::of(decision, is_notice_due), hold))
+}
+
+async fn ask(
+    brain: &Brain,
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    config: &Settings,
+    text: &str,
+    call: &Call<'_>,
+    asked: &mut Asked,
+) -> Result<(&'static str, f64), Reason> {
+    let found = match pick(brain, store, secrets, config, call).await {
+        Ok(found) => asked.pick.insert(found),
+        Err((reason, refused)) => {
+            asked.pick = refused;
+            return Err(reason);
+        }
+    };
+    asked.is_on_device = true;
+    let mut body = intent::request(&found.model, text);
+    if found.row.preset_id.as_deref() == Some("lmstudio") {
+        body["ttl"] = json!(config.idle_unload_min * 60);
+    }
+    let target = local_target(store, secrets, &found.row.id)?;
+    if call.cancel.is_cancelled() {
+        return Err(Reason::Cancelled);
+    }
+    asked.is_sent = true;
+    let sent = call
+        .json(target, "/chat/completions", Some(&body), MAX_ANSWER_BODY)
+        .await;
+    match sent {
+        // The next turn looks again.
+        Err(Reason::Unreachable | Reason::HttpStatus) => brain.forget(),
+        // A model still loading, or a runtime that is gone: the next turn's check tells.
+        Err(Reason::Timeout) => locked(&brain.checked).clear(),
+        _ => {}
+    }
+    let response = asked.response.insert(sent?);
+    let content = response["choices"][0]["message"]["content"].as_str();
+    intent::parse(content.ok_or(Reason::BadBody)?)
+}
+
+/// Every request to a model leaves a usage record; a local one costs nothing.
+fn record_usage(store: &Store, conversation_id: &str, asked: &Asked, decision: &BrainDecision) {
+    let Some(found) = asked.pick.as_ref().filter(|_| asked.is_sent) else {
+        return;
+    };
+    let usage = asked.response.as_ref().map(|r| &r["usage"]);
+    // A count no runtime could mean is left out, not the whole record.
+    let tokens = |field: &str| {
+        let count = usage.and_then(|u| u[field].as_i64());
+        count.filter(|n| (0..=MAX_FIGURE).contains(n))
+    };
+    let (tokens_in, tokens_out) = (tokens("prompt_tokens"), tokens("completion_tokens"));
+    // The figures are for the screens: a record that cannot be written does not stop the turn.
+    let _ = store.add_usage(&NewUsage {
+        kind: "brain".into(),
+        conversation_id: Some(conversation_id.into()),
+        turn_id: Some(decision.turn_id.clone()),
+        message_id: None,
+        route_id: Some(found.row.id.clone()),
+        route_label: found.row.name.clone(),
+        model_label: found.model.clone(),
+        tokens_in: Some(tokens_in.unwrap_or(0)),
+        tokens_out: Some(tokens_out.unwrap_or(0)),
+        estimated: tokens_in.is_none() || tokens_out.is_none(),
+        price_in_micros: Some(0),
+        price_out_micros: Some(0),
+        ttft_ms: None,
+        total_ms: Some(decision.duration_ms),
+        status: match decision.reason.as_deref() {
+            None => "ok",
+            Some("cancelled") => "cancelled",
+            Some(_) => "error",
+        }
+        .into(),
+        error_code: decision.reason.clone(),
+    });
+}
+
+/// Only Ollama needs a call of its own; LM Studio takes the time with the request (`ttl`).
+fn hold_of(
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    config: &Settings,
+    asked: &Asked,
+    reason: Option<Reason>,
+) -> Option<Hold> {
+    let found = asked
+        .pick
+        .as_ref()
+        .filter(|p| asked.is_sent && p.is_ollama())?;
+    if matches!(reason, Some(Reason::Unreachable | Reason::Cancelled)) {
+        return None;
+    }
+    let target = local_target(store, secrets, &found.row.id).ok()?;
+    Some(Hold {
+        target: at_origin(target).ok()?,
+        model: found.model.clone(),
+        keep_alive_secs: config.idle_unload_min * 60,
+    })
+}
+
+#[cfg(test)]
+mod tests;

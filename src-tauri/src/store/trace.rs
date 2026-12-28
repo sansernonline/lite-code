@@ -153,7 +153,10 @@ impl Store {
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
-        let sql = format!("{SELECT_USAGE} WHERE turn_id = ?1 ORDER BY created_at, rowid");
+        // Mini Brain has its own step (`brain_decisions`).
+        let sql = format!(
+            "{SELECT_USAGE} WHERE turn_id = ?1 AND kind <> 'brain' ORDER BY created_at, rowid"
+        );
         trace.requests = self
             .conn
             .prepare_cached(&sql)?

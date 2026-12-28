@@ -3,6 +3,7 @@
 //! audited as the user's action (UC-EXEC-040 step 3, DATA-DICTIONARY `audit_category`).
 use super::messages;
 use super::runner::{Runner, StopReport};
+use crate::brain::Brain;
 use crate::policy::ActorType;
 use crate::providers::Providers;
 use crate::store::{AuditEntry, Store};
@@ -25,6 +26,9 @@ pub fn emergency_stop(
     runner: tauri::State<'_, Runner>,
     providers: tauri::State<'_, Providers>,
 ) -> Result<StopReport, String> {
+    if let Some(brain) = app.try_state::<Brain>() {
+        brain.cancel_all();
+    }
     stop_everything(
         app.try_state::<Toolbox>().as_deref(),
         &runner,

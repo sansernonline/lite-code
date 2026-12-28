@@ -1,4 +1,5 @@
 mod app_folder;
+mod brain;
 mod chat;
 mod data;
 mod dialog;
@@ -22,6 +23,7 @@ pub fn run() {
         .manage(policy::command::PolicyState::default())
         .manage(proc::Runner::new(proc::RateLimits::default()))
         .manage(providers::Providers::default())
+        .manage(brain::Brain::default())
         .setup(|app| {
             startup::open_app_data(app);
             Ok(())
@@ -29,6 +31,9 @@ pub fn run() {
         .on_page_load(|webview, payload| {
             let providers = webview.state::<providers::Providers>();
             providers::commands::on_page_load(&providers, payload.event());
+            if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
+                webview.state::<brain::Brain>().cancel_all();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             keychain::connection::connection_set_secret,
@@ -41,6 +46,12 @@ pub fn run() {
             providers::commands::provider_request,
             providers::commands::provider_cancel,
             providers::commands::provider_ack,
+            brain::command::brain_config_get,
+            brain::command::brain_config_set,
+            brain::command::brain_thread_set,
+            brain::command::brain_run,
+            brain::command::brain_cancel,
+            brain::command::brain_decision_get,
             policy::command::command_simulate,
             proc::command::emergency_stop,
             proc::command::resume_all,

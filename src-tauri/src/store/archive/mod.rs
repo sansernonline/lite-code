@@ -12,7 +12,13 @@ pub use import::{ImportMode, ImportReport, ImportedConnection};
 
 /// Tables an export leaves out on purpose: approvals given on this machine never travel to another.
 #[cfg(test)]
-pub const NOT_EXPORTED: &[&str] = &["tool_policies", "grants", "started_calls"];
+pub const NOT_EXPORTED: &[&str] = &[
+    "tool_policies",
+    "grants",
+    "started_calls",
+    // This machine's own settings, such as which local model is Mini Brain.
+    "app_settings",
+];
 
 /// Every table that holds data, parents before children. A test fails when the schema has one more.
 pub const ARCHIVE_TABLES: &[&str] = &[
@@ -25,6 +31,7 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "drafts",
     "context_ledger_entries",
     "redaction_events",
+    "brain_decisions",
     "connections",
     "usage_records",
     "audit_events",
@@ -38,9 +45,17 @@ const MAX_LINE_BYTES: usize = 64 * 1024 * 1024;
 const MAX_ROWS: u64 = 1_000_000;
 const MAX_CONNECTIONS: u64 = 100;
 
+/// How a column's values are written in the file.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Text,
+    Integer,
+    Real,
+}
+
 struct Column {
     name: String,
-    is_integer: bool,
+    kind: Kind,
     is_required: bool,
     is_key: bool,
 }
@@ -54,7 +69,11 @@ fn columns(conn: &rusqlite::Connection, table: &str) -> super::Result<Vec<Column
         let is_key = r.get::<_, i64>(3)? > 0;
         Ok(Column {
             name: r.get(0)?,
-            is_integer: kind == "INTEGER",
+            kind: match kind.as_str() {
+                "INTEGER" => Kind::Integer,
+                "REAL" => Kind::Real,
+                _ => Kind::Text,
+            },
             is_required: r.get::<_, bool>(2)? || is_key,
             is_key,
         })

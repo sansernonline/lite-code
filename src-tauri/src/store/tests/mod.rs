@@ -121,7 +121,7 @@ pub fn new_conversation(store: &Store, title: &str) -> String {
 
 /// `turns` user/assistant pairs, each its own turn; returns the conversation id.
 pub fn seed_turns(store: &Store, turns: usize) -> String {
-    let conv = new_conversation(&store, "seed");
+    let conv = new_conversation(store, "seed");
     for i in 1..=turns {
         let ask = text_json(&format!("คำถามที่ {i} — question {i} ✓"));
         let user = store.append_message(&user_says(&conv, &ask)).unwrap();

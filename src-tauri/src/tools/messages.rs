@@ -76,6 +76,9 @@ pub const RULE_PROTECTED: &str = "อยู่ในตำแหน่งที�
 pub const RULE_HOLDS_APP: &str =
     "มีตัวโปรแกรม Lite Code อยู่ข้างใน หรืออยู่ในโฟลเดอร์ของโปรแกรม · ลบรายการนี้";
 pub const RULE_UNOPENABLE: &str = "เปิดเส้นทางนี้ไม่ได้ · ลบรายการนี้";
+pub const RULE_ADD_PROTECTED: &str = "เพิ่มรายการนี้ไม่ได้: อยู่ในตำแหน่งที่ระบบคุ้มครอง";
+pub const RULE_ADD_HOLDS_APP: &str =
+    "เพิ่มรายการนี้ไม่ได้: มีตัวโปรแกรม Lite Code อยู่ข้างใน หรืออยู่ในโฟลเดอร์ของโปรแกรม";
 pub const RULE_NOT_CONFIRMED: &str = "ยังไม่ได้เพิ่มรายการ — คำถามจะยังถามทุกครั้ง";
 
 pub const NETWORK_PATH: &str =

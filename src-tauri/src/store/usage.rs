@@ -168,9 +168,11 @@ impl Store {
         Ok(())
     }
 
-    /// Newest first.
+    /// Newest first, without the free calls of Mini Brain.
     pub fn usage_requests(&self, limit: u32) -> Result<Vec<UsageRow>> {
-        let sql = format!("{SELECT_USAGE} ORDER BY created_at DESC, rowid DESC LIMIT ?1");
+        let sql = format!(
+            "{SELECT_USAGE} WHERE kind <> 'brain' ORDER BY created_at DESC, rowid DESC LIMIT ?1"
+        );
         let mut stmt = self.conn.prepare(&sql)?;
         let rows = stmt.query_map([limit], read_usage)?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -180,7 +182,7 @@ impl Store {
         let mut stmt = self.conn.prepare(
             "SELECT model_label, count(*), total(cost_usd_micros), \
              count(*) - count(cost_usd_micros) FROM usage_records \
-             WHERE conversation_id = ?1 GROUP BY model_label ORDER BY min(rowid)",
+             WHERE conversation_id = ?1 AND kind <> 'brain' GROUP BY model_label ORDER BY min(rowid)",
         )?;
         let rows = stmt.query_map([conversation_id], |r| {
             Ok(ModelCost {

@@ -1,0 +1,90 @@
+//! What the screens and the turn loop call.
+use super::{Brain, Change, DecisionView, Outcome, Settings};
+use crate::keychain::app_secret_store;
+use crate::store::Store;
+use serde::Serialize;
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+type Database<'a> = State<'a, Mutex<Store>>;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Config {
+    #[serde(flatten)]
+    settings: Settings,
+    /// The asked chat's own switch; `null` follows `enabled`.
+    chat_enabled: Option<bool>,
+}
+
+fn config(
+    store: &Mutex<Store>,
+    conversation_id: Option<String>,
+    settings: Settings,
+) -> Result<Config, String> {
+    let chat_enabled = match conversation_id {
+        Some(id) => super::locked(store)
+            .chat_brain_enabled(&id)
+            .map_err(super::db_failed)?,
+        None => None,
+    };
+    Ok(Config {
+        settings,
+        chat_enabled,
+    })
+}
+
+#[tauri::command(async)]
+pub fn brain_config_get(
+    conversation_id: Option<String>,
+    store: Database,
+) -> Result<Config, String> {
+    config(&store, conversation_id, super::settings(&store)?)
+}
+
+#[tauri::command]
+pub async fn brain_config_set(change: Change, app: tauri::AppHandle) -> Result<Config, String> {
+    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let saved = super::choose(&store, &app_secret_store(), &brain, change).await?;
+    config(&store, None, saved)
+}
+
+#[tauri::command(async)]
+pub fn brain_thread_set(
+    conversation_id: String,
+    enabled: Option<bool>,
+    store: Database,
+) -> Result<(), String> {
+    super::locked(&store)
+        .save_chat_brain_enabled(&conversation_id, enabled)
+        .map_err(|e| e.code().into())
+}
+
+#[tauri::command]
+pub async fn brain_run(
+    turn_id: String,
+    direct_send: bool,
+    app: tauri::AppHandle,
+) -> Result<Outcome, String> {
+    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let secrets = app_secret_store();
+    let (outcome, hold) = super::run(&store, &secrets, &brain, &turn_id, direct_send).await?;
+    if let Some(hold) = hold {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { hold.send(&app.state::<Brain>()).await });
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+pub fn brain_cancel(turn_id: String, brain: State<Brain>) {
+    brain.cancel(&turn_id);
+}
+
+#[tauri::command(async)]
+pub fn brain_decision_get(
+    turn_id: String,
+    store: Database,
+) -> Result<Option<DecisionView>, String> {
+    super::view(&store, &turn_id)
+}

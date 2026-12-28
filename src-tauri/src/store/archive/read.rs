@@ -1,5 +1,5 @@
 //! Reads the file line by line, with every size bounded.
-use super::{Column, FORMAT, MAX_FILE_BYTES, MAX_LINE_BYTES, MAX_ROWS, SCHEMA_VERSION};
+use super::{Column, Kind, FORMAT, MAX_FILE_BYTES, MAX_LINE_BYTES, MAX_ROWS, SCHEMA_VERSION};
 use crate::store::{Limit, Result, StoreError};
 use rusqlite::types::Value as Sql;
 use serde::Deserialize;
@@ -96,9 +96,13 @@ pub(super) fn values(columns: &[Column], mut row: Map<String, Value>) -> Result<
                 None if column.is_key => return Err(StoreError::InvalidArchive),
                 None => return Ok(None),
                 Some(Value::Null) if !column.is_required => Sql::Null,
-                Some(Value::String(s)) if !column.is_integer => Sql::Text(s),
-                Some(Value::Number(n)) if column.is_integer => {
+                Some(Value::String(s)) if column.kind == Kind::Text => Sql::Text(s),
+                Some(Value::Number(n)) if column.kind == Kind::Integer => {
                     Sql::Integer(n.as_i64().ok_or(StoreError::InvalidArchive)?)
+                }
+                // JSON has no infinity, and a number too large for one does not parse.
+                Some(Value::Number(n)) if column.kind == Kind::Real => {
+                    Sql::Real(n.as_f64().ok_or(StoreError::InvalidArchive)?)
                 }
                 Some(_) => return Err(StoreError::InvalidArchive),
             };

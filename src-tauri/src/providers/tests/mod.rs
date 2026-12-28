@@ -21,6 +21,11 @@ pub struct Server {
 
 impl Server {
     pub fn start(answer: impl Fn(&mut TcpStream) + Send + Sync + 'static) -> Self {
+        Self::route(move |_, stream| answer(stream))
+    }
+
+    /// As `start`, for an answer that depends on what was asked.
+    pub fn route(answer: impl Fn(&str, &mut TcpStream) + Send + Sync + 'static) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -30,8 +35,9 @@ impl Server {
                 let mut stream = stream.unwrap();
                 let (seen, answer) = (seen.clone(), answer.clone());
                 std::thread::spawn(move || {
-                    seen.lock().unwrap().push(read_request(&mut stream));
-                    answer(&mut stream);
+                    let request = read_request(&mut stream);
+                    seen.lock().unwrap().push(request.clone());
+                    answer(&request, &mut stream);
                 });
             }
         });

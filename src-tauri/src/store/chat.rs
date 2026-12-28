@@ -119,6 +119,15 @@ enum ResultPart {
     Text { text: String },
 }
 
+/// What the text blocks of a stored message say.
+pub(super) fn text_of(content_json: &str) -> Result<String> {
+    let text = |block| match block {
+        Block::Text { text, .. } => Some(text),
+        _ => None,
+    };
+    Ok(blocks(content_json)?.into_iter().filter_map(text).collect())
+}
+
 fn is_result(block: &Block) -> bool {
     matches!(block, Block::ToolResult { .. })
 }
@@ -297,9 +306,10 @@ const TURN_OUTCOMES: &str = "SELECT t.user_message_id, t.status, t.error_code, c
      CASE WHEN count(u.tokens_out) = count(u.id) THEN sum(u.tokens_out) END, \
      max(u.estimated), \
      CASE WHEN count(u.cost_usd_micros) = count(u.id) THEN sum(u.cost_usd_micros) END, \
-     (SELECT ttft_ms FROM usage_records WHERE turn_id = t.id ORDER BY rowid LIMIT 1), \
+     (SELECT ttft_ms FROM usage_records WHERE turn_id = t.id AND kind <> 'brain' \
+       ORDER BY rowid LIMIT 1), \
      sum(u.total_ms) \
-     FROM turns t LEFT JOIN usage_records u ON u.turn_id = t.id \
+     FROM turns t LEFT JOIN usage_records u ON u.turn_id = t.id AND u.kind <> 'brain' \
      WHERE t.conversation_id = ?1 GROUP BY t.id";
 
 fn read_outcome(r: &Row) -> rusqlite::Result<(String, TurnOutcome)> {

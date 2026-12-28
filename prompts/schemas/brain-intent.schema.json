@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "abstain", "intent", "confidence", "needs_files", "needs_web", "ambiguous"],
+  "properties": {
+    "schema_version": { "type": "string", "enum": ["1"] },
+    "abstain": { "type": "boolean" },
+    "intent": {
+      "type": "string",
+      "enum": [
+        "question",
+        "code_edit",
+        "file_task",
+        "web_research",
+        "data_analysis",
+        "writing",
+        "planning",
+        "chit_chat",
+        "other"
+      ]
+    },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+    "needs_files": { "type": "boolean" },
+    "needs_web": { "type": "boolean" },
+    "ambiguous": { "type": "boolean" }
+  }
+}

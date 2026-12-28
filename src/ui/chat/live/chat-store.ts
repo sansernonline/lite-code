@@ -1,4 +1,5 @@
 /** The app's chats: what is stored, and what is arriving right now. */
+import { tauriBrain } from "../../../core/brain/brain";
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute } from "../../../core/chat/turn";
@@ -49,6 +50,8 @@ export interface SendInput {
   route: ChatRoute;
   /** Continue the cut answer at the end of the chat. */
   isResume?: boolean;
+  /** "ส่งดิบ" for this message. */
+  isDirect?: boolean;
 }
 
 const NOT_SENT = "บันทึกข้อความลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
@@ -125,6 +128,7 @@ export function createChats(core: TauriCore) {
     obs: tauriObs(core.invoke),
     saveAnswer: history.saveAnswer,
     saveResult: history.saveResult,
+    brain: tauriBrain(core.invoke),
     access: { tools: toolStore.tools, approvals: toolStore.approvals },
     log: appLog,
   };
@@ -193,7 +197,7 @@ export function createChats(core: TauriCore) {
   }
 
   async function deliver(input: SendInput, onCreated: (id: string) => void) {
-    const { chatId, route, isResume } = input;
+    const { chatId, route, isResume, isDirect } = input;
     const before = chatId ? store.get().threads[chatId] : EMPTY;
     if (isStarting || before?.load !== "ready" || before.live) return;
     isStarting = true;
@@ -229,6 +233,8 @@ export function createChats(core: TauriCore) {
         route,
         signal: controller.signal,
         partial: cut && textOf(cut),
+        isDirect,
+        isResume,
       },
       deps,
       {

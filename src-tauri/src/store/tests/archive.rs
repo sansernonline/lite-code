@@ -19,7 +19,9 @@ fn seed(store: &Store) {
              INSERT INTO context_items (id, turn_id, item_type, category, included)
                VALUES ('i1', '{turn}', 'message', 'history', 1);
              INSERT INTO context_ledger_entries VALUES ('l1', '{turn}', 'history', 5, 1);
-             INSERT INTO redaction_events VALUES ('r1', '{turn}', 'email', 2, 1);"
+             INSERT INTO redaction_events VALUES ('r1', '{turn}', 'email', 2, 1);
+             INSERT INTO brain_decisions (turn_id, intent, intent_confidence, original_text, prompt_versions_json)
+               VALUES ('{turn}', 'question', 0.9, 'ถาม', '{{\"intent\":\"PR-BRAIN-INTENT-001 v1\",\"risk\":null}}');"
         ))
         .unwrap();
     store
@@ -729,4 +731,190 @@ fn nfr_rel_01_an_open_call_from_a_file_is_never_said_not_to_have_run() {
     assert_eq!(rows.len(), 3);
     assert!(rows[2].content_json.contains("อาจทำไปแล้ว"));
     assert!(rows[2].content_json.contains(r#""state":"unknown""#));
+}
+
+/// An export with one line of `brain_decisions` changed, as someone else's file could be.
+fn export_with_decision(
+    name: &str,
+    change: &[(&str, serde_json::Value)],
+) -> (App, std::path::PathBuf) {
+    let a = app(name);
+    seed(&a.store);
+    a.store.recover_interrupted().unwrap();
+    let file = a.dir.0.join("all.jsonl");
+    a.store.export_archive(&file).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    let lines: Vec<String> = text
+        .lines()
+        .map(|line| {
+            let mut value: serde_json::Value = serde_json::from_str(line).unwrap();
+            if value["table"] == "brain_decisions" {
+                for (column, new) in change {
+                    value["row"][*column] = new.clone();
+                }
+            }
+            value.to_string() + "\n"
+        })
+        .collect();
+    std::fs::write(&file, lines.concat()).unwrap();
+    (a, file)
+}
+
+#[test]
+fn fr_brain_10_a_decision_from_a_file_is_held_to_what_the_app_writes() {
+    use serde_json::json;
+    let long = "x".repeat(2000);
+    let cases = [
+        ("intent", json!("delete everything")),
+        ("model", json!(long)),
+        ("model", json!("gpt-oss:120b-cloud")),
+        ("connection_id", json!(long)),
+        ("prompt_versions_json", json!("[1]")),
+        ("prompt_versions_json", json!("{\"intent\":1}")),
+        (
+            "prompt_versions_json",
+            json!(format!("{{\"intent\":\"{long}\"}}")),
+        ),
+        ("risk_suggested", json!(0)),
+        ("rewritten_text", json!("other words")),
+        ("reason", json!("whatever")),
+        // Said of no model.
+        ("is_on_device", json!(1)),
+    ];
+    for (at, (column, value)) in cases.into_iter().enumerate() {
+        let (_from, file) =
+            export_with_decision(&format!("brain-from{at}"), &[(column, value.clone())]);
+        let into = app(&format!("brain-into{at}"));
+
+        let imported = into.store.import_archive(&file, ImportMode::Merge, &[]);
+
+        assert!(imported.is_err(), "{column} {value}");
+    }
+}
+
+#[test]
+fn fr_brain_10_no_decision_is_added_to_a_turn_that_was_already_here() {
+    let (a, file) = export_with_decision("brain-here", &[]);
+    a.store
+        .conn()
+        .execute("DELETE FROM brain_decisions", [])
+        .unwrap();
+
+    a.store
+        .import_archive(&file, ImportMode::Merge, &[])
+        .unwrap();
+
+    assert!(dump(&a.store, "brain_decisions").is_empty());
+}
+
+#[test]
+fn nfr_sec_01_a_connection_brought_by_a_file_is_noted() {
+    let a = app("brain-conn-from");
+    seed(&a.store);
+    let file = a.dir.0.join("all.jsonl");
+    a.store.export_archive(&file).unwrap();
+    let into = app("brain-conn-into");
+    let found = a.store.archive_connections(&file).unwrap();
+
+    into.store
+        .import_archive(&file, ImportMode::Merge, &found)
+        .unwrap();
+
+    let noted = into.store.setting("connections.imported").unwrap();
+    assert_eq!(
+        noted,
+        Some(serde_json::json!(["0198a000-0000-7000-8000-000000000001"]))
+    );
+}
+
+const CHOSEN: &str = "0198a000-0000-7000-8000-000000000001";
+
+fn choose_for_brain(store: &Store) {
+    let choice = [
+        ("brain.connectionId", serde_json::json!(CHOSEN)),
+        ("brain.model", serde_json::json!("m")),
+    ];
+    store.save_settings(&choice).unwrap();
+}
+
+fn brain_choice(store: &Store) -> [Option<serde_json::Value>; 2] {
+    ["brain.connectionId", "brain.model"].map(|key| store.setting(key).unwrap())
+}
+
+#[test]
+fn nfr_sec_01_removing_the_connection_mini_brain_uses_clears_the_choice() {
+    let a = app("brain-choice-removed");
+    seed(&a.store);
+    choose_for_brain(&a.store);
+    let chosen = brain_choice(&a.store);
+
+    a.store.delete_connection("another").unwrap();
+    assert_eq!(brain_choice(&a.store), chosen);
+
+    a.store.delete_connection(CHOSEN).unwrap();
+    assert_eq!(brain_choice(&a.store), ["", ""].map(|v| Some(v.into())));
+}
+
+#[test]
+fn nfr_sec_01_a_connection_from_a_file_does_not_take_over_the_choice() {
+    let from = app("brain-choice-from");
+    seed(&from.store);
+    let file = from.dir.0.join("all.jsonl");
+    from.store.export_archive(&file).unwrap();
+    let brought = from.store.archive_connections(&file).unwrap();
+    for (name, mode, is_here) in [
+        ("brain-choice-merge", ImportMode::Merge, false),
+        ("brain-choice-replace", ImportMode::Replace, false),
+        ("brain-choice-same", ImportMode::Replace, true),
+    ] {
+        let into = app(name);
+        if is_here {
+            seed(&into.store);
+        }
+        choose_for_brain(&into.store);
+
+        into.store.import_archive(&file, mode, &brought).unwrap();
+
+        assert_eq!(
+            brain_choice(&into.store),
+            ["", ""].map(|v| Some(v.into())),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn nfr_sec_01_a_replace_that_drops_the_chosen_connection_clears_the_choice() {
+    let from = app("brain-choice-empty");
+    let file = from.dir.0.join("all.jsonl");
+    from.store.export_archive(&file).unwrap();
+    let into = app("brain-choice-dropped");
+    seed(&into.store);
+    choose_for_brain(&into.store);
+
+    into.store
+        .import_archive(&file, ImportMode::Replace, &[])
+        .unwrap();
+
+    assert_eq!(brain_choice(&into.store), ["", ""].map(|v| Some(v.into())));
+}
+
+#[test]
+fn fr_data_02_every_column_type_of_the_schema_can_be_carried() {
+    let a = app("types");
+    for table in ARCHIVE_TABLES {
+        let mut stmt = a
+            .store
+            .conn()
+            .prepare("SELECT type FROM pragma_table_info(?1)")
+            .unwrap();
+        let types = stmt.query_map([table], |r| r.get::<_, String>(0)).unwrap();
+        for kind in types {
+            let kind = kind.unwrap();
+            assert!(
+                ["TEXT", "INTEGER", "REAL"].contains(&kind.as_str()),
+                "{table} {kind}"
+            );
+        }
+    }
 }

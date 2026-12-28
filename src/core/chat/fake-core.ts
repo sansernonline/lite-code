@@ -57,6 +57,12 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   message_list: ["conversationId"],
   turn_begin: ["conversationId", "contentJson"],
   message_save: ["turnId", "contentJson", "status", "modelLabel"],
+  brain_config_get: ["conversationId"],
+  brain_config_set: ["change"],
+  brain_thread_set: ["conversationId", "enabled"],
+  brain_run: ["turnId", "directSend"],
+  brain_decision_get: ["turnId"],
+  brain_cancel: ["turnId"],
   tool_message_save: ["turnId", "contentJson", "origin"],
   tool_list: ["conversationId"],
   tool_call: ["call"],
@@ -125,6 +131,8 @@ export function fakeCore() {
     rules: [],
     grants: [],
   };
+  /** What `brain_run` answers; `null` as a core without Mini Brain. */
+  const brain: { outcome: unknown } = { outcome: null };
   const connections: Record<string, unknown>[] = [];
   const conversations: { id: string; title: string; updatedAt: number }[] = [];
   const messages: Record<string, StoredMessage[]> = {};
@@ -212,6 +220,7 @@ export function fakeCore() {
       turnOf.set(result, a.turnId);
       thread.splice(at + 1, 0, result);
     },
+    brain_run: () => brain.outcome,
     tool_list: () => tools.list,
     tool_call: (a) => tools.call(a.call),
     thread_tool_set: (a) => {
@@ -317,5 +326,5 @@ export function fakeCore() {
     },
   };
   const named = (command: string) => calls.filter(([name]) => name === command).map(([, args]) => args as Args);
-  return { core, calls, named, provider, connections, conversations, messages, fail, tools, emit };
+  return { core, calls, named, brain, provider, connections, conversations, messages, fail, tools, emit };
 }

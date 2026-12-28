@@ -7,6 +7,7 @@ mod record;
 mod target;
 
 pub use client::{Limits, Providers, Reply, Request};
+pub(crate) use preset::is_local;
 pub use record::{
     add_connection, confirm_connection, list_connections, remove_connection, remove_unfinished,
     renew_ids, target_for, vet_imported, ConnectionSummary, NewConnection,
@@ -26,4 +27,4 @@ pub enum CallError {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

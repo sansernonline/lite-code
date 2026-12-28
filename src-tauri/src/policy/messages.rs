@@ -19,7 +19,7 @@ pub fn allow_rule_protected(path: &str) -> String {
 
 // The FSD gives no wording for the three below (proposal, reported as a spec gap).
 pub fn protected_write(path: &str) -> String {
-    format!("คำสั่งนี้เขียน {path} ซึ่งเป็นเส้นทางคุ้มครอง (BR-EXEC-100) — รายการอนุญาตและ hook เปิดสิทธิ์ให้ไม่ได้")
+    format!("คำสั่งนี้เขียน {path} ซึ่งเป็นเส้นทางคุ้มครอง — รายการอนุญาตและ hook เปิดสิทธิ์ให้ไม่ได้")
 }
 
 pub fn allow_rule_hard_denied(pattern: &str, category: &str) -> String {

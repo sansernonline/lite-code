@@ -149,6 +149,7 @@ fn write_table(conn: &rusqlite::Connection, table: &str, out: &mut Lines) -> Res
                 ValueRef::Null => Value::Null,
                 ValueRef::Integer(n) => n.into(),
                 ValueRef::Text(t) => String::from_utf8_lossy(t).into(),
+                ValueRef::Real(n) if n.is_finite() => n.into(),
                 ValueRef::Real(_) | ValueRef::Blob(_) => return Err(StoreError::Failed),
             };
             record.insert((*name).into(), value);

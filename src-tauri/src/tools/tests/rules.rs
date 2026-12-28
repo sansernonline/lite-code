@@ -261,14 +261,14 @@ fn real_folder(rig: &Rig) -> PathBuf {
     PathBuf::from(crate::fs::plain(&rig.ws.0.canonicalize().unwrap()))
 }
 
-/// Kinds of path no rule may name, with the words a folder grant refuses them in.
+/// Kinds of path no rule may name, with the words adding one is refused in.
 fn refused_paths(rig: &Rig) -> Vec<(String, String)> {
     let exe = std::env::current_exe().unwrap().canonicalize().unwrap();
     let own = PathBuf::from(crate::fs::plain(exe.parent().unwrap()));
     let text = |path: &Path| path.display().to_string();
     let gone = text(&real_folder(rig).join("gone"));
     let relative = |p: &str| (p.to_string(), messages::NOT_ABSOLUTE.to_string());
-    let program = |p: &Path| (text(p), crate::fs::messages::PROTECTED_GRANT.to_string());
+    let program = |p: &Path| (text(p), messages::RULE_ADD_HOLDS_APP.to_string());
     vec![
         relative(r"reports\a"),
         relative(r"\\127.0.0.1\x"),
@@ -282,7 +282,7 @@ fn refused_paths(rig: &Rig) -> Vec<(String, String)> {
 
 #[cfg(windows)]
 #[test]
-fn fr_exec_17_d12_a_path_rule_is_refused_before_the_question_in_a_grants_words() {
+fn fr_exec_17_d12_d14_a_path_rule_is_refused_before_the_question_in_its_own_words() {
     let rig = Rig::new("d12add");
 
     for (path, words) in refused_paths(&rig) {
@@ -295,6 +295,20 @@ fn fr_exec_17_d12_a_path_rule_is_refused_before_the_question_in_a_grants_words()
         assert_eq!((added, asked), (Err(words), false), "{path}");
     }
     assert!(rig.policy.lock().unwrap().allow_rules().is_empty());
+}
+
+#[test]
+fn d14_no_refusal_of_a_path_rule_or_a_grant_shows_an_internal_code() {
+    for words in [
+        messages::RULE_ADD_HOLDS_APP.to_string(),
+        messages::RULE_ADD_PROTECTED.to_string(),
+        crate::fs::messages::PROTECTED_GRANT.to_string(),
+        crate::fs::messages::protected_write("a"),
+        crate::fs::messages::secret_file("a"),
+        crate::policy::messages::protected_write("a"),
+    ] {
+        assert!(!words.contains("BR-") && !words.contains("FR-"), "{words}");
+    }
 }
 
 /// Put straight into the rules, as one stored by an older build would be.
