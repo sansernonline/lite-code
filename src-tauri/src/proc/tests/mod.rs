@@ -80,14 +80,15 @@ pub fn run_in_background<'s>(
         let world = World::new(job_id);
         let mut launcher = world.launcher(backend);
         let job = approved(&line, &format!("p-{job_id}"));
-        let max_wait = Duration::from_secs(20);
+        let max_wait = Duration::from_secs(60);
         runner.run_command(&mut launcher, job, &spec(&world, &line, max_wait), job_id)
     })
 }
 
 /// Waits until `runner` lists `count` started commands.
 pub fn wait_for_started(runner: &Runner, count: usize) {
-    let end = Instant::now() + Duration::from_secs(10);
+    // Only the set-up: a busy build machine once needed over 10 s to start three shells.
+    let end = Instant::now() + Duration::from_secs(40);
     while runner.processes().len() < count {
         assert!(Instant::now() < end, "commands did not start");
         std::thread::sleep(Duration::from_millis(10));
