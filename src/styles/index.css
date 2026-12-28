@@ -15,14 +15,13 @@ body {
   grid-template-columns: 272px 1fr;
   height: 100vh;
   min-height: 560px;
-  background: var(--paper);
+  background: var(--chrome);
 }
 .app.railmini {
   grid-template-columns: 64px 1fr;
 }
 .rail {
   background: var(--chrome);
-  border-right: 1px solid var(--line-soft);
   padding: 16px 12px 12px;
   display: flex;
   flex-direction: column;
@@ -459,6 +458,10 @@ body {
   min-width: 0;
   min-height: 0;
   background: var(--paper);
+  /* The dividers beside the content curve at the corners (D90); .app shows its own colour behind them. */
+  border-left: 1px solid var(--line);
+  border-radius: var(--r-lg) 0 0 var(--r-lg);
+  overflow: hidden;
 }
 /* The dark theme's faint light behind the content (mockup D56). */
 :root[data-theme="dark"] .main {
@@ -1107,6 +1110,12 @@ select.inp {
 /* Overview side panel (แผงภาพรวม): rules copied from the mockup round 23 (.hins .insh .ag-ov .ag-li .ag-sec .ag-ctx .ag-dot) */
 .app.ins {
   grid-template-columns: 272px minmax(0, 1fr) 320px;
+  /* Each corner of the content shows the colour of the panel on its side. */
+  background: linear-gradient(90deg, var(--chrome) 50%, var(--surface) 50%);
+}
+.app.ins .main {
+  border-right: 1px solid var(--line);
+  border-radius: var(--r-lg);
 }
 .app.railmini.ins {
   grid-template-columns: 64px minmax(0, 1fr) 320px;
@@ -1118,7 +1127,6 @@ select.inp {
   grid-template-columns: 64px minmax(0, 1fr) 48px;
 }
 .hins {
-  border-left: 1px solid var(--line-soft);
   background: var(--surface);
   overflow: auto;
   padding: 16px;
