@@ -458,10 +458,15 @@ body {
   min-width: 0;
   min-height: 0;
   background: var(--paper);
-  /* The dividers beside the content curve at the corners (D90); .app shows its own colour behind them. */
-  border-left: 1px solid var(--line);
-  border-radius: var(--r-lg) 0 0 var(--r-lg);
   overflow: hidden;
+}
+/* The content and the overview panel float as rounded blocks on the window colour (D91). */
+.main,
+.hins {
+  margin: 8px 8px 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  box-shadow: var(--k-card-sh);
 }
 /* The dark theme's faint light behind the content (mockup D56). */
 :root[data-theme="dark"] .main {
@@ -1110,12 +1115,6 @@ select.inp {
 /* Overview side panel (แผงภาพรวม): rules copied from the mockup round 23 (.hins .insh .ag-ov .ag-li .ag-sec .ag-ctx .ag-dot) */
 .app.ins {
   grid-template-columns: 272px minmax(0, 1fr) 320px;
-  /* Each corner of the content shows the colour of the panel on its side. */
-  background: linear-gradient(90deg, var(--chrome) 50%, var(--surface) 50%);
-}
-.app.ins .main {
-  border-right: 1px solid var(--line);
-  border-radius: var(--r-lg);
 }
 .app.railmini.ins {
   grid-template-columns: 64px minmax(0, 1fr) 320px;
