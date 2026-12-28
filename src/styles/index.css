@@ -21,7 +21,7 @@ body {
   grid-template-columns: 64px 1fr;
 }
 .rail {
-  background: var(--surface-2);
+  background: var(--chrome);
   border-right: 1px solid var(--line-soft);
   padding: 16px 12px 12px;
   display: flex;

@@ -3,7 +3,7 @@ type Kind = "text" | "ui";
 
 // Pairs the mockup (round 23) draws as text or icon on a surface; fills are the token the mockup puts under the text.
 export const TEXT_PAIRS: Pair[] = [
-  ...(["paper", "surface", "surface-2", "surface-3"] as const).flatMap((bg): Pair[] => [
+  ...(["paper", "chrome", "surface", "surface-2", "surface-3"] as const).flatMap((bg): Pair[] => [
     ["ink", bg],
     ["ink-2", bg],
     ["ink-3", bg],

@@ -46,7 +46,7 @@
 /* Dark = mockup default palette graphite (head.html PAL, r8-palettes.css graphite merged over comp.css dark) */
 :root[data-theme="dark"]{
   color-scheme:dark;
-  --paper:#121212; --chrome:#181817; --surface:#1C1C1C; --surface-2:#232323; --surface-3:#2D2D2D;
+  --paper:#070708; --chrome:#111114; --surface:#1C1C1C; --surface-2:#232323; --surface-3:#2D2D2D;
   --line:#2D2D2D; --line-soft:#222222;
   --ink:#E4E4E4; --ink-2:#B4B4B4; --ink-3:#9A9A9A;
   --accent:#97BEFF; --accent-hi:#B8D2FF; --accent-ink:#97BEFF; --accent-wash:#1A263C; --on-accent:#FFFFFF; --on-accent-fill:#121212;

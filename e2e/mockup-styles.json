@@ -669,7 +669,7 @@
   },
   "dark": {
     "rail": {
-      "backgroundColor": "rgb(35, 35, 35)",
+      "backgroundColor": "rgb(17, 17, 20)",
       "paddingTop": "16px",
       "paddingRight": "12px",
       "paddingBottom": "12px",

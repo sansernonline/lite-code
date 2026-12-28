@@ -24,7 +24,7 @@ const SIZES = [
 ];
 // Feature map: one line per check. Graphite = default dark palette from the mockup.
 const EXPECT_HEADING = process.env.VERIFY_EXPECT_HEADING ?? "Lite Code";
-const EXPECT_TOKENS = { paper: "rgb(18, 18, 18)", ink: "rgb(228, 228, 228)", accent: "rgb(151, 190, 255)" };
+const EXPECT_TOKENS = { paper: "rgb(7, 7, 8)", ink: "rgb(228, 228, 228)", accent: "rgb(151, 190, 255)" };
 
 const results = [];
 const check = (name, expected, actual) => {
