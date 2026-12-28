@@ -217,12 +217,24 @@ body {
 .ag-proj:hover {
   background: var(--surface-3);
 }
-.ag-proj .chev {
-  width: 12px;
-  transition: transform 0.15s;
-  color: var(--ink-3);
-  font-size: 11px;
+/* One thin arrow for every group and menu (D92): it points right when closed and down when open. */
+.chev,
+.adv > summary::before,
+.why summary::before {
+  content: "";
+  display: inline-block;
   flex: none;
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: var(--chevron-line) center / contain no-repeat;
+  transition: transform 0.15s;
+}
+.chev.down {
+  transform: rotate(90deg);
+}
+.ag-proj .chev {
+  color: var(--ink-3);
 }
 .ag-proj[aria-expanded="true"] .chev {
   transform: rotate(90deg);
@@ -1087,11 +1099,10 @@ select.inp {
   display: none;
 }
 .adv > summary::before {
-  content: "▸";
   color: var(--ink-3);
 }
 .adv[open] > summary::before {
-  content: "▾";
+  transform: rotate(90deg);
 }
 .adv > summary small {
   font-weight: 400;
@@ -1386,10 +1397,6 @@ select.inp {
 }
 .why summary::-webkit-details-marker {
   display: none;
-}
-.why summary::before {
-  content: "▸";
-  font-size: 12px;
 }
 .why[open] summary::before {
   transform: rotate(90deg);

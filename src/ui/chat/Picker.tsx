@@ -43,7 +43,8 @@ export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props
         onClick={() => setIsOpen((o) => !o)}
       >
         {icon}
-        {!isIconOnly && active.label} ▾
+        {!isIconOnly && active.label}
+        <span className="chev down" aria-hidden="true" />
       </button>
       {isOpen && (
         <div className="cpop" role="menu" aria-label={name}>

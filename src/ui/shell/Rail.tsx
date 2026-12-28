@@ -176,9 +176,7 @@ export function Rail({ os, view, chatId, decisions, statusOf, data, onGo, onOpen
                     aria-expanded={isOpen}
                     onClick={() => setOpenProjects((o) => ({ ...o, [p.id]: !isOpen }))}
                   >
-                    <span className="chev" aria-hidden="true">
-                      ▶
-                    </span>
+                    <span className="chev" aria-hidden="true" />
                     <span className="ag-pj" style={{ ["--pj" as string]: `var(${p.tone})` }}>
                       {p.initial}
                     </span>

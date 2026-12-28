@@ -136,7 +136,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
                   {data.openProject.initial}
                 </span>
                 <span>{data.openProject.name}</span>
-                <span aria-hidden="true">▾</span>
+                <span className="chev down" aria-hidden="true" />
               </button>
             )}
             <div className="zen-hb">
