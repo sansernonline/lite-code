@@ -61,6 +61,10 @@ export function startRecord(recorder: Recorder | undefined) {
     sent(inputTokens: number) {
       if (recorder) sent = { at: now(), inputTokens };
     },
+    /** The core kept it on this machine. */
+    notSent() {
+      sent = undefined;
+    },
     see(event: StreamEvent) {
       if (!sent) return;
       if (event.type === "text" || event.type === "reasoning" || event.type === "tool_use") firstAt ??= now();

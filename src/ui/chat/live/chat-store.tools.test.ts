@@ -80,6 +80,19 @@ describe("FR-TOOL-01_the_tool_loop", () => {
     expect(view()[1]).toMatchObject({ notice: expect.stringContaining("รอบ") });
   });
 
+  it("FR-CONN-06_15d_75_ends_when_the_model_moved_between_two_rounds, with a record of the first only", async () => {
+    const { fake, send, view } = setup();
+    fake.provider.script = [{ calls: [read("c1")] }];
+    fake.provider.refusals = ["", "place_changed"];
+
+    await send();
+
+    const sent = fake.named("provider_request").map(({ turnId, place }) => ({ turnId, place }));
+    expect(sent).toEqual(Array(2).fill({ turnId: "turn-1", place: "here" }));
+    expect(fake.named("usage_record_add")).toHaveLength(1);
+    expect(view().at(-1)).toMatchObject({ notice: expect.stringContaining("แอปไม่ได้ส่งคำขอนี้") });
+  });
+
   it("asks again, keeping the results, when the round after a call failed", async () => {
     const { fake, send, chats, thread } = setup();
     fake.provider.script = [

@@ -13,6 +13,9 @@ export type ErrorClass =
   | "stream_cut"
   | "unreachable"
   | "bad_response"
+  /** Lite Code's own: the core kept the request on this machine. */
+  | "local_only"
+  | "place_changed"
   /** Lite Code's own: the turn's messages could not be stored. */
   | "save_failed";
 

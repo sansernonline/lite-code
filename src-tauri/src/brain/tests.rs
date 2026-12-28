@@ -1,5 +1,6 @@
 use super::*;
 use crate::providers::tests::{answer, Server};
+use crate::providers::{Place, LIST_LIMIT};
 use crate::store::tests::{MemoryStore, TempDir};
 use crate::store::{ConnectionRow, ImportMode, NewUsage, Store};
 use serde_json::{json, Value};
@@ -67,6 +68,11 @@ impl Fake {
                 })
                 .collect();
             return ("200 OK", json!({ "models": entries }).to_string());
+        }
+        if request.starts_with("GET /api/v1/models ") {
+            let entry = |key: &&str| json!({ "key": key, "loaded_instances": [] });
+            let models: Vec<Value> = self.models.iter().map(entry).collect();
+            return ("200 OK", json!({ "models": models }).to_string());
         }
         if request.starts_with("GET /v1/models ") {
             let data: Vec<Value> = self.models.iter().map(|id| json!({ "id": id })).collect();
@@ -218,6 +224,11 @@ impl Rig {
         tauri::async_runtime::block_on(run).unwrap()
     }
 
+    fn local_models(&self, models: Vec<ListedModel>) -> Vec<Model> {
+        let found = local_models(&self.store, &self.secrets, &self.brain, models);
+        tauri::async_runtime::block_on(found).unwrap()
+    }
+
     fn ask(&self, text: &str) -> Outcome {
         self.run_turn(&self.turn(text), false).0
     }
@@ -333,9 +344,11 @@ fn fr_brain_09_tc_nfr_055_one_notice_per_outage_and_it_recovers_by_itself() {
     let is_down = Arc::new(AtomicBool::new(true));
     let (down, good) = (is_down.clone(), Fake::default().reply(CHAT).1);
     let server = Server::route(move |request, stream| {
-        // Out of memory is said of the chat call; the runtime still has no such list.
-        if request.starts_with("GET /api/tags ") {
-            answer("404 Not Found", "", "")(stream)
+        // Out of memory is said of the chat call; the runtime still lists its models.
+        if request.starts_with("GET /api/") {
+            let fake = Fake::default();
+            let (status, body) = fake.reply(request);
+            answer(status, "", &body)(stream)
         } else if down.load(Ordering::SeqCst) {
             answer(
                 "500 Internal Server Error",
@@ -768,6 +781,30 @@ fn fr_brain_09_d171_a_timeout_is_told_only_from_the_second_in_a_row() {
 }
 
 #[test]
+fn fr_brain_09_d171_two_chats_sent_together_while_the_model_loads_are_no_outage() {
+    let server = Fake {
+        chat_delay: Duration::from_millis(2500),
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("brain-together", &server.url);
+    rig.set(json!({ "timeoutMs": 600 })).unwrap();
+    let other = rig.store.lock().unwrap().new_conversation("t2").unwrap();
+    let content = json!([{ "type": "text", "text": "hi" }]).to_string();
+    let second = rig.store.lock().unwrap().start_turn(&other, &content);
+    let turns = [rig.turn("hi"), second.unwrap().turn_id];
+
+    let together = std::thread::scope(|scope| {
+        let sent = [&turns[0], &turns[1]]
+            .map(|turn| scope.spawn(|| rig.run_turn(turn, false).0.is_notice_due));
+        sent.map(|turn| turn.join().unwrap())
+    });
+
+    let after = rig.ask("again").is_notice_due;
+    assert_eq!((together, after), ([false, false], true));
+}
+
+#[test]
 fn nfr_rel_05_each_kind_of_failure_is_stored_with_its_reason() {
     let cases = [
         (
@@ -812,7 +849,14 @@ fn nfr_rel_05_each_kind_of_failure_is_stored_with_its_reason() {
             Some(reason)
         );
     }
-    let garbage = Server::start(answer("200 OK", "", "<html>"));
+    let garbage = Server::route(|request, stream| {
+        let fake = Fake::default();
+        let (status, body) = match request.starts_with("GET /api/") {
+            true => fake.reply(request),
+            false => ("200 OK", "<html>".into()),
+        };
+        answer(status, "", &body)(stream);
+    });
     let rig = Rig::new("brain-reason-body", &garbage.url);
     let outcome = rig.ask("hi");
     assert_eq!(
@@ -1346,7 +1390,12 @@ fn fr_brain_10_the_status_is_made_of_stored_decisions() {
 
 #[test]
 fn fr_brain_11_tc_brain_014_only_models_of_this_machine_are_listed_and_cloud_ones_marked() {
-    let rig = Rig::new("brain-models", "http://127.0.0.1:9");
+    let server = Fake {
+        models: vec![MODEL, "gpt-oss:120b-cloud"],
+        ..Fake::ollama()
+    }
+    .serve();
+    let rig = Rig::new("brain-models", &server.url);
     rig.add(
         OTHER,
         "far",
@@ -1354,10 +1403,9 @@ fn fr_brain_11_tc_brain_014_only_models_of_this_machine_are_listed_and_cloud_one
         "direct",
         "openai",
     );
-    let listed = |connection_id: &str, model: &str| Model {
+    let listed = |connection_id: &str, model: &str| ListedModel {
         connection_id: connection_id.into(),
         model: model.into(),
-        is_local: false,
     };
     let asked = vec![
         listed(ID, MODEL),
@@ -1365,13 +1413,96 @@ fn fr_brain_11_tc_brain_014_only_models_of_this_machine_are_listed_and_cloud_one
         listed(OTHER, "gpt-5"),
     ];
 
-    let found = local_models(&rig.store, asked).unwrap();
+    let found = rig.local_models(asked);
 
-    let found: Vec<_> = found
-        .iter()
-        .map(|m| (m.model.as_str(), m.is_local))
-        .collect();
-    assert_eq!(found, [(MODEL, true), ("gpt-oss:120b-cloud", false)]);
+    let found: Vec<_> = found.iter().map(|m| (m.model.as_str(), m.place)).collect();
+    assert_eq!(
+        found,
+        [
+            (MODEL, Place::Here),
+            ("gpt-oss:120b-cloud", Place::Elsewhere)
+        ]
+    );
+}
+
+#[test]
+fn fr_brain_11_15d_the_runtime_says_which_listed_models_are_local() {
+    let server = Fake {
+        models: vec!["alias", "other"],
+        tags: Some(json!({ "remote_host": "https://ollama.com:443" })),
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("brain-models-remote", &server.url);
+    let listed = ["alias", "other", "not-in-the-list"].map(|model| ListedModel {
+        connection_id: ID.into(),
+        model: model.into(),
+    });
+
+    let found = rig.local_models(listed.into());
+
+    let places: Vec<_> = found.iter().map(|m| m.place).collect();
+    let expected = vec![Place::Elsewhere, Place::Elsewhere, Place::Unknown];
+    assert_eq!((places, server.requests().len()), (expected, 1));
+}
+
+#[test]
+fn fr_brain_11_15d_78_a_hung_runtime_does_not_take_the_time_of_another() {
+    let hung = Server::route(|_, _| std::thread::sleep(LIST_LIMIT + Duration::from_secs(1)));
+    let good = Fake::ollama().serve();
+    // The connections are asked in no fixed order, so more than one of them hangs.
+    let rig = Rig::bare("brain-models-hung");
+    rig.connect(&format!("{}/v1", good.url), "on_device", "ollama");
+    let others = [
+        "0198a000-0000-7000-8000-0000000000a1",
+        "0198a000-0000-7000-8000-0000000000a2",
+    ];
+    for id in others {
+        rig.add(id, id, &format!("{}/v1", hung.url), "on_device", "ollama");
+    }
+    let listed = [others[0], ID, others[1]].map(|id| ListedModel {
+        connection_id: id.into(),
+        model: MODEL.into(),
+    });
+
+    let found = rig.local_models(listed.into());
+
+    let places: Vec<_> = found.iter().map(|m| m.place).collect();
+    assert_eq!(places, [Place::Unknown, Place::Here, Place::Unknown]);
+}
+
+#[test]
+fn con_02_15d_76_a_runtime_that_is_neither_ollama_nor_lm_studio_gets_no_text() {
+    // As LiteLLM behind the LM Studio preset: an OpenAI list and nothing of its own.
+    let server = Server::route(|asked, stream| match asked.starts_with("GET /v1/models ") {
+        true => answer(
+            "200 OK",
+            "",
+            &json!({ "data": [{ "id": MODEL }] }).to_string(),
+        )(stream),
+        false => answer("404 Not Found", "", "{}")(stream),
+    });
+    let rig = Rig::new("brain-litellm", &server.url);
+
+    let outcome = rig.ask("hi");
+
+    let reason = rig.reason(&decision(&outcome).turn_id);
+    assert_eq!(reason.as_deref(), Some("not_local"));
+    assert_eq!(asked(&server, "POST "), 0);
+}
+
+#[test]
+fn fr_brain_11_15d_a_variant_of_a_model_that_lm_studio_lists_can_be_chosen() {
+    let server = Fake {
+        models: vec!["google/gemma-4-26b-a4b"],
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("brain-variant", &server.url);
+    let choose = |model: &str| rig.choose(json!({ "connectionId": ID, "model": model }));
+
+    assert!(choose("google/gemma-4-26b-a4b@q4_k_m").is_ok());
+    assert!(choose("other@q4_k_m").is_err());
 }
 
 /// A decision and its usage record as `run` leaves them; one that was not sent has no record.

@@ -45,7 +45,7 @@ export function createRegistry(nameMap: NameMap) {
           priceOutMicros: item.priceOutMicros ?? null,
           speedTps: null,
           capabilities: unknownCapabilities(),
-          dataRoute: connection.dataRoute,
+          dataRoute: item.dataRoute ?? connection.dataRoute,
           enabled: true,
         };
         routes.push(route);

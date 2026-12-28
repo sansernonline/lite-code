@@ -1,3 +1,5 @@
+import type { ModelPlace } from "./place";
+
 export const DIALECTS = ["anthropic", "google", "openai_compat"] as const;
 export type Dialect = (typeof DIALECTS)[number];
 
@@ -51,6 +53,10 @@ export interface Connection {
 /** One outbound call. It names the connection and never carries a URL or a key. */
 export interface ProviderRequest {
   connectionId: string;
+  /** The running turn whose words it carries: the core finds the chat, and its local-only rule, by it. */
+  turnId?: string;
+  /** Where the user was told that the model runs; the core refuses when that has changed. */
+  place?: ModelPlace;
   /** Starts with a single "/", added to the stored base URL. */
   path: string;
   method: "GET" | "POST";

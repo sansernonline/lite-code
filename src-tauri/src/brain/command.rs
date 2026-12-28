@@ -1,5 +1,5 @@
 //! What the screens and the turn loop call.
-use super::{Brain, Change, DecisionView, Model, Outcome, Settings, Status};
+use super::{Brain, Change, DecisionView, ListedModel, Model, Outcome, Settings, Status};
 use crate::keychain::app_secret_store;
 use crate::store::Store;
 use serde::Serialize;
@@ -88,9 +88,13 @@ pub fn brain_status(store: Database) -> Result<Status, String> {
     super::status(&store, &app_secret_store())
 }
 
-#[tauri::command(async)]
-pub fn brain_models(models: Vec<Model>, store: Database) -> Result<Vec<Model>, String> {
-    super::local_models(&store, models)
+#[tauri::command]
+pub async fn brain_models(
+    models: Vec<ListedModel>,
+    app: tauri::AppHandle,
+) -> Result<Vec<Model>, String> {
+    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    super::local_models(&store, &app_secret_store(), &brain, models).await
 }
 
 #[tauri::command(async)]

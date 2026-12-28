@@ -1,7 +1,8 @@
 //! Which connection and model Mini Brain uses, and that the model really runs here.
-use super::endpoint::{is_local_model, is_on_this_machine, local_target, Call, MAX_LIST_BODY};
+use super::endpoint::{local_target, Call};
 use super::{locked, Brain, Reason, Settings, REMOTE_CHECK_FOR};
 use crate::keychain::SecretStore;
+use crate::providers::{is_local_model, is_on_this_machine, MAX_LIST_BODY};
 use crate::store::{ConnectionRow, Store};
 use serde_json::json;
 use std::sync::Mutex;

@@ -15,6 +15,14 @@ export interface FakeProvider {
   isListHeld: boolean;
   finishReason: string;
   models: string[];
+  /** Of `models`, those the runtime sends to a server. */
+  remote: string[];
+  /** And those it does not say anything about. */
+  unplaced: string[];
+  /** The core's own refusal of a chat request, by the number of the request; "" lets it go. */
+  refusals: string[];
+  /** The chat's workspace takes only models of this machine. */
+  isLocalOnly: boolean;
   /** One entry per request, used before `pieces`. */
   script: FakeRound[];
 }
@@ -49,7 +57,9 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   connection_set_secret: ["connectionId", "secret"],
   connection_confirm: ["connectionId", "status"],
   connection_remove: ["connectionId"],
-  provider_request: ["request", "onEvent"],
+  provider_request: ["request", "turnId", "place", "onEvent"],
+  model_places: ["connectionId", "models"],
+  chat_is_local_only: ["conversationId"],
   provider_cancel: ["requestId"],
   provider_ack: ["requestId", "bytes"],
   conversation_list: [],
@@ -123,6 +133,10 @@ export function fakeCore() {
     isListHeld: false,
     finishReason: "stop",
     models: ["llama3"],
+    remote: [],
+    unplaced: [],
+    refusals: [],
+    isLocalOnly: false,
     script: [],
   };
   const tools: FakeTools = {
@@ -183,6 +197,11 @@ export function fakeCore() {
     },
     connection_set_secret: (a) => ({ hasSecret: true, secretHint: `…${String(a.secret).slice(-4)}` }),
     connection_confirm: () => null,
+    model_places: (a) =>
+      a.models.map((id: string) =>
+        provider.remote.includes(id) ? "elsewhere" : provider.unplaced.includes(id) ? "unknown" : "here",
+      ),
+    chat_is_local_only: () => provider.isLocalOnly,
     connection_remove: (a) =>
       void connections.splice(
         connections.findIndex((c) => c.id === a.connectionId),
@@ -283,6 +302,8 @@ export function fakeCore() {
       send(new TextEncoder().encode(JSON.stringify({ data: provider.models.map((id) => ({ id })) })).buffer);
       return send({ type: "end" });
     }
+    const kind = provider.refusals.shift();
+    if (kind) return send({ type: "error", kind });
     const round = provider.script.shift();
     send({ type: "status", status: round?.status ?? provider.status });
     if (round?.body) {

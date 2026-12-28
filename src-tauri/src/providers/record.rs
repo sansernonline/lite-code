@@ -37,11 +37,11 @@ pub struct ConnectionSummary {
     pub secret_hint: Option<String>,
 }
 
-fn locked(store: &Mutex<Store>) -> MutexGuard<'_, Store> {
+pub(super) fn locked(store: &Mutex<Store>) -> MutexGuard<'_, Store> {
     store.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn code(error: StoreError) -> String {
+pub(super) fn code(error: StoreError) -> String {
     error.code().into()
 }
 

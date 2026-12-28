@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeCore } from "../../core/chat/fake-core";
 import { bundledPresets } from "../../core/providers/connections/bundled";
+import { runsHere } from "../../core/providers/connections/test-helpers";
 import { createConnections } from "./connections-store";
 
 const preset = (id: string) => bundledPresets().find((p) => p.id === id)!;
@@ -39,7 +40,9 @@ describe("FR-CONN-01_TC-CONN-001_13b_add_test_and_remove", () => {
     const reopened = createConnections(fake.core);
     await reopened.load();
 
-    await vi.waitFor(() => expect(reopened.store.get().models["conn-1"]).toEqual({ status: "ready", ids: ["llama3"] }));
+    await vi.waitFor(() =>
+      expect(reopened.store.get().models["conn-1"]).toEqual({ status: "ready", list: runsHere("llama3") }),
+    );
   });
 
   it("marks a failed discovery and succeeds on retry", async () => {

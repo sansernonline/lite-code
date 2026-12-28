@@ -1,7 +1,10 @@
 //! API-SPEC 4.2.5 and the provider channel. A key never crosses back to the web view.
-use super::{CallError, ConnectionSummary, NewConnection, Providers, Reply, Request, Target};
+use super::local_only::{self, Origin};
+use super::{
+    CallError, ConnectionSummary, NewConnection, Place, Providers, Reply, Request, Target,
+};
 use crate::dialog;
-use crate::keychain::app_secret_store;
+use crate::keychain::{app_secret_store, SecretStore};
 use crate::store::Store;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -93,18 +96,56 @@ pub fn params_save(
 #[tauri::command]
 pub async fn provider_request(
     request: Request,
+    turn_id: Option<String>,
+    place: Option<Place>,
     on_event: Channel<InvokeResponseBody>,
     app: tauri::AppHandle,
 ) -> Result<(), CallError> {
     let providers = app.state::<Providers>();
     let store = app.state::<Mutex<Store>>();
-    relay(
-        &providers,
-        &request,
-        || super::target_for(&store, &app_secret_store(), &request.connection_id),
-        |message| on_event.send(message).map_err(|_| CallError::Cancelled),
-    )
+    let secrets = app_secret_store();
+    let origin = Origin {
+        turn_id: turn_id.as_deref(),
+        place,
+    };
+    relay_allowed(&store, &secrets, &providers, &request, &origin, |message| {
+        on_event.send(message).map_err(|_| CallError::Cancelled)
+    })
     .await
+}
+
+/// `relay`, unless `local_only::check` keeps the request on this machine.
+pub(super) async fn relay_allowed(
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    providers: &Providers,
+    request: &Request,
+    origin: &Origin<'_>,
+    send: impl Fn(InvokeResponseBody) -> Result<(), CallError>,
+) -> Result<(), CallError> {
+    let allowed = local_only::check(store, secrets, providers, request, origin).await;
+    let target =
+        || allowed.and_then(|()| super::target_for(store, secrets, &request.connection_id));
+    relay(providers, request, target, send).await
+}
+
+#[tauri::command]
+pub async fn model_places(
+    connection_id: String,
+    models: Vec<String>,
+    app: tauri::AppHandle,
+) -> Result<Vec<Place>, String> {
+    let (store, providers) = (app.state::<Mutex<Store>>(), app.state::<Providers>());
+    let secrets = app_secret_store();
+    Ok(local_only::model_places(&store, &secrets, &providers, &connection_id, &models).await)
+}
+
+#[tauri::command(async)]
+pub fn chat_is_local_only(
+    conversation_id: Option<String>,
+    store: Database,
+) -> Result<bool, String> {
+    local_only::chat_is_local_only(&store, conversation_id.as_deref())
 }
 
 #[tauri::command]

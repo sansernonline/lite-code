@@ -9,6 +9,7 @@ mod connections;
 mod error;
 mod grants;
 mod key;
+mod local_only;
 mod migrations;
 mod params;
 mod raw_log;

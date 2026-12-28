@@ -3,15 +3,15 @@ import type { StoredMessage } from "../../../core/chat/history";
 import { modelChoices } from "../../../core/chat/models";
 import { appConnections, type Models } from "../../connections/connections-store";
 import { useStore } from "../../store";
-import { activeModel, chooseModel, createModelMemory } from "./model-choice";
+import { activeModel, chooseModel, createModelMemory, isWrittenHere, missingNote } from "./model-choice";
 
 /** The models of every connection and the one this chat goes to, remembered across starts. */
 export function useModels(chatId: string | null, rows: readonly StoredMessage[] | undefined) {
   const connections = appConnections();
   const state = useStore(connections.store);
   const choices = useMemo(() => {
-    const ids = Object.entries(state.models).map(([id, m]) => [id, m.status === "ready" ? m.ids : []]);
-    return modelChoices(state.items, Object.fromEntries(ids));
+    const lists = Object.entries(state.models).map(([id, m]) => [id, m.status === "ready" ? m.list : []]);
+    return modelChoices(state.items, Object.fromEntries(lists));
   }, [state.items, state.models]);
   const memory = useMemo(() => createModelMemory(localStorage), []);
   const [, setPickCount] = useState(0);
@@ -19,12 +19,14 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
   const answered = [...(rows ?? [])].reverse().find((m) => m.role === "assistant" && m.modelLabel);
   const own = chatId ? memory.of(chatId) : undefined;
   const picked = memory.last();
-  const { choice, missing } = chooseModel(choices, {
+  const hasLocalConnection = state.items.some((c) => c.dataRoute === "on_device");
+  const known = {
     own,
     picked,
     lastLabel: answered?.modelLabel ?? undefined,
-    isLastLocal: answered?.usage ? answered.usage.costUsdMicros === 0 : undefined,
-  });
+    isLastLocal: isWrittenHere(answered?.usage?.costUsdMicros, hasLocalConnection),
+  };
+  const { choice, missing } = chooseModel(choices, known);
   const connectionId = choice?.route.connection.id ?? (own ?? picked)?.id.split("\n")[0];
   useEffect(() => activeModel.set({ connectionId }), [connectionId]);
 
@@ -41,6 +43,7 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
     choices,
     choice,
     missing,
+    missingNote: missing && missingNote(choices, known, missing),
     pick: (modelId: string) => remember(chatId, modelId),
     remember,
     searching: having("loading"),

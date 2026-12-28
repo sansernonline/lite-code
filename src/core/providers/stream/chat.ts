@@ -7,6 +7,7 @@ import { classifyStatus } from "../connections/classify";
 import { callProvider, isCallError, readText } from "../connections/request";
 import type { Endpoint } from "../connections/request";
 import type { Connection, ProviderClient } from "../connections/types";
+import type { ModelPlace } from "../connections/place";
 import type { ParamLimits } from "../registry/types";
 import { errorEvent } from "./errors";
 import type { StreamEvent } from "./events";
@@ -19,6 +20,8 @@ export interface ChatTarget {
   quirks?: Record<string, unknown>;
   capabilities?: Capabilities;
   paramLimits?: ParamLimits;
+  /** Where the user was told that it runs. */
+  place?: ModelPlace;
 }
 
 export interface ChatDeps {
@@ -60,7 +63,7 @@ export async function* streamChat(
 async function* attempt(
   target: ChatTarget,
   request: CanonicalRequest,
-  { client, idleTimeoutMs = IDLE_TIMEOUT_MS, signal, onSend }: ChatDeps,
+  { client, idleTimeoutMs = IDLE_TIMEOUT_MS, signal, onSend, record: recorder }: ChatDeps,
   record: ReturnType<typeof startRecord>,
 ): AsyncGenerator<StreamEvent> {
   const { connection, model, quirks = {}, capabilities } = target;
@@ -82,12 +85,19 @@ async function* attempt(
   try {
     const payload = JSON.stringify(body);
     record.sent(estimateTokens(payload.length));
-    onSend?.();
     const response = await callProvider(client, connection, {
       path,
       body: payload,
+      ...(recorder?.turnId && { turnId: recorder.turnId }),
+      ...(target.place && { place: target.place }),
       signal: signal ? AbortSignal.any([signal, idle.signal]) : idle.signal,
     }).catch(keep);
+    const rule = (["local_only", "place_changed"] as const).find((kind) => isCallError(failure, kind));
+    if (rule) {
+      record.notSent();
+      return void (yield errorEvent(rule));
+    }
+    onSend?.();
     if (!response) {
       const isLate = idle.signal.aborted || isCallError(failure, "timeout");
       if (isCallError(failure, "cancelled")) yield { type: "cancelled" };

@@ -1,11 +1,12 @@
-import type { Connection, ProviderClient, ProviderResponse } from "./types";
+import type { Connection, ProviderClient, ProviderRequest, ProviderResponse } from "./types";
 
 export type Endpoint = Pick<Connection, "id">;
 
 /** A connection test or a model list must end, even against a body that never does. */
 export const LOOKUP_TIMEOUT_MS = 30_000;
 
-export type CallErrorKind = "timeout" | "unreachable" | "refused" | "cancelled";
+/** `local_only` and `place_changed`: the core's own rules, so nothing left this machine. */
+export type CallErrorKind = "timeout" | "unreachable" | "refused" | "cancelled" | "local_only" | "place_changed";
 
 /** How the app's client says why a call failed; no URL and no provider text. */
 export class ProviderCallError extends Error {
@@ -18,16 +19,13 @@ export class ProviderCallError extends Error {
 export const isCallError = (error: unknown, kind: CallErrorKind) =>
   error instanceof ProviderCallError && error.kind === kind;
 
-interface Call {
-  path: string;
-  body?: string;
-  signal?: AbortSignal;
-}
+type Call = Pick<ProviderRequest, "path" | "body" | "signal" | "turnId" | "place">;
 
 /** GET without a body, POST with a JSON one. */
-export function callProvider(client: ProviderClient, { id }: Endpoint, { path, body, signal }: Call) {
+export function callProvider(client: ProviderClient, { id }: Endpoint, { path, body, signal, ...origin }: Call) {
   return client({
     connectionId: id,
+    ...origin,
     path,
     method: body === undefined ? "GET" : "POST",
     headers: body === undefined ? {} : { "content-type": "application/json" },

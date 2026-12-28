@@ -46,4 +46,6 @@ export interface ImportItem {
   contextWindow?: number;
   priceInMicros?: number;
   priceOutMicros?: number;
+  /** Where this model runs, when that is not where its connection points. */
+  dataRoute?: DataRoute;
 }

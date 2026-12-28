@@ -2,12 +2,18 @@
 //! connection and a path, the address and the key come from here.
 mod client;
 pub mod commands;
+mod fetch;
+mod local_only;
+mod place;
 mod preset;
 mod record;
 mod target;
 
 pub use client::{Limits, Providers, Reply, Request};
-pub(crate) use preset::is_local;
+pub use fetch::{Fetch, FetchError};
+pub use place::{
+    is_local_model, is_on_this_machine, local_target, Listing, Place, LIST_LIMIT, MAX_LIST_BODY,
+};
 pub use record::{
     add_connection, confirm_connection, list_connections, remove_connection, remove_unfinished,
     renew_ids, target_for, vet_imported, ConnectionSummary, NewConnection,
@@ -24,6 +30,10 @@ pub enum CallError {
     Unreachable,
     Refused,
     Cancelled,
+    /// The chat keeps its words on this machine and the model is not confirmed to run here.
+    LocalOnly,
+    /// The model no longer runs where the user was told.
+    PlaceChanged,
 }
 
 #[cfg(test)]

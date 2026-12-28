@@ -12,6 +12,14 @@ type Options = {
   brain?: FakeBrain;
   /** What a model list holds. */
   models?: string[];
+  /** Of those, the ones the runtime sends to a server; a name with "cloud" always is one. */
+  remote?: string[];
+  /** And those it does not say anything about. */
+  unplaced?: string[];
+  /** And those handed to a confirmed LM Studio. */
+  runtime?: string[];
+  /** The workspace of every chat takes only models of this machine. */
+  isLocalOnly?: boolean;
 };
 
 export type FakeBrain = {
@@ -56,10 +64,20 @@ export async function fakeCore(page: Page, options: Options = {}) {
         silent: [] as string[],
         pieces: ["สวัสดีจากโมเดลจริง"],
         models: ["llama3"],
+        remote: [] as string[],
+        unplaced: [] as string[],
+        runtime: [] as string[],
+        isLocalOnly: false,
         ...initial,
       };
       const cancels: Record<string, () => void> = {};
       const bytes = (text: string) => new TextEncoder().encode(text).buffer;
+      const isCloud = (model: string) => model.includes("cloud") || config.remote.includes(model);
+      const placeOf = (model: string) => {
+        if (isCloud(model)) return "elsewhere";
+        if (config.unplaced.includes(model)) return "unknown";
+        return config.runtime.includes(model) ? "runtime" : "here";
+      };
       const invoke = async (command: string, a: any = {}) => {
         calls.push(command);
         const unknown = Object.keys(a).filter((name) => !commandArgs[command]?.includes(name));
@@ -85,6 +103,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
           const { method, requestId, connectionId } = a.request;
           const hold = () => void (cancels[requestId] = () => send({ type: "error", kind: "cancelled" }));
           if (method === "GET" && config.isListHeld) return hold();
+          // As the core: a request of a turn says where the user was told that the model runs.
+          if (method === "POST" && a.turnId && a.place !== placeOf(JSON.parse(a.request.body).model))
+            return send({ type: "error", kind: "place_changed" });
           send({
             type: "status",
             status: method === "GET" && config.down.includes(connectionId) ? 500 : config.status,
@@ -102,7 +123,6 @@ export async function fakeCore(page: Page, options: Options = {}) {
         if (brain && command.startsWith("brain_")) {
           const state = loadBrain();
           const keep = () => localStorage.setItem("fake.brain", JSON.stringify(state));
-          const isCloud = (model: string) => model.includes("cloud");
           const asked = () => ({
             ...state.config,
             chatEnabled: state.chats[a.conversationId] ?? null,
@@ -130,7 +150,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
             case "brain_models":
               return a.models
                 .filter((m: any) => db.connections.some((c: any) => c.id === m.connectionId))
-                .map((m: any) => ({ ...m, isLocal: !isCloud(m.model) }));
+                .map((m: any) => ({ ...m, place: placeOf(m.model) }));
             case "brain_run": {
               const { conversationId } = db.turns[a.turnId];
               if (a.directSend || !state.config.enabled || state.chats[conversationId] === false)
@@ -178,6 +198,10 @@ export async function fakeCore(page: Page, options: Options = {}) {
         switch (command) {
           case "provider_cancel":
             return cancels[a.requestId]?.();
+          case "model_places":
+            return a.models.map(placeOf);
+          case "chat_is_local_only":
+            return config.isLocalOnly;
           case "connection_list":
             return db.connections;
           case "connection_add": {
@@ -221,7 +245,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
               contentJson: a.contentJson,
               status: a.status,
               modelLabel: a.modelLabel,
-              usage: u && { ...u, costUsdMicros: 0 },
+              usage: u && { ...u, costUsdMicros: u.priceInMicros === null ? null : 0 },
             });
             const at = thread.findIndex((m: any) => m.id === id);
             if (at < 0 && turn.status !== "running") throw "invalid_record";

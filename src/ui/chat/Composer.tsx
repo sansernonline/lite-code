@@ -4,7 +4,7 @@ import { LOOP_STOP_OPTIONS, loopStopNote, setMode, type ComposerState, type Mode
 import { Icon } from "../shell/icons";
 import { Picker, type PickItem } from "./Picker";
 
-export type ModelOption = { id: string; name: string };
+export type ModelOption = { id: string; name: string; hint?: string };
 export const TASK_BUDGET_BAHT = 40;
 
 const MODES: (PickItem & { id: Mode })[] = [
@@ -110,7 +110,7 @@ export function Composer(p: Props) {
           <Picker
             name="โมเดล"
             current={p.modelId}
-            items={p.models.map((m) => ({ id: m.id, label: m.name }))}
+            items={p.models.map((m) => ({ id: m.id, label: m.name, hint: m.hint }))}
             onPick={p.onModel}
           />
           <Picker

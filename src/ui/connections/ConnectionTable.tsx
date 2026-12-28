@@ -23,7 +23,7 @@ type Props = {
 
 function ModelCount({ state, id, onDiscover }: Pick<Props, "state" | "onDiscover"> & { id: string }) {
   const models = state.models[id];
-  if (models?.status === "ready") return <>{models.ids.length} ตัว</>;
+  if (models?.status === "ready") return <>{models.list.length} ตัว</>;
   if (models?.status !== "failed") return <span className="hint">กำลังค้นหา…</span>;
   return (
     <>
@@ -49,7 +49,8 @@ export function ConnectionTable({ state, onTest, onRemove, onDiscover }: Props) 
         </thead>
         <tbody>
           {state.items.map((connection) => {
-            const row = connectionRow(connection);
+            const models = state.models[connection.id];
+            const row = connectionRow(connection, models?.status === "ready" ? models.list : []);
             const chip = CHIP[connection.status];
             const isManaged = managedId === connection.id;
             return (

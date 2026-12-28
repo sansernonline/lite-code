@@ -793,6 +793,45 @@ fn fr_brain_10_a_decision_from_a_file_is_held_to_what_the_app_writes() {
 }
 
 #[test]
+fn fr_brain_10_a_decision_made_on_this_machine_says_so_after_export_and_import() {
+    use serde_json::json;
+    let (a, _) = export_with_decision("brain-on-device", &[]);
+    a.store
+        .conn()
+        .execute(
+            "UPDATE brain_decisions SET model = 'ministral-3:3b', is_on_device = 1",
+            [],
+        )
+        .unwrap();
+    let file = a.dir.0.join("on-device.jsonl");
+    a.store.export_archive(&file).unwrap();
+    let b = app("brain-on-device-b");
+
+    b.store
+        .import_archive(&file, ImportMode::Merge, &[])
+        .unwrap();
+
+    let made = b.store.newest_brain_decision().unwrap().unwrap();
+    assert_eq!(
+        (made.model, made.is_on_device),
+        (Some("ministral-3:3b".into()), true)
+    );
+    // The same, when the file says it of a model that was refused.
+    let refused = [
+        ("model", json!("ministral-3:3b")),
+        ("reason", json!("not_local")),
+        ("fallback", json!("error")),
+        ("is_on_device", json!(1)),
+    ];
+    let (_from, file) = export_with_decision("brain-on-device-refused", &refused);
+    let into = app("brain-on-device-c");
+    assert!(into
+        .store
+        .import_archive(&file, ImportMode::Merge, &[])
+        .is_err());
+}
+
+#[test]
 fn fr_brain_10_no_decision_is_added_to_a_turn_that_was_already_here() {
     let (a, file) = export_with_decision("brain-here", &[]);
     a.store

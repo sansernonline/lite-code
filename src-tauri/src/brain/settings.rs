@@ -1,8 +1,9 @@
 //! `brain.*` of `app_settings`. Checked here on the way in and again on the way out.
-use super::endpoint::{is_local_model, is_on_this_machine, Call};
+use super::endpoint::Call;
 use super::pick::is_choosable;
 use super::{db_failed, locked, Brain, Health};
 use crate::keychain::SecretStore;
+use crate::providers::{is_local_model, is_on_this_machine};
 use crate::store::{Result, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::json;

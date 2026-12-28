@@ -14,11 +14,20 @@ interface Known {
   picked?: Remembered;
   /** The model of the chat's last answer. */
   lastLabel?: string;
-  /** True: it cost nothing, so it was written on this machine. Unset: nobody knows where. */
+  /** Unset: nobody knows where it was written. */
   isLastLocal?: boolean;
 }
 
-const isLocal = (c: ModelChoice) => c.route.connection.dataRoute === "on_device";
+const isLocal = (c: ModelChoice) => c.route.dataRoute === "on_device";
+
+/**
+ * `undefined` when nobody knows: older records hold 0 for models that Ollama ran on its servers, and an
+ * unknown price may be of a model of a local connection that could not be confirmed.
+ */
+export function isWrittenHere(costUsdMicros: number | null | undefined, hasLocalConnection = true) {
+  const isElsewhere = costUsdMicros === null ? !hasLocalConnection : !!costUsdMicros;
+  return isElsewhere ? false : undefined;
+}
 
 /** The first model only when nothing is known; `missing` names the one that is not there. */
 export function chooseModel(choices: readonly ModelChoice[], { own, picked, lastLabel, isLastLocal }: Known) {
@@ -29,10 +38,18 @@ export function chooseModel(choices: readonly ModelChoice[], { own, picked, last
   if (own) return found(own);
   if (lastLabel) {
     const named = choices.filter((c) => c.route.modelLabel === lastLabel);
-    const choice = named.find(isLocal) ?? (isLastLocal === false ? named[0] : undefined);
+    const choice = named.find(isLocal) ?? (isLastLocal === false && named.length === 1 ? named[0] : undefined);
     return { choice, missing: choice ? undefined : lastLabel };
   }
   return picked ? found(picked) : { choice: choices[0], missing: undefined };
+}
+
+/** What to do about the model `chooseModel` calls missing. */
+export function missingNote(choices: readonly ModelChoice[], { own, lastLabel }: Known, missing: string) {
+  const isOffered = !own && !!lastLabel && choices.some((c) => c.route.modelLabel === lastLabel);
+  return isOffered
+    ? `แชตนี้เคยใช้ ${missing} — เลือกอีกครั้งที่ปุ่มโมเดลเพื่อยืนยันปลายทาง`
+    : `โมเดลที่เลือกไว้ (${missing}) ใช้ไม่ได้ตอนนี้ — เปิดปลายทางของมันแล้วกดลองอีกครั้ง หรือเลือกโมเดลอื่นที่ปุ่มโมเดล`;
 }
 
 const LAST_KEY = "ui.model";

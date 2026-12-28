@@ -16,6 +16,20 @@ pub struct Target {
     pub key: Option<Secret>,
 }
 
+impl Target {
+    /// A runtime's own API sits beside the OpenAI one, not under it.
+    pub fn at_origin(&self) -> Option<Self> {
+        let url = Url::parse(&self.base_url).ok()?;
+        let key = self.key.as_ref().map(|key| key.expose().to_string());
+        Some(Self {
+            base_url: url.origin().ascii_serialization(),
+            is_on_device: self.is_on_device,
+            headers: self.headers.clone(),
+            key: key.map(Secret::new),
+        })
+    }
+}
+
 /// The final URL, or `None` when the path could leave the stored origin or base path.
 pub fn request_url(base_url: &str, path: &str) -> Option<Url> {
     let bare = path.split('?').next()?.to_ascii_lowercase();

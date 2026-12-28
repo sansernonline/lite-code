@@ -1,4 +1,5 @@
 /** Mini Brain as the Rust core runs it (src-tauri/src/brain). It only advises (CON-09). */
+import type { ModelPlace } from "../providers/connections/place";
 import type { Invoke } from "../secrets";
 
 export type BrainReason =
@@ -67,11 +68,11 @@ export interface BrainStatus {
   isKeyUnreadable: boolean;
 }
 
-/** A model of a connection on this machine; `isLocal`: its name does not say it runs elsewhere. */
+/** A model of a connection on this machine, and where its runtime says that it runs. */
 export interface BrainModel {
   connectionId: string;
   model: string;
-  isLocal: boolean;
+  place: ModelPlace;
 }
 
 export function tauriBrain(invoke: Invoke) {
@@ -83,7 +84,7 @@ export function tauriBrain(invoke: Invoke) {
     config: (conversationId?: string) => invoke("brain_config_get", { conversationId }) as Promise<BrainConfig>,
     setConfig: (change: BrainChange) => invoke("brain_config_set", { change }) as Promise<BrainConfig>,
     status: () => invoke("brain_status", {}) as Promise<BrainStatus>,
-    models: (models: Omit<BrainModel, "isLocal">[]) => invoke("brain_models", { models }) as Promise<BrainModel[]>,
+    models: (models: Omit<BrainModel, "place">[]) => invoke("brain_models", { models }) as Promise<BrainModel[]>,
     setChat: async (conversationId: string, enabled: boolean | null) =>
       void (await invoke("brain_thread_set", { conversationId, enabled })),
   };

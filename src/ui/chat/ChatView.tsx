@@ -8,6 +8,7 @@ import type { Mode } from "./logic/composer";
 import type { MoneySetting } from "./logic/currency";
 import { sendEstimate, type SendEstimate } from "./send-estimate";
 import type { Notice } from "../status/ask-data";
+import { useFollowEnd } from "./use-follow-end";
 
 const STARTERS: { title: string; hint: string; prompt: string; mode: Mode }[] = [
   {
@@ -29,8 +30,6 @@ const STARTERS: { title: string; hint: string; prompt: string; mode: Mode }[] = 
     mode: "agent",
   },
 ];
-// Scrolling up to read stops the thread from following an arriving answer.
-const FOLLOW_PX = 120;
 
 type Props = {
   messages: ChatMessage[];
@@ -70,24 +69,20 @@ export function ChatView({
   const goFromMessage = useCallback((page: string) => latestGo.current(page), []);
   // The app can only chat so far; the preview shows the other modes too.
   const starters = composer.isPreview === false ? STARTERS.filter((s) => s.mode === "chat") : STARTERS;
-  const scrollDown = () => threadRef.current?.scrollTo({ top: threadRef.current.scrollHeight });
+  const isEmpty = messages.length === 0 && requests.length === 0;
+  const { follow, toEnd } = useFollowEnd(threadRef, !isEmpty);
   const last = messages.at(-1);
   const arriving = last?.kind === "ai" && last.status === "streaming" ? last.text.length : 0;
 
   const { tokens, contextPct, costUsdMicros } = meter;
 
   useEffect(() => sendEstimate.set({ tokens, contextPct, costUsdMicros }), [tokens, contextPct, costUsdMicros]);
-  useEffect(() => {
-    scrollDown();
-  }, [messages.length, requests.length]);
-  useEffect(() => {
-    const thread = threadRef.current;
-    if (thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < FOLLOW_PX) scrollDown();
-  }, [arriving]);
+  useEffect(toEnd, [messages.length, requests.length]);
+  useEffect(follow, [arriving]);
 
   return (
     <section className="chat" aria-label="แชต">
-      {messages.length === 0 && requests.length === 0 ? (
+      {isEmpty ? (
         <div className="hbody">
           <div className="hempty">
             <span className="ic">

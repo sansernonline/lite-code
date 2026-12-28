@@ -3,6 +3,7 @@ import { expect } from "vitest";
 import { fakeCore } from "../../../core/chat/fake-core";
 import { modelChoices } from "../../../core/chat/models";
 import type { Dialect } from "../../../core/providers/connections/types";
+import { runsHere } from "../../../core/providers/connections/test-helpers";
 import { storedConnection } from "../../../core/providers/connections/stored";
 import type { ToolGroup } from "../../../core/tools/commands";
 import { createChats } from "./chat-store";
@@ -20,7 +21,7 @@ const summary = {
   secretHint: null,
 };
 const routeOf = (dialect: Dialect) =>
-  modelChoices([storedConnection({ ...summary, dialect }, [])], { "conn-1": ["llama3"] })[0].route;
+  modelChoices([storedConnection({ ...summary, dialect }, [])], { "conn-1": runsHere("llama3") })[0].route;
 
 export const group = (toolKey: string, name: string, enabled = true): ToolGroup => ({
   toolKey,

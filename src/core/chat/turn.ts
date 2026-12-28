@@ -4,7 +4,8 @@ import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
 import type { TraceInput } from "../obs/store";
 import { tracedTurn } from "../obs/turn";
-import type { Connection, ProviderClient } from "../providers/connections/types";
+import type { Connection, DataRoute, ProviderClient } from "../providers/connections/types";
+import type { ModelPlace } from "../providers/connections/place";
 import type { ChatDeps, ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
 import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
@@ -21,6 +22,10 @@ export interface ChatRoute {
   model: string;
   modelLabel: string;
   routeId: string;
+  /** Of the model, which may run elsewhere than its connection points. */
+  dataRoute: DataRoute;
+  /** As the user was told. */
+  place: ModelPlace;
   quirks: Record<string, unknown>;
   /** Per million tokens; `null` when unknown. */
   priceInMicros: number | null;
@@ -77,8 +82,8 @@ function plan({ turnId, messages, route, signal }: TurnInput) {
 
 function events(input: TurnInput, deps: TurnDeps, loop: Omit<LoopInput, "target" | "chat">) {
   const { conversationId, turnId, route, signal } = input;
-  const { connection, model, quirks, modelLabel, routeId, priceInMicros, priceOutMicros } = route;
-  const target: ChatTarget = { connection, model, quirks };
+  const { connection, model, quirks, place, modelLabel, routeId, priceInMicros, priceOutMicros } = route;
+  const target: ChatTarget = { connection, model, quirks, place };
   const record = {
     kind: "chat" as const,
     conversationId,
@@ -107,6 +112,8 @@ export interface TurnProgress {
   onSteps?: (steps: readonly Step[]) => void;
   /** A tool call is waiting for the user. */
   onWait?: () => void;
+  /** The core found the model running elsewhere than the user was told, and sent nothing. */
+  onPlaceChanged?: () => void;
 }
 
 /** Advice only: the request is built from the stored messages whatever this returns (CON-09). */
@@ -137,7 +144,11 @@ async function askBrain(input: TurnInput, { brain, log }: TurnDeps): Promise<Bra
 }
 
 /** Never throws: a failure is part of the answer, and `isSaved` says whether it reached the database. */
-export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onSteps, onWait }: TurnProgress) {
+export async function runTurn(
+  input: TurnInput,
+  deps: TurnDeps,
+  { onText, onSteps, onWait, onPlaceChanged }: TurnProgress,
+) {
   const { conversationId, turnId, signal, partial } = input;
   const { modelLabel } = input.route;
   const log = createTurnLog(
@@ -199,6 +210,7 @@ export async function runTurn(input: TurnInput, deps: TurnDeps, { onText, onStep
   try {
     for await (const event of events(input, deps, loop)) {
       if (event.type === "done") stopReason = event.stopReason;
+      if (event.type === "error" && event.errorClass === "place_changed") onPlaceChanged?.();
       if (event.type === "warning") warnings.add(event.message);
     }
   } catch (error) {

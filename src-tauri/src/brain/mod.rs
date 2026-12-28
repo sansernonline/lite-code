@@ -9,17 +9,17 @@ mod reason;
 mod settings;
 mod status;
 
-pub use endpoint::is_local_model;
+pub use crate::providers::is_local_model;
 pub use intent::INTENTS;
 pub use reason::Reason;
 pub use settings::{choose, settings, Change, Settings, MAX_MODEL_CHARS};
 use settings::{HOLD_LIMIT, REMOTE_CHECK_FOR};
-pub use status::{local_models, status, Model, Status};
+pub use status::{local_models, status, ListedModel, Model, Status};
 
 use crate::keychain::SecretStore;
 use crate::providers::{Providers, Target};
 use crate::store::{BrainDecision, NewUsage, Store};
-use endpoint::{at_origin, is_key_unreadable, local_target, Call, MAX_ANSWER_BODY};
+use endpoint::{is_key_unreadable, local_target, Call, MAX_ANSWER_BODY};
 use pick::{pick, Pick};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -39,30 +39,36 @@ const MAX_FIGURE: i64 = 1 << 53;
 #[derive(Default)]
 struct Health {
     is_down: bool,
-    timeouts_in_a_row: u32,
+    /// When the last timeout that counts ended; `None` after any other end.
+    timed_out_at: Option<Instant>,
 }
 
 impl Health {
-    /// `true` when this is the turn to tell the user: the first of an outage.
-    fn after(&mut self, reason: Option<Reason>, is_key_unreadable: bool) -> bool {
+    /// `true` when this is the turn to tell the user: the first of an outage. `started` is when the
+    /// turn began.
+    fn after(&mut self, started: Instant, reason: Option<Reason>, is_key_unreadable: bool) -> bool {
         let is_trouble = match reason {
             // A model was chosen and cannot be used, unlike having none at all (D172).
             Some(Reason::NoConnection) if is_key_unreadable => {
-                self.timeouts_in_a_row = 0;
+                self.timed_out_at = None;
                 true
             }
             // Says nothing about the runtime.
             Some(Reason::Cancelled | Reason::NotLocal) => return false,
-            // D171: one timeout is a model still loading.
+            // D171: one timeout is a model still loading, and turns that ran beside it waited for
+            // the same load.
             Some(Reason::Timeout) => {
-                self.timeouts_in_a_row += 1;
-                if self.timeouts_in_a_row < 2 {
+                let is_second = self.timed_out_at.is_some_and(|ended| started >= ended);
+                if self.timed_out_at.is_none() || is_second {
+                    self.timed_out_at = Some(Instant::now());
+                }
+                if !is_second {
                     return false;
                 }
                 true
             }
             Some(Reason::NoModel | Reason::Unreachable | Reason::HttpStatus) => {
-                self.timeouts_in_a_row = 0;
+                self.timed_out_at = None;
                 true
             }
             // The runtime answered, or there is none to be in trouble (D172).
@@ -74,7 +80,7 @@ impl Health {
                 | Reason::Abstain,
             )
             | None => {
-                self.timeouts_in_a_row = 0;
+                self.timed_out_at = None;
                 false
             }
         };
@@ -366,7 +372,7 @@ pub async fn run(
     let chosen = config.connection_id.as_deref();
     let is_key_unreadable = reason == Some(Reason::NoConnection)
         && chosen.is_some_and(|id| is_key_unreadable(store, secrets, id));
-    let is_notice_due = locked(&brain.health).after(reason, is_key_unreadable);
+    let is_notice_due = locked(&brain.health).after(started, reason, is_key_unreadable);
     let saved = {
         let store = locked(store);
         record_usage(&store, &turn.conversation_id, &asked, &decision);
@@ -477,7 +483,7 @@ fn hold_of(
     }
     let target = local_target(store, secrets, &found.row.id).ok()?;
     Some(Hold {
-        target: at_origin(target).ok()?,
+        target: target.at_origin()?,
         model: found.model.clone(),
         keep_alive_secs: config.idle_unload_min * 60,
     })

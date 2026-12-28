@@ -5,10 +5,14 @@ import { runTurn, type ChatRoute } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
+import { askPlaces } from "../../../core/providers/connections/place";
+import { placeLabel } from "../../../core/providers/connections/view";
+import { gateRoute } from "../../../core/providers/registry/local-only";
 import { callsOf, type CallView } from "../../../core/tools/calls";
 import { appLog } from "../../app-log";
 import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
+import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
 import { hasSomethingToKeep, turnsOf } from "./thread-view";
 import { createToolStore } from "./tool-store";
@@ -57,6 +61,11 @@ export interface SendInput {
 const NOT_SENT = "บันทึกข้อความลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
 const NOT_SENT_TYPED = `${NOT_SENT} ข้อความยังอยู่ในช่องพิมพ์`;
 const NOT_STARTED = "บันทึกลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่งให้โมเดล — ลองใหม่";
+const PLACE_UNKNOWN =
+  "ยืนยันไม่ได้แล้วว่าโมเดลนี้รันในเครื่อง จึงยังไม่ได้ส่ง — ตรวจว่าตัวรันโมเดลเปิดอยู่ แล้วลองอีกครั้ง";
+const placeMoved = (label: string) =>
+  `โมเดลนี้ไม่ได้รันที่เดิมแล้ว ตอนนี้: ${label} จึงยังไม่ได้ส่ง — ส่งอีกครั้งถ้ายอมรับ หรือเลือกโมเดลอื่น`;
+const LOCAL_ONLY_NOT_READ = "อ่านไม่ได้ว่าแชตนี้ให้ใช้เฉพาะโมเดลในเครื่องหรือไม่ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
 const NOT_READ = "บันทึกคำตอบแล้ว แต่อ่านจากเครื่องกลับมาไม่ได้ — เปิดแชตนี้อีกครั้ง";
 const IMPORTING = "กำลังนำเข้าข้อมูล — รอให้เสร็จก่อนส่ง";
 // The stop button takes the send button's place; a second press of a double press is not a stop.
@@ -113,7 +122,8 @@ export function retryOf(rows: readonly StoredMessage[], id: string) {
   return isContinuation ? { text: "", isResume: true } : { text: textOf(question), isResume: false };
 }
 
-export function createChats(core: TauriCore) {
+/** `reread` reads a connection's models again, when one of them no longer runs where the list says. */
+export function createChats(core: TauriCore, reread: (connectionId: string) => void = () => {}) {
   const store = createStore<ChatsState>({
     list: { load: "loading", items: [] },
     threads: {},
@@ -181,6 +191,28 @@ export function createChats(core: TauriCore) {
     }
   }
 
+  /** The list may be old: a model can be made again under the same name, to run elsewhere (75). */
+  async function moved({ connection, model, place }: ChatRoute) {
+    if (connection.dataRoute !== "on_device") return null;
+    const [now] = await askPlaces(core.invoke, connection, [model], appLog);
+    if (now === place) return null;
+    reread(connection.id);
+    return now === "unknown" ? PLACE_UNKNOWN : placeMoved(placeLabel(connection, now));
+  }
+
+  /** FR-CONN-07: why this model may not be sent to from this chat; `null` when it may. */
+  async function refusalOf({ chatId, route }: SendInput) {
+    try {
+      const isLocalOnly = (await core.invoke("chat_is_local_only", { conversationId: chatId })) as boolean;
+      // A folder's own rule needs no check here: the core gives its content to no model.
+      const gate = gateRoute(route, { workspaceLocalOnly: isLocalOnly, folderLocalOnly: false }, []);
+      return gate.allowed ? await moved(route) : gate.reason;
+    } catch (error) {
+      appLog.error("local-only not read", { code: String(error) });
+      return LOCAL_ONLY_NOT_READ;
+    }
+  }
+
   /** Stores the question first; `null` when nothing may be sent. */
   async function begin({ chatId, text }: SendInput) {
     try {
@@ -202,7 +234,10 @@ export function createChats(core: TauriCore) {
     if (isStarting || before?.load !== "ready" || before.live) return;
     isStarting = true;
     const text = isResume ? RESUME_TEXT : input.text.trim();
-    const turn = await begin({ ...input, text });
+    const refusal = await refusalOf(input);
+    // Also takes away the refusal of the try before.
+    store.set({ notice: refusal ?? "" });
+    const turn = refusal ? null : await begin({ ...input, text });
     isStarting = false;
     if (!turn) return;
 
@@ -250,6 +285,7 @@ export function createChats(core: TauriCore) {
           if (calls.length) show({ calls });
         },
         onWait: () => setThread(id, { notice: WAITING }),
+        onPlaceChanged: () => reread(route.connection.id),
       },
     );
     running.delete(id);
@@ -360,4 +396,4 @@ export function createChats(core: TauriCore) {
 
 let app: ReturnType<typeof createChats> | undefined;
 /** Only for the app (`liveCore()` not null). */
-export const appChats = () => (app ??= createChats(liveCore()!));
+export const appChats = () => (app ??= createChats(liveCore()!, (id) => void appConnections().discover(id)));

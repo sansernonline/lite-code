@@ -1,11 +1,14 @@
 //! What the Mini Brain page reads: what really happened, and which models may be chosen.
-use super::endpoint::{is_key_unreadable, is_local_model, is_on_this_machine};
-use super::{db_failed, locked, settings, DecisionView};
+use super::endpoint::{is_key_unreadable, Call};
+use super::{db_failed, locked, settings, Brain, DecisionView};
 use crate::keychain::SecretStore;
+use crate::providers::{is_on_this_machine, Place, LIST_LIMIT};
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 
 const RECENT_CALLS: u32 = 500;
 
@@ -39,33 +42,54 @@ pub fn status(store: &Mutex<Store>, secrets: &dyn SecretStore) -> Result<Status,
     })
 }
 
-#[derive(Debug, Deserialize, Serialize)]
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListedModel {
+    pub connection_id: String,
+    pub model: String,
+}
+
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
     pub connection_id: String,
     pub model: String,
-    #[serde(default)]
-    pub is_local: bool,
+    pub place: Place,
 }
 
-/// Of the models the screen lists, those of a connection on this machine; `is_local` says which of
-/// them their name does not rule out. Choosing one asks the runtime (`choose`).
-pub fn local_models(store: &Mutex<Store>, models: Vec<Model>) -> Result<Vec<Model>, String> {
-    let store = locked(store);
-    let here: HashSet<String> = store
-        .connections()
-        .map_err(db_failed)?
+/// Of the models the screen lists, those of a connection on this machine, and where its
+/// runtime says that each runs. Each runtime is asked once, one after the other, and again when one is chosen (`choose`).
+pub async fn local_models(
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    brain: &Brain,
+    models: Vec<ListedModel>,
+) -> Result<Vec<Model>, String> {
+    let rows = locked(store).connections().map_err(db_failed)?;
+    let mut here: HashSet<String> = rows
         .into_iter()
         .filter(is_on_this_machine)
         .map(|row| row.id)
         .collect();
-    let found = models
-        .into_iter()
-        .filter(|m| here.contains(&m.connection_id));
-    Ok(found
-        .map(|m| Model {
-            is_local: is_local_model(&m.model),
-            ..m
+    here.retain(|id| models.iter().any(|m| m.connection_id == *id));
+    let mut listings = HashMap::new();
+    for id in here {
+        // A runtime that hangs takes only its own time (78).
+        let call = Call {
+            providers: &brain.providers,
+            deadline: Instant::now() + LIST_LIMIT,
+            cancel: &CancellationToken::new(),
+        };
+        let listing = call.listing_of(store, secrets, &id).await;
+        listings.insert(id, listing);
+    }
+    let known = models.into_iter().filter_map(|m| {
+        let listing = listings.get(&m.connection_id)?;
+        Some(Model {
+            place: listing.place_of(&m.model),
+            connection_id: m.connection_id,
+            model: m.model,
         })
-        .collect())
+    });
+    Ok(known.collect())
 }

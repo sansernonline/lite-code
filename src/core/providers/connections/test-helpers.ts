@@ -1,4 +1,8 @@
+import type { ListedModel } from "./place";
 import type { ProviderClient, ProviderRequest } from "./types";
+
+export const runsHere = (...ids: string[]): ListedModel[] => ids.map((id) => ({ id, place: "here" }));
+export const runsElsewhere = (...ids: string[]): ListedModel[] => ids.map((id) => ({ id, place: "elsewhere" }));
 
 /** A client stub: no real network. `reply` decides status + body per path; `refuse` throws = unreachable. */
 export function stubClient(reply: (path: string) => { status: number; body?: unknown }) {

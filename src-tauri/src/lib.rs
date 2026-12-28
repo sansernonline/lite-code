@@ -46,6 +46,8 @@ pub fn run() {
             providers::commands::provider_request,
             providers::commands::provider_cancel,
             providers::commands::provider_ack,
+            providers::commands::model_places,
+            providers::commands::chat_is_local_only,
             brain::command::brain_config_get,
             brain::command::brain_config_set,
             brain::command::brain_thread_set,

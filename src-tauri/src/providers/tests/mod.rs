@@ -9,6 +9,7 @@ use std::time::Duration;
 mod client;
 mod commands;
 mod live;
+mod place;
 mod record;
 
 pub const KEY: &str = "test-key-0123456789";

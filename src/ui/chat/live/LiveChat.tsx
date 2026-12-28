@@ -61,9 +61,7 @@ export function LiveChat(props: ChatPageProps) {
     if (!isAnswering) setNotice((shown) => (shown === STILL_ANSWERING ? "" : shown));
   }, [isAnswering]);
 
-  const noModel = models.missing
-    ? `โมเดลที่เลือกไว้ (${models.missing}) ใช้ไม่ได้ตอนนี้ — เปิดปลายทางของมันแล้วกดลองอีกครั้ง หรือเลือกโมเดลอื่นที่ปุ่มโมเดล`
-    : "ยังไม่มีโมเดลให้ส่ง — เพิ่มการเชื่อมต่อก่อน";
+  const noModel = models.missingNote ?? "ยังไม่มีโมเดลให้ส่ง — เพิ่มการเชื่อมต่อก่อน";
 
   // The first send of a chat mounts the page again; typing goes on where it was.
   useEffect(() => {
@@ -110,9 +108,9 @@ export function LiveChat(props: ChatPageProps) {
     inputRef.current?.focus();
   };
 
-  const options = models.choices.map((c) => ({ id: c.id, name: c.label }));
+  const options = models.choices.map((c) => ({ id: c.id, name: c.label, hint: c.placeLabel }));
   // Without a choice the picker must not look as if the first model were chosen.
-  if (!models.choice) options.unshift({ id: "", name: options.length ? "เลือกโมเดล" : "ยังไม่มีโมเดล" });
+  if (!models.choice) options.unshift({ id: "", name: options.length ? "เลือกโมเดล" : "ยังไม่มีโมเดล", hint: "" });
 
   return (
     <ChatView

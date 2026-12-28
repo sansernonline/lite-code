@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { fakeCore } from "../../../core/chat/fake-core";
 import { modelChoices } from "../../../core/chat/models";
+import { runsHere } from "../../../core/providers/connections/test-helpers";
 import { storedConnection } from "../../../core/providers/connections/stored";
 import { createChats, retryOf } from "./chat-store";
 import { threadView } from "./thread-view";
@@ -19,7 +20,7 @@ const connection = storedConnection(
   },
   [],
 );
-const route = modelChoices([connection], { "conn-1": ["llama3"] })[0].route;
+const route = modelChoices([connection], { "conn-1": runsHere("llama3") })[0].route;
 
 function setup() {
   const fake = fakeCore();

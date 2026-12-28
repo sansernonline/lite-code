@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { modelChoices } from "../../../core/chat/models";
 import { storedConnection } from "../../../core/providers/connections/stored";
-import { chooseModel, createModelMemory } from "./model-choice";
+import { runsElsewhere, runsHere } from "../../../core/providers/connections/test-helpers";
+import { chooseModel, createModelMemory, isWrittenHere, missingNote } from "./model-choice";
 
 const connection = (id: string, name: string, dataRoute: "on_device" | "third_party") =>
   storedConnection(
@@ -20,8 +21,8 @@ const connection = (id: string, name: string, dataRoute: "on_device" | "third_pa
   );
 const cloud = connection("c", "Cloud", "third_party");
 const local = connection("l", "Local", "on_device");
-const both = modelChoices([cloud, local], { c: ["big"], l: ["llama3"] });
-const cloudOnly = modelChoices([cloud], { c: ["big"] });
+const both = modelChoices([cloud, local], { c: runsElsewhere("big"), l: runsHere("llama3") });
+const cloudOnly = modelChoices([cloud], { c: runsElsewhere("big") });
 const llama = { id: "l\nllama3", label: "llama3" };
 
 describe("FR-MDL-06_NFR-SEC_13b_the_chosen_model_never_changes_by_itself", () => {
@@ -45,7 +46,7 @@ describe("FR-MDL-06_NFR-SEC_13b_the_chosen_model_never_changes_by_itself", () =>
   });
 
   it("prefers this machine when two connections have the model that answered", () => {
-    const twins = modelChoices([cloud, local], { c: ["llama3"], l: ["llama3"] });
+    const twins = modelChoices([cloud, local], { c: runsElsewhere("llama3"), l: runsHere("llama3") });
 
     expect(chooseModel(twins, { lastLabel: "llama3" }).choice?.route.connection.id).toBe("l");
   });
@@ -83,15 +84,73 @@ describe("FR-CTX-15_13b_the_choice_is_remembered_per_chat_across_starts", () => 
 
 describe("NFR-SEC_13b_a_chat_answered_on_this_machine_stays_here", () => {
   it("does not take a cloud model of the same name for it", () => {
-    const sameName = modelChoices([cloud], { c: ["llama3"] });
+    const sameName = modelChoices([cloud], { c: runsElsewhere("llama3") });
 
     expect(chooseModel(sameName, { lastLabel: "llama3", isLastLocal: true }).choice).toBeUndefined();
   });
 
   it("asks when nothing tells where the last answer was written", () => {
-    const sameName = modelChoices([cloud], { c: ["llama3"] });
+    const sameName = modelChoices([cloud], { c: runsElsewhere("llama3") });
 
     expect(chooseModel(sameName, { lastLabel: "llama3" })).toEqual({ choice: undefined, missing: "llama3" });
     expect(chooseModel(sameName, { lastLabel: "llama3", isLastLocal: false }).choice).toBeDefined();
+  });
+});
+
+describe("FR-CONN-06_15d_a_model_that_ollama_runs_on_its_servers_in_a_chat", () => {
+  const cloudInOllama = modelChoices([local], { l: [...runsHere("llama3"), ...runsElsewhere("gpt-oss:120b-cloud")] });
+
+  it("stays the model of a chat that remembered it, and is not said to be on this machine", () => {
+    const own = { id: "l\ngpt-oss:120b-cloud", label: "gpt-oss:120b-cloud" };
+
+    const { choice, missing } = chooseModel(cloudInOllama, { own, lastLabel: "llama3" });
+
+    expect(choice).toMatchObject({ id: own.id, route: { dataRoute: "third_party", priceInMicros: null } });
+    expect(missing).toBeUndefined();
+  });
+
+  it("is not taken for a chat whose last model of that name ran here", () => {
+    const moved = modelChoices([local], { l: runsElsewhere("llama3") });
+
+    expect(chooseModel(moved, { lastLabel: "llama3" })).toEqual({ choice: undefined, missing: "llama3" });
+  });
+
+  it.each([
+    [0, undefined],
+    [null, undefined],
+    [12, false],
+  ])("reads a cost of %s as written here: %s", (cost, isHere) => {
+    expect(isWrittenHere(cost)).toBe(isHere);
+  });
+});
+
+describe("FR-CTX-15_15d_77_a_chat_that_came_without_its_model", () => {
+  const openai = modelChoices([cloud], { c: runsElsewhere("gpt-5") });
+
+  it("goes on with the only model of that name when no local connection could have written it", () => {
+    const isLastLocal = isWrittenHere(null, false);
+
+    expect(chooseModel(openai, { lastLabel: "gpt-5", isLastLocal }).choice?.route.model).toBe("gpt-5");
+  });
+
+  it("asks when two connections offer that name", () => {
+    const other = connection("d", "Other", "third_party");
+    const two = modelChoices([cloud, other], { c: runsElsewhere("gpt-5"), d: runsElsewhere("gpt-5") });
+
+    expect(chooseModel(two, { lastLabel: "gpt-5", isLastLocal: false }).choice).toBeUndefined();
+  });
+
+  it.each([
+    [0, false, undefined],
+    [null, true, undefined],
+    [undefined, false, undefined],
+  ])("does not guess from a cost of %s (a local connection: %s)", (cost, hasLocal, isHere) => {
+    expect(isWrittenHere(cost, hasLocal)).toBe(isHere);
+  });
+
+  it("asks to confirm a model that is there and only says unavailable of one that is not", () => {
+    expect(missingNote(openai, { lastLabel: "gpt-5" }, "gpt-5")).toContain("แชตนี้เคยใช้ gpt-5");
+    expect(missingNote(openai, { lastLabel: "gpt-4" }, "gpt-4")).toContain("ใช้ไม่ได้ตอนนี้");
+    expect(missingNote(openai, { own: { id: "x", label: "gpt-5" } }, "gpt-5")).toContain("ใช้ไม่ได้ตอนนี้");
   });
 });

@@ -6,13 +6,14 @@ import { discoverModels } from "../../core/providers/connections/discovery";
 import { testConnection } from "../../core/providers/connections/status";
 import { storedConnection, type ConnectionSummary } from "../../core/providers/connections/stored";
 import { tauriClient, type TauriCore } from "../../core/providers/connections/tauri-client";
+import { askPlaces, type ListedModel } from "../../core/providers/connections/place";
 import type { Connection } from "../../core/providers/connections/types";
 import type { Invoke } from "../../core/secrets";
 import { appLog } from "../app-log";
 import { liveCore } from "../app-source";
 import { createStore } from "../store";
 
-export type Models = { status: "loading" | "failed" } | { status: "ready"; ids: string[] };
+export type Models = { status: "loading" | "failed" } | { status: "ready"; list: ListedModel[] };
 export interface ConnectionsState {
   load: "loading" | "ready" | "failed";
   items: Connection[];
@@ -43,7 +44,8 @@ export function createConnections(core: TauriCore) {
     try {
       const ids = await discoverModels(connection, client);
       connection.discoveredModelCount = ids.length;
-      setModels(id, { status: "ready", ids });
+      const places = await askPlaces(core.invoke, connection, ids, appLog);
+      setModels(id, { status: "ready", list: ids.map((model, i) => ({ id: model, place: places[i] })) });
     } catch (error) {
       appLog.warn("model discovery failed", { name: connection.name, cause: String(error) });
       setModels(id, { status: "failed" });
