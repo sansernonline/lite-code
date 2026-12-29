@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PAGE_GROUPS, RAIL_FOOTER, RAIL_ITEMS, searchPages } from "./nav";
+import { PAGE_CODES, PAGE_GROUPS, RAIL_FOOTER, RAIL_ITEMS, searchPages } from "./nav";
 import { defaultSections, splitPinned, toggleSection } from "./sidebar";
 
 const pageCount = () => PAGE_GROUPS.reduce((n, g) => n + g.pages.length, 0);
@@ -82,5 +82,19 @@ describe("FR-UI-01_TC-UI-043_search_page_not_in_menu_shows_message", () => {
     const result = searchPages("ความจำ", "windows");
 
     expect(result.groups).toEqual([{ title: "สอนและเสริมความสามารถ", pages: [{ id: "memory", label: "ความจำ" }] }]);
+  });
+});
+
+describe("FR-EASE-08_the_codes_are_the_mockups_FRS_table", () => {
+  it.each([
+    ["settings", "FR-UI-03/04 · FR-DATA · FR-EASE-13 · FR-SRV-10"],
+    ["new", "FR-EASE-02/03/04/12"],
+    ["usage", "FR-OBS-02/03"],
+    ["server", "FR-SRV-01/02/05/07"],
+    ["devices", "FR-SRV-06/08"],
+    ["unattended", "FR-SRV-11"],
+    ["notify", "FR-SRV-12"],
+  ])("%s shows %s", (page, code) => {
+    expect(PAGE_CODES[page]).toBe(code);
   });
 });

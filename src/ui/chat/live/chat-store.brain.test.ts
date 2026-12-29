@@ -74,6 +74,23 @@ describe("FR-BRAIN-02_the_step_before_each_turn", () => {
   });
 });
 
+describe("FR-EXEC-16_a_question_stopped_at_the_step_and_sent_again", () => {
+  it("is given to the model once", async () => {
+    const { fake, chats, send, sent, chatId } = setup();
+    fake.brain.outcome = new Promise(() => {});
+    const first = send("หนึ่ง");
+    await vi.waitFor(() => expect(fake.named("brain_run")).toHaveLength(1));
+    chats.stop(chatId(), Date.now() + 1000);
+    await first;
+    fake.brain.outcome = null;
+
+    await chats.send({ chatId: chatId(), text: "หนึ่ง", route }, () => {});
+
+    const { messages } = JSON.parse(sent()) as { messages: { content: string }[] };
+    expect(messages.filter((m) => m.content === "หนึ่ง")).toHaveLength(1);
+  });
+});
+
 describe("FR-BRAIN-09_the_step_never_holds_the_user", () => {
   it("TC-NFR-029_sends_each_of_10_turns_while_the_step_is_skipped", async () => {
     const { fake, send } = setup();

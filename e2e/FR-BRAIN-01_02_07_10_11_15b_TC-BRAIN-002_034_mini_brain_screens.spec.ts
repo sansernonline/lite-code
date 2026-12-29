@@ -27,6 +27,13 @@ async function choose(page: Page, name: string) {
   await page.getByRole("group", { name: "Mini Brain" }).getByRole("button", { name, exact: true }).click();
 }
 const line = (page: Page) => page.locator(".brainline");
+const menuOfOptions = (page: Page) => page.getByRole("dialog", { name: "ตัวเลือกเพิ่มเติม" });
+/** The line lives in the options menu: opened for the check, closed again. */
+async function inMenu(page: Page, check: () => Promise<unknown>) {
+  await options(page).click();
+  await check();
+  await page.keyboard.press("Escape");
+}
 
 const panel = (page: Page) => page.getByRole("complementary", { name: "ภาพรวม" });
 const step = (page: Page) => panel(page).getByRole("region", { name: "Mini Brain" });
@@ -84,13 +91,13 @@ test("FR-BRAIN-10_TC-BRAIN-013_what_has_not_run_says_so", async ({ page }) => {
 test("FR-BRAIN-02_TC-BRAIN-003_off_for_one_chat_leaves_the_others_on", async ({ page }) => {
   await open(page);
   await choose(page, "ปิดแชตนี้");
-  await expect(line(page)).toContainText("Mini Brain ปิด");
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain ปิด"));
   await say(page, "แชตแรก");
   await openTrace(page);
   await expect(step(page)).toHaveCount(0);
 
   await newChat(page);
-  await expect(line(page)).toContainText("Mini Brain เปิด");
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain เปิด"));
   await say(page, "แชตสอง");
 
   await panel(page).getByRole("button", { name: "รายละเอียด" }).click();
@@ -101,7 +108,7 @@ test("FR-BRAIN-02_TC-BRAIN-003_off_for_one_chat_leaves_the_others_on", async ({ 
 test("FR-BRAIN-02_TC-BRAIN-024_off_for_all_chats_and_on_again", async ({ page }) => {
   await open(page);
   await choose(page, "ปิดทั้งระบบ");
-  await expect(line(page)).toContainText("ปิดอยู่ — ข้อความจะถูกส่งตรงถึงโมเดลที่เลือก");
+  await inMenu(page, () => expect(line(page)).toContainText("ปิดอยู่ — ข้อความจะถูกส่งตรงถึงโมเดลที่เลือก"));
   await say(page, "หนึ่ง");
   await newChat(page);
   await say(page, "สอง");
@@ -112,20 +119,20 @@ test("FR-BRAIN-02_TC-BRAIN-024_off_for_all_chats_and_on_again", async ({ page })
   await say(page, "สาม", 2);
 
   await expect(step(page)).toHaveCount(1);
-  await expect(line(page)).toContainText("Mini Brain เปิด");
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain เปิด"));
 });
 
 test("FR-BRAIN-07_TC-BRAIN-009_029_raw_lasts_one_message_and_a_double_press_sends_once", async ({ page }) => {
   await open(page);
   await choose(page, "ส่งดิบครั้งนี้");
-  await expect(line(page)).toContainText("ส่งดิบครั้งนี้");
+  await inMenu(page, () => expect(line(page)).toContainText("ส่งดิบครั้งนี้"));
 
   await input(page).fill("ทดสอบ");
   await send(page).dblclick();
 
   await expect(thread(page).getByText("สวัสดีจากโมเดลจริง")).toHaveCount(1);
   await expect(thread(page).getByText("ทดสอบ", { exact: true })).toHaveCount(1);
-  await expect(line(page)).not.toContainText("ส่งดิบครั้งนี้ —");
+  await inMenu(page, () => expect(line(page)).not.toContainText("ส่งดิบครั้งนี้ —"));
   await openTrace(page);
   await expect(step(page)).toHaveCount(0);
   await say(page, "ถัดไป", 2);
@@ -134,13 +141,15 @@ test("FR-BRAIN-07_TC-BRAIN-009_029_raw_lasts_one_message_and_a_double_press_send
 
 test("FR-BRAIN-01_the_line_under_the_box_says_only_what_happened", async ({ page }) => {
   await open(page);
-  await expect(line(page)).toContainText("แยกแยะเจตนาของข้อความก่อนส่ง");
-  await expect(line(page)).not.toContainText("ในเครื่อง");
+  await inMenu(page, () => expect(line(page)).toContainText("แยกแยะเจตนาของข้อความก่อนส่ง"));
+  await inMenu(page, () => expect(line(page)).not.toContainText("ในเครื่อง"));
 
   await say(page, "แก้บั๊กหน้าล็อกอิน");
 
-  await expect(line(page)).toContainText("แยกแยะเจตนาแล้ว: แก้โค้ด · 41 มิลลิวินาที · ส่งให้ตัวรันในเครื่องนี้ ฿0.00");
-  await expect(line(page)).not.toContainText("คัดบริบท");
+  await inMenu(page, () =>
+    expect(line(page)).toContainText("แยกแยะเจตนาแล้ว: แก้โค้ด · 41 มิลลิวินาที · ส่งให้ตัวรันในเครื่องนี้ ฿0.00"),
+  );
+  await inMenu(page, () => expect(line(page)).not.toContainText("คัดบริบท"));
 });
 
 test("FR-BRAIN-10_TC-BRAIN-032_a_skipped_step_says_why_in_the_trace", async ({ page }) => {
@@ -215,7 +224,7 @@ test("FR-BRAIN-02_the_main_switch_turns_it_off_and_on", async ({ page }) => {
 
   await expect(main_switch).toHaveAttribute("aria-checked", "false");
   await newChat(page);
-  await expect(line(page)).toContainText("Mini Brain ปิด");
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain ปิด"));
 });
 
 test("FR-BRAIN-08_TC-BRAIN-030_a_wrong_time_is_not_saved", async ({ page }) => {
@@ -311,15 +320,26 @@ test("FR-BRAIN-02_NFR-USE_the_whole_menu_stays_in_the_chat_column_at_1024", asyn
 
   const column = (await page.locator(".body.chatbody").boundingBox())!;
   const menu = page.getByRole("dialog", { name: "ตัวเลือกเพิ่มเติม" });
-  const boxes = await menu.getByRole("button").evaluateAll((all) => all.map((b) => b.getBoundingClientRect().toJSON()));
+  // The list scrolls: each button is measured where it is once brought into the menu's view.
+  const boxes = await menu.getByRole("button").evaluateAll((all) =>
+    all.map((b) => {
+      b.scrollIntoView({ block: "nearest" });
+      return b.getBoundingClientRect().toJSON();
+    }),
+  );
 
-  expect(boxes).toHaveLength(5);
+  expect(boxes).toHaveLength(21);
   const isInside = (b: DOMRect) =>
     b.left >= column.x &&
     b.right <= column.x + column.width &&
     b.top >= column.y &&
     b.bottom <= column.y + column.height;
   expect(boxes.filter((b) => !isInside(b))).toEqual([]);
+  const whole = (await menu.boundingBox())!;
+  expect(whole.x).toBeGreaterThanOrEqual(column.x);
+  expect(whole.y).toBeGreaterThanOrEqual(column.y);
+  expect(whole.x + whole.width).toBeLessThanOrEqual(column.x + column.width);
+  expect(whole.y + whole.height).toBeLessThanOrEqual(column.y + column.height);
 });
 
 test("FR-BRAIN-01_the_line_is_not_cut_at_1024", async ({ page }) => {
@@ -328,6 +348,7 @@ test("FR-BRAIN-01_the_line_is_not_cut_at_1024", async ({ page }) => {
   await say(page, "หนึ่ง");
   await page.getByRole("banner").getByRole("button", { name: "แผงภาพรวม" }).click();
 
+  await options(page).click();
   const cut = await line(page)
     .locator(".bt")
     .evaluate((e) => e.scrollWidth - e.clientWidth);
@@ -342,7 +363,7 @@ test("FR-BRAIN-02_a_choice_that_is_not_kept_is_not_shown_and_is_told", async ({ 
   await choose(page, "ปิดทั้งระบบ");
 
   await expect(page.getByRole("alert")).toContainText("ลองเลือกอีกครั้ง");
-  await expect(line(page)).toContainText("Mini Brain เปิด");
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain เปิด"));
   await openPage(page);
   await mainSwitch(page).click();
   await expect(page.getByRole("alert")).toContainText("ลองกดอีกครั้ง");
@@ -358,7 +379,7 @@ test("NFR-REL-05_switching_off_on_the_page_takes_the_notice_away", async ({ page
   await expect(mainSwitch(page)).toHaveAttribute("aria-checked", "false");
   await newChat(page);
 
-  await expect(line(page)).toContainText("Mini Brain ปิด");
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain ปิด"));
   await expect(page.getByText(NOTICE)).toHaveCount(0);
 });
 
@@ -375,8 +396,8 @@ test("FR-BRAIN-10_an_unreachable_runtime_is_not_said_to_have_been_given_the_mess
 test("FR-BRAIN-11_without_the_default_model_the_chat_and_the_page_say_what_to_do", async ({ page }) => {
   await open(page, {}, ["llama3"]);
 
-  await expect(line(page)).toContainText("ไม่พบโมเดลในเครื่องที่ใช้ได้");
-  await expect(dot(page)).not.toHaveClass(/on/);
+  await inMenu(page, () => expect(line(page)).toContainText("ไม่พบโมเดลในเครื่องที่ใช้ได้"));
+  await inMenu(page, () => expect(dot(page)).not.toHaveClass(/on/));
   await openPage(page);
 
   await expect(model(page).locator("option:checked")).not.toContainText("Ministral");
@@ -384,14 +405,14 @@ test("FR-BRAIN-11_without_the_default_model_the_chat_and_the_page_say_what_to_do
   await model(page).selectOption({ label: "llama3 · Ollama · ในเครื่อง" });
   await expect(main(page)).not.toContainText("ไม่พบ Ministral-3-3B");
   await newChat(page);
-  await expect(line(page)).toContainText("แยกแยะเจตนาของข้อความก่อนส่ง");
-  await expect(dot(page)).toHaveClass(/on/);
+  await inMenu(page, () => expect(line(page)).toContainText("แยกแยะเจตนาของข้อความก่อนส่ง"));
+  await inMenu(page, () => expect(dot(page)).toHaveClass(/on/));
 });
 
 test("FR-BRAIN-09_the_cause_of_the_last_failure_is_on_the_page_at_once", async ({ page }) => {
   await open(page, { reason: "http_status" });
   await say(page, "หนึ่ง");
-  await expect(dot(page)).not.toHaveClass(/on/);
+  await inMenu(page, () => expect(dot(page)).not.toHaveClass(/on/));
 
   await openPage(page);
 
@@ -432,7 +453,7 @@ test("FR-BRAIN-02_with_all_off_the_menu_says_so_and_a_chat_choice_shows", async 
 
   await menu.getByRole("button", { name: "ปิดแชตนี้" }).click();
 
-  await expect(line(page)).toContainText("ปิดทั้งระบบ และตั้งปิดแชตนี้ไว้ด้วย");
+  await inMenu(page, () => expect(line(page)).toContainText("ปิดทั้งระบบ และตั้งปิดแชตนี้ไว้ด้วย"));
   await options(page).click();
   await expect(menu.getByRole("button", { name: "ปิดแชตนี้" })).toHaveAttribute("aria-pressed", "true");
   await expect(menu.getByRole("button", { name: "ปิดทั้งระบบ" })).toHaveAttribute("aria-pressed", "true");
@@ -466,7 +487,7 @@ test("FR-EXEC-16_a_message_stopped_at_the_step_is_not_said_to_have_been_sent", a
   await open(page, { reason: "cancelled" });
   await say(page, "หนึ่ง");
 
-  await expect(line(page)).toContainText("คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่ง");
+  await inMenu(page, () => expect(line(page)).toContainText("คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่ง"));
   await openTrace(page);
 
   await expect(step(page)).toContainText("คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่ง");
@@ -502,9 +523,9 @@ test("NFR-REL-05_no_chat_promises_mini_brain_while_the_notice_stands", async ({ 
   await newChat(page);
 
   await expect(page.getByText(NOTICE)).toHaveCount(1);
-  await expect(dot(page)).not.toHaveClass(/on/);
-  await expect(line(page)).not.toContainText("แยกแยะเจตนา");
-  await expect(line(page)).toContainText("Mini Brain ใช้ไม่ได้ตอนนี้");
+  await inMenu(page, () => expect(dot(page)).not.toHaveClass(/on/));
+  await inMenu(page, () => expect(line(page)).not.toContainText("แยกแยะเจตนา"));
+  await inMenu(page, () => expect(line(page)).toContainText("Mini Brain ใช้ไม่ได้ตอนนี้"));
 });
 
 test("NFR-REL-05_off_for_one_chat_hides_the_notice_there_only", async ({ page }) => {
@@ -563,8 +584,8 @@ test("FR-UI-06_the_other_menus_give_the_focus_back_too", async ({ page }) => {
 test("FR-BRAIN-11_a_default_model_on_an_unconfirmed_connection_is_not_ready", async ({ page }) => {
   await open(page, { unconfirmed: ["conn-1"] });
 
-  await expect(line(page)).toContainText("ไม่พบโมเดลในเครื่องที่ใช้ได้");
-  await expect(dot(page)).not.toHaveClass(/on/);
+  await inMenu(page, () => expect(line(page)).toContainText("ไม่พบโมเดลในเครื่องที่ใช้ได้"));
+  await inMenu(page, () => expect(dot(page)).not.toHaveClass(/on/));
   await openPage(page);
 
   await expect(model(page).locator("option:checked")).toHaveText("ยังไม่ได้เลือกโมเดล");
@@ -581,4 +602,53 @@ test("NFR-REL-05_an_outage_is_told_again_after_the_system_was_off", async ({ pag
   await say(page, "สอง", 2);
 
   await expect(page.getByText(NOTICE)).toBeVisible();
+});
+
+test("FR-EXEC-16_a_stop_during_the_step_is_told_in_the_chat_and_can_be_sent_again", async ({ page }) => {
+  const NOT_SENT = "คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่งให้โมเดล";
+  const reopen = async () => {
+    await page.reload();
+    await rail(page).getByRole("button", { name: "หนึ่ง" }).first().click();
+  };
+  const asked = () => thread(page).getByText("หนึ่ง", { exact: true });
+  await open(page);
+  await setConfig(page, { held: ["brain_run"] });
+  await input(page).fill("หนึ่ง");
+  await send(page).click();
+  await expect.poll(async () => await calls(page)).toContain("brain_run");
+  // A stop right after the send is taken for the second press of a double press.
+  await page.waitForTimeout(500);
+
+  await page.getByRole("button", { name: "หยุด", exact: true }).click();
+
+  await expect(thread(page)).toContainText(NOT_SENT);
+  await expect(thread(page)).not.toContainText("หยุดตามที่คุณสั่ง");
+  await expect(menuOfOptions(page)).toHaveCount(0);
+  await reopen();
+  await expect(thread(page)).toContainText(NOT_SENT);
+  await expect(asked()).toHaveCount(1);
+
+  await thread(page).getByRole("button", { name: "ส่งใหม่" }).click();
+
+  await expect(thread(page).getByText("สวัสดีจากโมเดลจริง")).toHaveCount(1);
+  await expect(asked()).toHaveCount(1);
+  await expect(thread(page)).not.toContainText(NOT_SENT);
+  await reopen();
+  await expect(asked()).toHaveCount(1);
+  await expect(thread(page)).not.toContainText(NOT_SENT);
+});
+
+test("FR-EXEC-16_a_stop_after_the_message_left_is_not_told_as_unsent", async ({ page }) => {
+  await open(page);
+  await choose(page, "ปิดทั้งระบบ");
+  await setConfig(page, { held: ["provider_request"] });
+  await input(page).fill("หนึ่ง");
+  await send(page).click();
+  await expect.poll(async () => await calls(page)).toContain("provider_request");
+  await page.waitForTimeout(500);
+
+  await page.getByRole("button", { name: "หยุด", exact: true }).click();
+
+  await expect(thread(page)).toContainText("หยุดตามที่คุณสั่ง");
+  await expect(thread(page)).not.toContainText("ยังไม่ได้ส่งให้โมเดล");
 });

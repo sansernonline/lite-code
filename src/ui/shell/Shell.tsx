@@ -64,6 +64,16 @@ export function Shell({ themeController }: { themeController: ThemeController })
       palette: () => setOverlay("more"),
       keys: () => setOverlay("keys"),
       rail: () => setIsRailMini((m) => !m),
+      // Only the chat has the button. The focus goes there so Tab and Esc work in the list.
+      model: () => {
+        const pick = document.getElementById("model-pick");
+        if (!pick) return;
+        setOverlay("none");
+        pick.focus();
+        // Other menus close on a press outside them, which a scripted click is not.
+        pick.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        pick.click();
+      },
       overview: () => {
         setView("home");
         setOverview(toggleOverview);

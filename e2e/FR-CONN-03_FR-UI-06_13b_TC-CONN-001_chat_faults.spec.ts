@@ -24,7 +24,7 @@ test("FR-MDL-06_13b_a_missing_model_is_not_replaced_and_nothing_is_sent", async 
   await input(page).fill("อีกข้อ");
   await send(page).click();
 
-  await expect(page.getByRole("alert")).toContainText("โมเดลที่เลือกไว้ (llama3) ใช้ไม่ได้ตอนนี้");
+  await expect(page.getByRole("alert")).toContainText("โมเดลที่เลือกไว้ (llama3 · Ollama) ใช้ไม่ได้ตอนนี้");
   await expect(page.getByRole("button", { name: /^โมเดล ตอนนี้/ })).toContainText("ยังไม่มีโมเดล");
   await expect(rail(page).getByRole("button", { name: "การเชื่อมต่อ: Ollama · เชื่อมต่อไม่ได้" })).toBeVisible();
   expect(await calls(page)).not.toContain("turn_begin");

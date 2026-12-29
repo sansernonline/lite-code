@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 export type PickItem = { id: string; label: string; hint?: string; icon?: ReactNode };
 type Props = {
+  /** For a shortcut that opens it. */
+  id?: string;
   name: string;
   current: string;
   items: PickItem[];
@@ -40,7 +42,7 @@ export function usePopup() {
 }
 
 // A chip that opens a small radio menu above it.
-export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props) {
+export function Picker({ id, name, current, items, icon, onPick, isIconOnly }: Props) {
   const { isOpen, setIsOpen, close, box, trigger, onKeyDown } = usePopup();
   const active = items.find((i) => i.id === current) ?? items[0];
 
@@ -48,6 +50,7 @@ export function Picker({ name, current, items, icon, onPick, isIconOnly }: Props
     <div className="cwrap" ref={box} onKeyDown={onKeyDown}>
       <button
         ref={trigger}
+        id={id}
         type="button"
         className="btn ghost ag-pill"
         aria-haspopup="menu"

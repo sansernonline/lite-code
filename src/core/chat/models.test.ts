@@ -60,10 +60,10 @@ describe("FR-CONN-03_13b_models_offered_in_the_chat", () => {
     ]);
   });
 
-  it("names the connection only when there is more than one, and keeps the same id across starts", () => {
+  it("always names the account, and keeps the same id across starts", () => {
     const one = [stored("a", "A", "direct")];
 
-    expect(modelChoices(one, { a: runsElsewhere("m1") })[0].label).toBe("m1");
+    expect(modelChoices(one, { a: runsElsewhere("m1") })[0].label).toBe("m1 · A");
     const two = modelChoices([...one, stored("b", "B", "direct")], { a: runsElsewhere("m1"), b: runsElsewhere("m1") });
     expect(two.map((c) => c.label)).toEqual(["m1 · A", "m1 · B"]);
     expect(modelChoices(one, { a: runsElsewhere("m1") })[0].id).toBe(two[0].id);

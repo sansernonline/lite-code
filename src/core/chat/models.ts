@@ -37,7 +37,8 @@ export function modelChoices(connections: readonly Connection[], listed: Record<
       const modelLabel = [...displayName].slice(0, MAX_LABEL_CHARS).join("");
       return {
         id: `${connection.id}\n${route.upstreamModelId}`,
-        label: connections.length > 1 ? `${modelLabel} · ${connection.name}` : modelLabel,
+        // The account is always named, so the user sees whose route it is (FR-EASE-03).
+        label: `${modelLabel} · ${connection.name}`,
         placeLabel: placeLabel(connection, place),
         route: {
           connection,

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { searchPages, type Os } from "./logic/nav";
 import { THEME_CHOICES } from "../settings/SettingsPage";
 import type { Theme } from "../theme/theme";
+import { setUiMode, uiMode } from "../settings/ui-mode";
 
 type Props = {
   os: Os;
@@ -12,16 +13,27 @@ type Props = {
 };
 
 const THEME_COMMANDS = THEME_CHOICES.map((c) => ({ ...c, text: `ธีม: ${c.label}` }));
+const EXPERT_COMMAND = "สลับโหมดผู้ชำนาญ (แสดงรหัส FR)";
+const toggleExpert = () => setUiMode(uiMode.get().mode === "expert" ? "easy" : "expert");
 
 export function MoreMenu({ os, current, onPick, onTheme, onClose }: Props) {
   const [query, setQuery] = useState("");
   const search = searchPages(query, os);
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const commands = THEME_COMMANDS.filter((c) => words.every((w) => `${c.text} theme`.toLowerCase().includes(w)));
+  const matches = (text: string) => words.every((w) => text.toLowerCase().includes(w));
+  const commands = THEME_COMMANDS.filter((c) => matches(`${c.text} theme`)).map((c) => ({
+    text: c.text,
+    run: () => onTheme(c.id),
+  }));
+  const toggle = () => {
+    toggleExpert();
+    onClose();
+  };
+  if (matches(`${EXPERT_COMMAND} expert โหมด`)) commands.push({ text: EXPERT_COMMAND, run: toggle });
   const { groups } = search;
   const emptyMessage = commands.length ? undefined : search.emptyMessage;
   const first = groups[0]?.pages[0];
-  const onEnter = () => (first ? onPick(first.id) : commands[0] && onTheme(commands[0].id));
+  const onEnter = () => (first ? onPick(first.id) : commands[0]?.run());
 
   return (
     <>
@@ -67,7 +79,7 @@ export function MoreMenu({ os, current, onPick, onTheme, onClose }: Props) {
           <section>
             <h4>คำสั่ง</h4>
             {commands.map((c) => (
-              <button key={c.id} type="button" className="r20-mi" onClick={() => onTheme(c.id)}>
+              <button key={c.text} type="button" className="r20-mi" onClick={c.run}>
                 {c.text}
               </button>
             ))}

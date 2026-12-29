@@ -44,7 +44,7 @@ type Props = {
   onStop?: () => void;
   /** The preview shows what agent and loop modes will say; the app has no engine for them yet. */
   isPreview?: boolean;
-  /** Mini Brain's menu in the message box and its line under it. */
+  /** The options menu in the message box and what stays under it. */
   options?: ReactNode;
   below?: ReactNode;
   inputRef: RefObject<HTMLTextAreaElement | null>;
@@ -108,6 +108,7 @@ export function Composer(p: Props) {
             onPick={(id) => p.onComposer(setMode(p.composer, id as Mode))}
           />
           <Picker
+            id="model-pick"
             name="โมเดล"
             current={p.modelId}
             items={p.models.map((m) => ({ id: m.id, label: m.name, hint: m.hint }))}

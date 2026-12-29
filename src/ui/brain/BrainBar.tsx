@@ -1,8 +1,7 @@
-/** Under and beside the message box (mockup round 23, `OPTQUICK` and `BRAIN`). */
+/** Mini Brain in the options menu, and its error under the message box (mockup round 23, `OPTQUICK` and `BRAIN`). */
 import { useEffect } from "react";
 import { appConnections } from "../connections/connections-store";
 import { formatMoney, type MoneySetting } from "../chat/logic/currency";
-import { usePopup } from "../chat/Picker";
 import { useStore } from "../store";
 import { findModel, type Found } from "./brain-found";
 import { intentText, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
@@ -23,64 +22,50 @@ function chosen({ config, chats, raw }: BrainState, key: string): BrainChoice {
   return raw[key] ? "raw" : "on";
 }
 
-export function BrainOptions({ brain, chatId, onGo }: Props & { onGo: (page: string) => void }) {
+export function BrainQuick({ brain, chatId, money, close }: Props & { money: MoneySetting; close: () => void }) {
   const state = useStore(brain.store);
-  const { isOpen, setIsOpen, close, box, trigger, onKeyDown } = usePopup();
-  useEffect(() => void brain.load(chatId), [brain, chatId]);
+  const connections = useStore(appConnections().store);
   if (!state.config) return null;
   const key = chatId ?? "new";
   const current = chosen(state, key);
   const isChosen = (id: BrainChoice) => id === current || (id === "off" && state.chats[key] === false);
+  const isOn = current === "on" || current === "raw";
+  const found = findModel(state.config, connections);
+  const last = state.last[key];
+  const isWorking = isOn && !state.notice && (last ? !last.reason : found === "found");
   return (
-    <div className="cwrap brainwrap" ref={box} onKeyDown={onKeyDown}>
-      <button
-        ref={trigger}
-        type="button"
-        className="btn ghost ag-pill"
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        aria-label="ตัวเลือกเพิ่มเติม"
-        title="ตัวเลือกเพิ่มเติม"
-        onClick={() => setIsOpen((o) => !o)}
-      >
-        ⋯ ตัวเลือก
-      </button>
-      {isOpen && (
-        <div className="cpop brainpop" role="dialog" aria-label="ตัวเลือกเพิ่มเติม">
-          <h4>ตั้งได้ทันที</h4>
-          <div className="oq">
-            <span className="oql" id="oq-br">
-              Mini Brain
-            </span>
-            <div className="seg" role="group" aria-labelledby="oq-br">
-              {CHOICES.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-pressed={isChosen(c.id)}
-                  // With Mini Brain off for this message there is nothing to skip.
-                  disabled={c.id === "raw" && (current === "off" || current === "allOff")}
-                  onClick={() => {
-                    void brain.choose(chatId, c.id);
-                    close();
-                  }}
-                >
-                  {c.label}
-                </button>
-              ))}
-            </div>
-          </div>
-          <p className="hint">ส่งดิบครั้งนี้: ข้อความถัดไปไม่ผ่าน Mini Brain</p>
-          {!state.config.enabled && <p className="hint">ตอนนี้ปิดทั้งระบบ — กด “เปิด” คือเปิดทั้งระบบและเปิดแชตนี้</p>}
-          <button type="button" className="ag-mi" onClick={() => onGo("brain")}>
-            <span>
-              <b>ตั้งค่า Mini Brain</b>
-              <small>โมเดล เวลารอ และหน้าที่ของ Mini Brain</small>
-            </span>
-          </button>
+    <>
+      <h4>ตั้งได้ทันที</h4>
+      <div className="oq">
+        <span className="oql" id="oq-br">
+          Mini Brain
+        </span>
+        <div className="seg" role="group" aria-labelledby="oq-br">
+          {CHOICES.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              aria-pressed={isChosen(c.id)}
+              // With Mini Brain off for this message there is nothing to skip.
+              disabled={c.id === "raw" && (current === "off" || current === "allOff")}
+              onClick={() => {
+                void brain.choose(chatId, c.id);
+                close();
+              }}
+            >
+              {c.label}
+            </button>
+          ))}
         </div>
-      )}
-    </div>
+      </div>
+      <div className="brainline">
+        <span className={isWorking ? "bdot on" : "bdot"} aria-hidden="true" />
+        <b>Mini Brain {isOn ? "เปิด" : "ปิด"}</b>
+        <span className="bt">{lineText(state, key, found, money)}</span>
+      </div>
+      <p className="hint">ส่งดิบครั้งนี้: ข้อความถัดไปไม่ผ่าน Mini Brain</p>
+      {!state.config.enabled && <p className="hint">ตอนนี้ปิดทั้งระบบ — กด “เปิด” คือเปิดทั้งระบบและเปิดแชตนี้</p>}
+    </>
   );
 }
 
@@ -103,29 +88,13 @@ function lineText(state: BrainState, key: string, found: Found, money: MoneySett
   return found === "looking" ? "กำลังหาโมเดลในเครื่อง…" : "แยกแยะเจตนาของข้อความก่อนส่ง";
 }
 
-export function BrainLine({ brain, chatId, money }: Props & { money: MoneySetting }) {
-  const state = useStore(brain.store);
-  const connections = useStore(appConnections().store);
-  if (!state.config) return null;
-  const key = chatId ?? "new";
-  const current = chosen(state, key);
-  const isOn = current === "on" || current === "raw";
-  const found = findModel(state.config, connections);
-  const last = state.last[key];
-  const isWorking = isOn && !state.notice && (last ? !last.reason : found === "found");
-  return (
-    <>
-      <div className="brainline">
-        <span className={isWorking ? "bdot on" : "bdot"} aria-hidden="true" />
-        <b>Mini Brain {isOn ? "เปิด" : "ปิด"}</b>
-        <span className="bt">{lineText(state, key, found, money)}</span>
-        <span className="hint">ปิด/ส่งดิบ: ตัวเลือก</span>
-      </div>
-      {state.errors[key] && (
-        <p className="note warm cnote" role="alert">
-          {state.errors[key]}
-        </p>
-      )}
-    </>
-  );
+/** Stays in sight with the menu closed. */
+export function BrainError({ brain, chatId }: Props) {
+  useEffect(() => void brain.load(chatId), [brain, chatId]);
+  const error = useStore(brain.store).errors[chatId ?? "new"];
+  return error ? (
+    <p className="note warm cnote" role="alert">
+      {error}
+    </p>
+  ) : null;
 }

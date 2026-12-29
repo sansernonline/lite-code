@@ -1,5 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { pageLabel, tabsLabel, tabsOf } from "./logic/nav";
+import { PAGE_CODES, pageLabel, tabsLabel, tabsOf } from "./logic/nav";
+import { uiMode } from "../settings/ui-mode";
+import { useStore } from "../store";
 
 type Props = {
   page: string;
@@ -14,6 +16,7 @@ let chosenTab = "";
 
 export function PageHead({ page, sub, onGo, children }: Props) {
   const tabs = tabsOf(page);
+  const code = useStore(uiMode).mode === "expert" ? PAGE_CODES[page] : undefined;
   const selected = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (chosenTab === page) selected.current?.focus();
@@ -35,7 +38,15 @@ export function PageHead({ page, sub, onGo, children }: Props) {
       <div className="pgrow">
         <div>
           <h2 className="pgtitle">{pageLabel(page)}</h2>
-          <p className="crumb">{sub}</p>
+          <p className="crumb">
+            {sub}
+            {code && (
+              <>
+                {" "}
+                <span className="fr">{code}</span>
+              </>
+            )}
+          </p>
         </div>
         {children && <div className="acts">{children}</div>}
       </div>

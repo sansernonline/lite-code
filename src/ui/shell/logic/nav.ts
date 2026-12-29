@@ -84,6 +84,48 @@ export const PAGE_GROUPS: PageGroup[] = [
 
 export const pageLabel = (id: string) => PAGE_GROUPS.flatMap((g) => g.pages).find((p) => p.id === id)?.label ?? id;
 
+// The requirement codes of the mockup's pages (its `FRS` table), shown beside the description in expert mode.
+export const PAGE_CODES: Record<string, string> = {
+  new: "FR-EASE-02/03/04/12",
+  compare: "FR-UI-05 · FR-UI-15",
+  build: "FR-LOOP · FR-ORCH · FR-UI-12",
+  run: "FR-EASE-05 · FR-STAT",
+  ask: "FR-STAT-08 · FR-EASE-06",
+  dag: "FR-DAG",
+  swarm: "FR-ORCH · FR-VCS-05",
+  loops: "FR-LOOP",
+  activity: "FR-OBS-09 · FR-SRV-15",
+  out: "FR-EVID",
+  xevid: "FR-EVID",
+  vcs: "FR-VCS",
+  lib: "FR-WF · FR-AGT · FR-SKL",
+  agents: "FR-AGT",
+  wf: "FR-WF",
+  skills: "FR-SKL",
+  hooks: "FR-HOOK",
+  tools: "FR-TOOL",
+  memory: "FR-MEM",
+  acct: "FR-ACCT · FR-QUOTA · FR-CONN",
+  conn: "FR-CONN",
+  models: "FR-MDL",
+  xacct: "FR-ACCT",
+  quota: "FR-QUOTA",
+  ext: "FR-EXT",
+  safe: "FR-EXEC · FR-SBX · FR-FS · FR-DATA",
+  policy: "FR-EXEC · FR-SBX",
+  files: "FR-FS",
+  audit: "FR-FS-16",
+  hist: "FR-OBS · FR-STAT-12",
+  usage: "FR-OBS-02/03",
+  server: "FR-SRV-01/02/05/07",
+  devices: "FR-SRV-06/08",
+  unattended: "FR-SRV-11",
+  notify: "FR-SRV-12",
+  settings: "FR-UI-03/04 · FR-DATA · FR-EASE-13 · FR-SRV-10",
+  brain: "FR-BRAIN",
+  legend: "FR-STAT-01…12",
+};
+
 // The tabs of the mockup's page groups.
 const TAB_GROUPS = [
   ["run", "ask", "dag", "swarm", "loops", "activity"],

@@ -9,6 +9,7 @@ import type { LiveAnswer } from "./chat-store";
 type Answer = Extract<ChatMessage, { kind: "ai" }>;
 
 const STOPPED = "หยุดตามที่คุณสั่ง — เก็บส่วนที่ได้ไว้ให้";
+const NOT_SENT = "คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่งให้โมเดล";
 const INTERRUPTED = "แอปปิดระหว่างรับคำตอบ — เก็บส่วนที่ได้ไว้ให้";
 const FAILED = "คำตอบไม่สำเร็จ — ลองใหม่ หรือเลือกโมเดลอื่น";
 
@@ -40,6 +41,19 @@ function reason({ errorCode }: StoredMessage, hasText: boolean): string {
   return FAILED;
 }
 
+/** A request that left has a usage record, so a stopped turn with nothing at all never reached the model. */
+const isUnsent = (m: StoredMessage) =>
+  m.role === "assistant" && m.turnStatus === "cancelled" && !m.usage && blocksOf(m).length === 0;
+
+/** Without the unsent tries of a question that was then asked again, so it is there once. */
+export const withoutResent = (rows: readonly StoredMessage[]) =>
+  rows.reduce<StoredMessage[]>((kept, message) => {
+    const [question, stopped] = kept.slice(-2);
+    const isAgain =
+      message.role === "user" && question?.role === "user" && isUnsent(stopped) && textOf(question) === textOf(message);
+    return [...(isAgain ? kept.slice(0, -2) : kept), message];
+  }, []);
+
 function outcome(
   message: StoredMessage,
   text: string,
@@ -54,7 +68,12 @@ function outcome(
     if (!notice) return { status: "complete" };
     return { status: "complete", notice, retryLabel: isEmpty ? retry : null };
   }
-  if (message.turnStatus === "cancelled") return { status: "stopped", notice: STOPPED, retryLabel: null };
+  if (message.turnStatus === "cancelled") {
+    // Not after a tool ran: those turns did reach the model.
+    if (isUnsent(message) && !canGoOn)
+      return { status: "stopped", notice: NOT_SENT, retryLabel: isLast ? "ส่งใหม่" : null };
+    return { status: "stopped", notice: STOPPED, retryLabel: null };
+  }
   if (!text) return { status: "failed", notice: reason(message, false), retryLabel: retry };
   return { status: "stream_dropped", notice: reason(message, true), retryLabel: retry };
 }
@@ -136,7 +155,7 @@ export function turnsOf(rows: readonly StoredMessage[]) {
 }
 
 export function threadView(rows: readonly StoredMessage[], live: LiveAnswer | null): ChatMessage[] {
-  const turns = turnsOf(rows);
+  const turns = turnsOf(withoutResent(rows));
   const stored = turns.map((turn, i): ChatMessage => {
     const [first] = turn;
     if (first.role === "user") return { id: first.id, kind: "me", time: clock(first.createdAt), text: textOf(first) };

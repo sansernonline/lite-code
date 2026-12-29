@@ -59,7 +59,7 @@ test("FR-CONN-06_15d_a_chat_keeps_its_model_when_it_turns_out_to_be_remote", asy
 
   await rail(page).getByRole("button", { name: "จำโมเดลไว้" }).click();
 
-  await expect(modelButton(page)).toHaveText("mine");
+  await expect(modelButton(page)).toHaveText("mine · Ollama");
   await modelButton(page).click();
   await expect(item(page, "mine")).toHaveAttribute("aria-checked", "true");
   await expect(item(page, "mine")).toContainText(CLOUD_LABEL);

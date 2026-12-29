@@ -32,12 +32,24 @@ export interface ChatRoute {
   priceOutMicros: number | null;
 }
 
+/** Who chose the model of a turn; `carried` is the user's last pick, taken along by the app. */
+export type Chooser = "user" | "carried" | "system";
+
+const ROUTING_RULES: Record<Chooser, string> = {
+  user: "คุณเลือกโมเดลเอง",
+  carried: "ระบบเลือกให้: ใช้โมเดลที่คุณเลือกไว้ล่าสุด",
+  system: "ระบบเลือกโมเดลให้",
+};
+// A choice kept by an earlier version does not say who made it.
+const CHOOSER_UNKNOWN = "ไม่ได้บันทึกว่าใครเลือกโมเดล";
+
 export interface TurnInput {
   conversationId: string;
   turnId: string;
   /** The conversation so far, in order, ending with the question. */
   messages: CanonicalMessage[];
   route: ChatRoute;
+  chosenBy?: Chooser;
   signal: AbortSignal;
   /** The text of a cut answer to continue; `messages` then ends before it. */
   partial?: string;
@@ -66,12 +78,12 @@ const TOOLS_NOT_READ = "อ่านรายการเครื่องม�
 // simple: 4 characters per token, as `estimateTokens`; the trace shows it as the context's size.
 const CHARS_PER_TOKEN = 4;
 
-function plan({ turnId, messages, route, signal }: TurnInput) {
+function plan({ turnId, messages, route, chosenBy, signal }: TurnInput) {
   const request: CanonicalRequest = { messages, params: {} };
   const tokens = Math.ceil(JSON.stringify(messages.map((m) => m.blocks)).length / CHARS_PER_TOKEN);
   return {
     turnId,
-    routingRule: "คุณเลือกโมเดลเอง",
+    routingRule: chosenBy ? ROUTING_RULES[chosenBy] : CHOOSER_UNKNOWN,
     destination: `${new URL(route.connection.baseUrl).host} · ${route.connection.name}`,
     context: [{ category: "history" as const, tokens, itemCount: messages.length }],
     masking: [],

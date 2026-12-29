@@ -1,7 +1,7 @@
 /** The app's chats: what is stored, and what is arriving right now. */
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, StoredMessage } from "../../../core/chat/history";
-import { runTurn, type ChatRoute } from "../../../core/chat/turn";
+import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
@@ -14,7 +14,7 @@ import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
-import { hasSomethingToKeep, turnsOf } from "./thread-view";
+import { hasSomethingToKeep, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
 
 export interface LiveAnswer {
@@ -52,6 +52,7 @@ export interface SendInput {
   chatId: string | null;
   text: string;
   route: ChatRoute;
+  chosenBy?: Chooser;
   /** Continue the cut answer at the end of the chat. */
   isResume?: boolean;
   /** "ส่งดิบ" for this message. */
@@ -263,7 +264,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   }
 
   async function deliver(input: SendInput, onCreated: (id: string) => void) {
-    const { chatId, route, isResume, isDirect } = input;
+    const { chatId, route, chosenBy, isResume, isDirect } = input;
     const before = chatId ? store.get().threads[chatId] : EMPTY;
     if (before?.load !== "ready" || before.live) return;
     if (starting) {
@@ -302,8 +303,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       {
         conversationId: id,
         turnId,
-        messages: (cut ? earlier : [...earlier, question]).map(toCanonical),
+        messages: (cut ? earlier : withoutResent([...earlier, question])).map(toCanonical),
         route,
+        chosenBy,
         signal: controller.signal,
         partial: cut && textOf(cut),
         isDirect: isDirect || isRaw || !isSwitchKept,

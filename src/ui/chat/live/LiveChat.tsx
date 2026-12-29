@@ -1,10 +1,11 @@
 /** The app: stored chats and real models. */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrainLine, BrainOptions } from "../../brain/BrainBar";
+import { BrainError, BrainQuick } from "../../brain/BrainBar";
 import { BrainNotice } from "../../brain/BrainNotice";
 import { useStore } from "../../store";
 import type { ChatPageProps } from "../ChatPage";
 import { ChatView } from "../ChatView";
+import { OptionsMenu } from "../OptionsMenu";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
@@ -89,7 +90,8 @@ export function LiveChat(props: ChatPageProps) {
     if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
     setNotice("");
     models.remember(chatId);
-    void chats.send({ chatId, text, route: models.choice.route, isResume }, (id) => {
+    const { route } = models.choice;
+    void chats.send({ chatId, text, route, chosenBy: models.chosenBy, isResume }, (id) => {
       models.remember(id);
       if (shownKey !== key) return;
       chats.takeDraft(id);
@@ -174,8 +176,13 @@ export function LiveChat(props: ChatPageProps) {
         onSend: () => send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
         isPreview: false,
-        options: <BrainOptions brain={chats.brain} chatId={chatId} onGo={onGo} />,
-        below: <BrainLine brain={chats.brain} chatId={chatId} money={money} />,
+        options: (
+          <OptionsMenu
+            quick={(close) => <BrainQuick brain={chats.brain} chatId={chatId} money={money} close={close} />}
+            onGo={onGo}
+          />
+        ),
+        below: <BrainError brain={chats.brain} chatId={chatId} />,
         inputRef,
       }}
     />

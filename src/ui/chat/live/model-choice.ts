@@ -1,10 +1,14 @@
 /** Which model a chat goes to. It never moves to another one by itself (NFR-SEC). */
 import type { ModelChoice } from "../../../core/chat/models";
+import type { Chooser } from "../../../core/chat/turn";
 import { createStore } from "../../store";
 
 export interface Remembered {
   id: string;
   label: string;
+  by?: Chooser;
+  /** Picked on the new chat screen and not sent yet. */
+  isNext?: boolean;
 }
 
 interface Known {
@@ -49,6 +53,14 @@ export function missingNote(choices: readonly ModelChoice[], { own, lastLabel }:
     : `โมเดลที่เลือกไว้ (${missing}) ใช้ไม่ได้ตอนนี้ — เปิดปลายทางของมันแล้วกดลองอีกครั้ง หรือเลือกโมเดลอื่นที่ปุ่มโมเดล`;
 }
 
+/** Who chose what `chooseModel` returns; `undefined` for a choice kept without that. */
+export function chooserOf({ own, picked, lastLabel }: Known, isNewChat: boolean): Chooser | undefined {
+  if (own) return own.by;
+  if (lastLabel || !picked) return "system";
+  if (picked.by !== "user") return picked.by;
+  return isNewChat && picked.isNext ? "user" : "carried";
+}
+
 const LAST_KEY = "ui.model";
 const CHATS_KEY = "ui.chatModels";
 // As many as the chat list shows.
@@ -69,6 +81,12 @@ export function createModelMemory(storage: Pick<Storage, "getItem" | "setItem">)
     const stored = parse(storage.getItem(CHATS_KEY));
     return new Map(Array.isArray(stored) ? (stored as [string, Remembered][]) : []);
   };
+  const keep = (chatId: string, value: Remembered) => {
+    const all = chats();
+    all.delete(chatId);
+    all.set(chatId, value);
+    storage.setItem(CHATS_KEY, JSON.stringify([...all].slice(-MAX_CHATS)));
+  };
   return {
     of: (chatId: string) => {
       const value = chats().get(chatId);
@@ -78,13 +96,17 @@ export function createModelMemory(storage: Pick<Storage, "getItem" | "setItem">)
       const value = parse(storage.getItem(LAST_KEY));
       return isRemembered(value) ? value : undefined;
     },
-    remember(chatId: string | null, { id, label }: Remembered) {
-      storage.setItem(LAST_KEY, JSON.stringify({ id, label }));
-      if (!chatId) return;
-      const all = chats();
-      all.delete(chatId);
-      all.set(chatId, { id, label });
-      storage.setItem(CHATS_KEY, JSON.stringify([...all].slice(-MAX_CHATS)));
+    /** A pick by the user, the only thing that changes the last pick. */
+    remember(chatId: string | null, { id, label }: Remembered, by?: Chooser) {
+      const isNext = (!chatId && by === "user") || undefined;
+      storage.setItem(LAST_KEY, JSON.stringify({ id, label, by, isNext }));
+      if (chatId) keep(chatId, { id, label, by });
+    },
+    sent: (chatId: string, { id, label }: Remembered, by?: Chooser) => keep(chatId, { id, label, by }),
+    /** The new chat screen's pick went out with its first message. */
+    used() {
+      const value = parse(storage.getItem(LAST_KEY));
+      if (isRemembered(value)) storage.setItem(LAST_KEY, JSON.stringify({ ...value, isNext: undefined }));
     },
   };
 }

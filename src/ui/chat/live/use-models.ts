@@ -3,7 +3,7 @@ import type { StoredMessage } from "../../../core/chat/history";
 import { modelChoices } from "../../../core/chat/models";
 import { appConnections, type Models } from "../../connections/connections-store";
 import { useStore } from "../../store";
-import { activeModel, chooseModel, createModelMemory, isWrittenHere, missingNote } from "./model-choice";
+import { activeModel, chooseModel, chooserOf, createModelMemory, isWrittenHere, missingNote } from "./model-choice";
 
 /** The models of every connection and the one this chat goes to, remembered across starts. */
 export function useModels(chatId: string | null, rows: readonly StoredMessage[] | undefined) {
@@ -26,13 +26,23 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
     isLastLocal: isWrittenHere(answered?.usage?.costUsdMicros),
   };
   const { choice, missing } = chooseModel(choices, known);
+  const chosenBy = chooserOf(known, !chatId);
   const connectionId = choice?.route.connection.id ?? (own ?? picked)?.id.split("\n")[0];
   useEffect(() => activeModel.set({ connectionId }), [connectionId]);
 
-  const remember = (id: string | null, modelId = choice?.id) => {
-    const model = choices.find((c) => c.id === modelId);
+  const found = (modelId: string | undefined) => choices.find((c) => c.id === modelId);
+  const pick = (modelId: string) => {
+    const model = found(modelId);
     if (!model) return;
-    memory.remember(id, model);
+    memory.remember(chatId, model, "user");
+    setPickCount((n) => n + 1);
+  };
+  /** At each send, for the chat it goes to; `chatId` is still `null` on the first one of a new chat. */
+  const remember = (id: string | null) => {
+    const model = found(choice?.id);
+    if (!id || !model) return;
+    memory.sent(id, model, chosenBy);
+    if (!chatId) memory.used();
     setPickCount((n) => n + 1);
   };
   const having = (status: Models["status"]) => state.items.filter((c) => state.models[c.id]?.status === status);
@@ -43,7 +53,8 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
     choice,
     missing,
     missingNote: missing && missingNote(choices, known, missing),
-    pick: (modelId: string) => remember(chatId, modelId),
+    chosenBy,
+    pick,
     remember,
     searching: having("loading"),
     failed: having("failed"),

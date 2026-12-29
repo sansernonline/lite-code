@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { modelChoices } from "../../../core/chat/models";
 import { storedConnection } from "../../../core/providers/connections/stored";
 import { runsElsewhere, runsHere } from "../../../core/providers/connections/test-helpers";
-import { chooseModel, createModelMemory, isWrittenHere, missingNote } from "./model-choice";
+import { chooseModel, chooserOf, createModelMemory, isWrittenHere, missingNote } from "./model-choice";
 
 const connection = (id: string, name: string, dataRoute: "on_device" | "third_party") =>
   storedConnection(
@@ -154,5 +154,77 @@ describe("FR-CTX-15_15d_77_a_chat_that_came_without_its_model", () => {
     expect(missingNote(openai, { lastLabel: "gpt-5" }, "gpt-5")).toContain("แชตนี้เคยใช้ gpt-5");
     expect(missingNote(openai, { lastLabel: "gpt-4" }, "gpt-4")).toContain("ใช้ไม่ได้ตอนนี้");
     expect(missingNote(openai, { own: { id: "x", label: "gpt-5" } }, "gpt-5")).toContain("ใช้ไม่ได้ตอนนี้");
+  });
+});
+
+describe("FR-EASE-03_who_chose_the_model", () => {
+  const byUser = { ...llama, by: "user" as const };
+
+  it("says the user for a pick in the chat, also after a restart", () => {
+    const disk = new Map<string, string>();
+    const storage = { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v) };
+    createModelMemory(storage).remember("chat-1", llama, "user");
+
+    expect(chooserOf({ own: createModelMemory(storage).of("chat-1") }, false)).toBe("user");
+  });
+
+  it("says the user for a pick on the new chat screen that was not sent yet", () => {
+    const disk = new Map<string, string>();
+    const storage = { getItem: (k: string) => disk.get(k) ?? null, setItem: (k: string, v: string) => disk.set(k, v) };
+    createModelMemory(storage).remember(null, llama, "user");
+
+    expect(chooserOf({ picked: createModelMemory(storage).last() }, true)).toBe("user");
+  });
+
+  it("says carried over when the last pick was of another chat", () => {
+    expect(chooserOf({ picked: byUser }, true)).toBe("carried");
+  });
+
+  it("says the system when nobody picked", () => {
+    expect(chooserOf({}, true)).toBe("system");
+    expect(chooserOf({ picked: { ...llama, by: "system" } }, true)).toBe("system");
+    expect(chooserOf({ lastLabel: "llama3", picked: byUser }, false)).toBe("system");
+  });
+
+  it("says nothing for a choice kept before this was recorded", () => {
+    expect(chooserOf({ own: llama }, false)).toBeUndefined();
+    expect(chooserOf({ picked: llama }, true)).toBeUndefined();
+  });
+});
+
+describe("FR-EASE-03_only_a_pick_changes_the_last_pick", () => {
+  const big = { id: "c\nbig", label: "big" };
+  const memoryOf = () => {
+    const disk = new Map<string, string>();
+    return createModelMemory({ getItem: (k) => disk.get(k) ?? null, setItem: (k, v) => void disk.set(k, v) });
+  };
+
+  it("is not overwritten by a send in an earlier chat", () => {
+    const memory = memoryOf();
+    memory.remember("chat-1", llama, "user");
+    memory.remember("chat-2", big, "user");
+
+    memory.sent("chat-1", llama, "user");
+
+    expect(memory.last()?.id).toBe(big.id);
+  });
+
+  it("keeps a pick of the new chat screen that was not sent yet", () => {
+    const memory = memoryOf();
+    memory.remember(null, big, "user");
+
+    memory.sent("chat-1", llama, "system");
+
+    expect(chooserOf({ picked: memory.last() }, true)).toBe("user");
+    expect(memory.last()?.id).toBe(big.id);
+  });
+
+  it("is carried over once the new chat was sent", () => {
+    const memory = memoryOf();
+    memory.remember(null, big, "user");
+
+    memory.used();
+
+    expect(chooserOf({ picked: memory.last() }, true)).toBe("carried");
   });
 });

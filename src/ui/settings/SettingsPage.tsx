@@ -3,6 +3,8 @@ import { DataCard } from "../obs/DataCard";
 import { PageHead } from "../shell/PageHead";
 import { fxNote, parseFxRate, type Currency, type MoneySetting } from "../chat/logic/currency";
 import type { Theme } from "../theme/theme";
+import { useStore } from "../store";
+import { setUiMode, uiMode, type UiMode } from "./ui-mode";
 
 export const THEME_CHOICES: { id: Theme; label: string }[] = [
   { id: "light", label: "สว่าง" },
@@ -45,6 +47,7 @@ type Props = {
 export function SettingsPage({ theme, money, onTheme, onMoney, onGo }: Props) {
   const [draft, setDraft] = useState(String(money.fxRate));
   const [error, setError] = useState("");
+  const { mode } = useStore(uiMode);
 
   const commitRate = () => {
     const fxRate = parseFxRate(draft);
@@ -67,6 +70,16 @@ export function SettingsPage({ theme, money, onTheme, onMoney, onGo }: Props) {
               <p className="hint">
                 “ตามระบบ” เป็นค่าเริ่มต้น · ตามธีมของ Windows / macOS / Ubuntu · สลับด่วนด้วย Ctrl K แล้วพิมพ์ “ธีม” ·
                 จำค่าที่เลือกไว้
+              </p>
+            </div>
+            <div className="fld">
+              <label htmlFor="ui-mode">ระดับรายละเอียด</label>
+              <select id="ui-mode" className="inp" value={mode} onChange={(e) => setUiMode(e.target.value as UiMode)}>
+                <option value="easy">โหมดง่าย — ซ่อนรหัสอ้างอิง</option>
+                <option value="expert">โหมดผู้ชำนาญ — แสดงรหัสความต้องการ (FR) ข้างคำอธิบาย</option>
+              </select>
+              <p className="hint">
+                เมนูและแท็บเหมือนกันทั้งสองโหมด ไม่มีหน้าไหนถูกซ่อน · สลับด่วนด้วย Ctrl K แล้วพิมพ์ “ผู้ชำนาญ”
               </p>
             </div>
           </div>

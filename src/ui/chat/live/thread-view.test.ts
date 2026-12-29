@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StoredMessage } from "../../../core/chat/history";
 import { messageStats } from "../logic/message-stats";
-import { threadView } from "./thread-view";
+import { threadView, withoutResent } from "./thread-view";
 
 const answer = (patch: Partial<StoredMessage>): StoredMessage => ({
   id: "a",
@@ -59,5 +59,37 @@ describe("FR-TOOL-06_a_call_without_a_result", () => {
     const message = only({ contentJson, turnStatus, status: "complete", errorCode: null });
 
     expect(message.calls?.map((call) => call.state)).toEqual([state]);
+  });
+});
+
+describe("FR-EXEC-16_a_stop_before_the_model_was_asked", () => {
+  const NOT_SENT = "คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่งให้โมเดล";
+  const unsent = { contentJson: "[]", turnStatus: "cancelled" as const, errorCode: null };
+
+  it("says so and offers to send again", () => {
+    expect(only(unsent)).toMatchObject({ status: "stopped", notice: NOT_SENT, retryLabel: "ส่งใหม่" });
+  });
+
+  it("does not say so of an answer whose request left, which has a usage record", () => {
+    const usage = { tokensIn: 1, tokensOut: 0, estimated: true, costUsdMicros: 0, ttftMs: null, totalMs: 1 };
+
+    expect(only({ ...unsent, usage }).kind).toBe("ai");
+    expect(only({ ...unsent, usage })).not.toMatchObject({ notice: NOT_SENT });
+  });
+
+  const question = (id: string, text: string) =>
+    answer({ id, role: "user", origin: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
+
+  it("shows the question once after it was sent again", () => {
+    const rows = [question("q1", "หนึ่ง"), answer({ ...unsent, id: "a1" }), question("q2", "หนึ่ง")];
+
+    expect(withoutResent(rows).map((m) => m.id)).toEqual(["q2"]);
+    expect(threadView(rows, null).filter((m) => m.kind === "me")).toHaveLength(1);
+  });
+
+  it("keeps an unsent question when another one follows it", () => {
+    const rows = [question("q1", "หนึ่ง"), answer({ ...unsent, id: "a1" }), question("q2", "สอง")];
+
+    expect(withoutResent(rows)).toHaveLength(3);
   });
 });
