@@ -99,15 +99,24 @@ export function createConnections(core: TauriCore) {
   /** Nothing of the connection being tested is kept, its key included. */
   const cancelAdd = () => adding?.abort();
 
+  /** A connection's status changed outside this store. */
+  const refresh = () => store.set((s) => ({ items: [...s.items] }));
+
+  /** Only the status: the models stay as they are listed. */
+  async function recheck(connection: Connection) {
+    const { status, detail } = await testConnection(connection, { client });
+    connection.status = status;
+    refresh();
+    return { status, detail };
+  }
+
   async function retest(id: string) {
     const connection = byId(id)!;
     store.set({ testingId: id });
     try {
-      const { status, detail } = await testConnection(connection, { client });
-      connection.status = status;
+      const { status, detail } = await recheck(connection);
       const isOk = status === "ready" || status === "quota_low";
       if (isOk) await core.invoke("connection_confirm", { connectionId: id, status });
-      store.set((s) => ({ items: [...s.items] }));
       if (isOk) void discover(id);
       return { isOk, message: isOk ? `${connection.name} ต่อได้` : `${connection.name}: ${detail}` };
     } catch (error) {
@@ -124,7 +133,7 @@ export function createConnections(core: TauriCore) {
     store.set((s) => ({ items: s.items.filter((c) => c.id !== id) }));
   }
 
-  return { store, load, add, cancelAdd, discover, retest, remove };
+  return { store, load, add, cancelAdd, discover, recheck, refresh, retest, remove };
 }
 
 let app: ReturnType<typeof createConnections> | undefined;

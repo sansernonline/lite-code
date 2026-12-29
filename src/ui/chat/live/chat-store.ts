@@ -268,8 +268,15 @@ export function retryOf(rows: readonly StoredMessage[], id: string) {
   return isContinuation ? { text: "", isResume: true } : { text: textOf(question), isResume: false };
 }
 
-/** `reread` reads a connection's models again, when one of them no longer runs where the list says. */
-export function createChats(core: TauriCore, reread: (connectionId: string) => void = () => {}) {
+/**
+ * `reread` reads a connection's models again, when one of them no longer runs where the list says;
+ * `onStatus` is told when a call changed what is known of a connection.
+ */
+export function createChats(
+  core: TauriCore,
+  reread: (connectionId: string) => void = () => {},
+  onStatus: () => void = () => {},
+) {
   const store = createStore<ChatsState>({
     list: { load: "loading", items: [] },
     threads: {},
@@ -557,6 +564,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const approved = isApproved ? before.plans.find((plan) => plan.id === job.planId) : undefined;
     const goAhead = isApproval ? messageId : approved?.runQuestionId;
     const at = messages.findIndex((m) => m.id === goAhead);
+    const statusBefore = route.connection.status;
     const result = await runTurn(
       {
         conversationId: id,
@@ -586,6 +594,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       },
     );
     running.delete(id);
+    if (route.connection.status !== statusBefore) onStatus();
     if (!result.isSent && isApproval) unbegun.set(job.planId, { turnId, modelLabel: route.modelLabel });
     const turnIds = { chatId: id, turnId, questionId: messageId };
     const ending = await settle(turnIds, result, route.modelLabel, controller.signal.aborted);
@@ -761,6 +770,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     deletePlanComment,
     setDraft,
     setMode: (key: string, mode: Mode) => store.set((s) => ({ modes: { ...s.modes, [key]: mode } })),
+    setNotice,
     clearNotice: (key: string) => setNotice(key, ""),
     takeDraft,
     reload,
@@ -770,4 +780,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
 
 let app: ReturnType<typeof createChats> | undefined;
 /** Only for the app (`liveCore()` not null). */
-export const appChats = () => (app ??= createChats(liveCore()!, (id) => void appConnections().discover(id)));
+export const appChats = () =>
+  (app ??= createChats(
+    liveCore()!,
+    (id) => void appConnections().discover(id),
+    () => appConnections().refresh(),
+  ));

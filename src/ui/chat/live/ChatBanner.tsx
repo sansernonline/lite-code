@@ -40,6 +40,7 @@ export function ChatBanner({ models, threadLoad, missingNote, onSaveAgain, onReo
       )}
       {onSaveAgain && <Note text="มีคำตอบที่ยังไม่ได้บันทึก" action="บันทึกอีกครั้ง" onAction={onSaveAgain} />}
       {missingNote && <Note text={missingNote} />}
+      {models.checking && <p className="hint">กำลังตรวจว่า {models.checking} พร้อมใช้หรือไม่…</p>}
       {load === "loading" && <p className="hint">กำลังอ่านการเชื่อมต่อ…</p>}
       {load === "failed" && (
         <Note text="อ่านรายการเชื่อมต่อไม่ได้" action="ลองอีกครั้ง" onAction={() => void models.reload()} />

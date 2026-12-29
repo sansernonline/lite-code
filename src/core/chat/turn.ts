@@ -8,6 +8,7 @@ import type { Connection, DataRoute, ProviderClient } from "../providers/connect
 import type { ModelPlace } from "../providers/connections/place";
 import type { ChatDeps, ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
+import { recordOutcome } from "../providers/stream/readiness";
 import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
 import type { MessageStatus } from "../schema/message";
 import { PLAN_PROMPTS, type PlanStage } from "../plan/prompts";
@@ -234,6 +235,7 @@ export async function runTurn(
   let stopReason: string | null = null;
   try {
     for await (const event of events(input, deps, loop)) {
+      recordOutcome(input.route.connection, event);
       if (event.type === "done") stopReason = event.stopReason;
       if (event.type === "error" && event.errorClass === "place_changed") onPlaceChanged?.();
       if (event.type === "warning") warnings.add(event.message);

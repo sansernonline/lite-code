@@ -11,6 +11,7 @@ import type { LiveAnswer } from "./chat-store";
 
 type Answer = Extract<ChatMessage, { kind: "ai" }>;
 
+const NO_NAME = "โมเดล";
 const STOPPED = "หยุดตามที่คุณสั่ง — เก็บส่วนที่ได้ไว้ให้";
 const NOT_SENT = "คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่งให้โมเดล";
 const INTERRUPTED = "แอปปิดระหว่างรับคำตอบ — เก็บส่วนที่ได้ไว้ให้";
@@ -133,7 +134,7 @@ function answer(turn: readonly StoredMessage[], isLast: boolean, doc?: PlanDoc):
         ? { ...call, state: "lost" as const }
         : call,
     ),
-    modelLabel: message.modelLabel ?? "โมเดล",
+    modelLabel: message.modelLabel ?? NO_NAME,
     usage:
       usage && usage.tokensIn !== null && usage.tokensOut !== null
         ? { ...usage, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, totalMs: usage.totalMs ?? 0 }
@@ -153,12 +154,14 @@ export function liveMessage(
   return { id: "live", kind: "ai", time: clock(startedAt), text, calls: shown, modelLabel, status: "streaming" };
 }
 
+const UNANSWERED = "unanswered-";
+export const isUnanswered = (id: string) => id.startsWith(UNANSWERED);
 const unanswered = ({ id, createdAt }: StoredMessage): ChatMessage => ({
-  id: `unanswered-${id}`,
+  id: `${UNANSWERED}${id}`,
   kind: "ai",
   time: clock(createdAt),
   text: "",
-  modelLabel: "โมเดล",
+  modelLabel: NO_NAME,
   status: "failed",
   notice: NO_ANSWER,
   retryLabel: "ลองใหม่",
@@ -180,6 +183,35 @@ export function turnsOf(rows: readonly StoredMessage[]) {
   return turns;
 }
 
+const switchLine = (id: string, from: string, to: string, isReceived = false): ChatMessage => ({
+  id: `switch-${id}`,
+  kind: "switch",
+  text: `สลับจาก ${from} เป็น ${to}${isReceived ? " · ส่งบทสนทนาเดิมต่อครบ" : ""}`,
+});
+
+/** With a line before each question that another model than the one before answered (FR-MDL-06). */
+function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessage[][]) {
+  let author: string | null = null;
+  return shown.reduce<ChatMessage[]>((all, message, i) => {
+    const label = turns[i].find((m) => m.modelLabel)?.modelLabel ?? null;
+    if (message.kind === "ai") {
+      const at = shown[i - 1]?.kind === "me" ? all.length - 1 : all.length;
+      const isReceived = turns[i].some((m) => m.turnStatus === "done");
+      if (author && label && author !== label) all.splice(at, 0, switchLine(message.id, author, label, isReceived));
+      author = label;
+    }
+    return [...all, message];
+  }, []);
+}
+
+/** The same line for a model that has not answered yet: picked just now, or answering the last question. */
+export function withSwitchTo(shown: ChatMessage[], modelLabel: string | undefined) {
+  const last = shown.filter((m) => m.kind === "ai" && !isUnanswered(m.id)).at(-1);
+  if (last?.kind !== "ai" || !modelLabel || last.modelLabel === modelLabel || last.modelLabel === NO_NAME) return shown;
+  const at = shown.at(-1)!.kind === "me" ? shown.length - 1 : shown.length;
+  return [...shown.slice(0, at), switchLine("next", last.modelLabel, modelLabel), ...shown.slice(at)];
+}
+
 export function threadView(
   rows: readonly StoredMessage[],
   live: LiveAnswer | null,
@@ -192,7 +224,8 @@ export function threadView(
     const doc = plans.find((plan) => plan.questionId === turns[i - 1]?.[0].id);
     return answer(turn, !live && i === turns.length - 1, doc);
   });
-  if (live) return [...stored, liveMessage(live)];
+  const marked = withSwitches(stored, turns);
+  if (live) return [...marked, liveMessage(live)];
   const last = rows.at(-1);
-  return last?.role === "user" ? [...stored, unanswered(last)] : stored;
+  return last?.role === "user" ? [...marked, unanswered(last)] : marked;
 }

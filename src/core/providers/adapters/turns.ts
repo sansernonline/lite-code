@@ -72,7 +72,7 @@ export function prepare(
         return data === undefined || lacks("vision", "รับภาพ") ? [] : [{ type: "image", mime: block.mime, data }];
       }
       case "reasoning": {
-        const signature = signatureOf(block);
+        const signature = can.reasoning === "unsupported" ? undefined : signatureOf(block);
         if (!signature) return block.text ? text(`[เหตุผลก่อนหน้า]\n${block.text}`) : [];
         return block.isRedacted
           ? [{ type: "redacted_thinking", data: signature }]

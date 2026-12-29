@@ -115,5 +115,8 @@ export function createModelMemory(storage: Pick<Storage, "getItem" | "setItem">)
   };
 }
 
+/** Picks being checked, by the key of their chat: they outlive the page, and only the last one counts. */
+export const checkingPicks = createStore<{ byChat: Record<string, string | undefined> }>({ byChat: {} });
+
 /** The connection of the model the open chat would send to, for the chip. */
 export const activeModel = createStore<{ connectionId?: string }>({});

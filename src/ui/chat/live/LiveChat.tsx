@@ -15,7 +15,7 @@ import type { PlanActions } from "../plan/PlanCard";
 import { appChats, keyOf, NO_COMMENT, retryOf, UNSETTLED } from "./chat-store";
 import { liveMeter } from "./live-meter";
 import { NO_MODEL } from "./model-choice";
-import { hasOnlyRead, liveMessage, threadView } from "./thread-view";
+import { hasOnlyRead, isUnanswered, liveMessage, threadView, withSwitchTo } from "./thread-view";
 import { useModels } from "./use-models";
 
 /** The chat on screen, which outlives the page: it is mounted again for every chat. */
@@ -45,13 +45,14 @@ export function LiveChat(props: ChatPageProps) {
   const live = thread?.live ?? null;
   const stored = useMemo(() => threadView(rows ?? [], null, plans), [rows, plans]);
   // Stored bubbles keep their identity while an answer arrives, so only that one is drawn again.
+  const pickedLabel = models.choice?.route.modelLabel;
   const messages = useMemo(() => {
-    if (!live) return stored;
+    if (!live) return withSwitchTo(stored, pickedLabel);
     const waiting = new Set(pending.filter((p) => p.conversationId === chatId).map((p) => p.callId));
     // The question being answered is not an unanswered one.
-    const before = stored.filter((m) => !m.id.startsWith("unanswered-"));
-    return [...before, liveMessage(live, waiting)];
-  }, [stored, live, pending, chatId]);
+    const before = stored.filter((m) => !isUnanswered(m.id));
+    return [...withSwitchTo(before, live.modelLabel), liveMessage(live, waiting)];
+  }, [stored, live, pending, chatId, pickedLabel]);
   const historyChars = useMemo(
     () =>
       stored.reduce(
@@ -98,6 +99,8 @@ export function LiveChat(props: ChatPageProps) {
     if (!isAvailable) return NOT_AVAILABLE;
     if (threadLoad !== "ready") return "ยังอ่านข้อความของแชตนี้ไม่ได้ — รอสักครู่ หรือกดลองอีกครั้ง";
     if (live) return STILL_ANSWERING;
+    if (models.checking)
+      return `กำลังตรวจว่า ${models.checking} พร้อมใช้หรือไม่ จึงยังไม่ได้ส่ง — รอสักครู่แล้วส่งอีกครั้ง`;
     if (models.choice) return null;
     return models.missingNote ? `${models.missingNote} · ข้อความที่พิมพ์ไว้ยังอยู่` : NO_MODEL;
   };
@@ -165,10 +168,21 @@ export function LiveChat(props: ChatPageProps) {
     if (!intent || (intent === "retry" && isLoading)) return;
     onIntentDone?.();
     if (intent === "model") return void openModelPicker();
-    const last = messages.at(-1);
+    const last = stored.at(-1);
     if (last?.kind === "ai" && last.retryLabel) retry(last.id);
   }, [intent, isLoading]);
 
+  const pickModel = async (id: string) => {
+    setNotice("");
+    chats.setNotice(key, "");
+    const refusal = await models.pick(id);
+    // What was said while it was being checked is over.
+    setNotice("");
+    // Kept with the chat, which may not be on screen any more.
+    if (!refusal) return;
+    chats.setNotice(key, refusal);
+    if (shownKey === key) inputRef.current?.focus();
+  };
   const change = (next: ComposerState, perm: string) => {
     setComposer(next);
     chats.setMode(key, next.mode);
@@ -231,7 +245,7 @@ export function LiveChat(props: ChatPageProps) {
         },
         models: options,
         modelId: models.choice?.id ?? "",
-        onModel: models.pick,
+        onModel: (id) => void pickModel(id),
         permId,
         onPerm: (perm) => change(composer, perm),
         notice: notice || state.notices[key] || thread?.notice || "",
