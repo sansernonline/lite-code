@@ -58,6 +58,10 @@ struct Importer<'a> {
     seen: HashSet<u128>,
     /// Chats that got anything from the file.
     touched: HashSet<String>,
+    /// Chats this file brought; only they may get a summary, which speaks for the user's own words.
+    new_chats: HashSet<String>,
+    /// Questions this file brought; only they may become a branch.
+    new_questions: HashSet<String>,
     /// Turns this file brought; only they may get a Mini Brain decision or a plan.
     new_turns: HashSet<String>,
     /// Plans this file brought; only they may get its comments.
@@ -99,6 +103,7 @@ impl Importer<'_> {
                 return Err(StoreError::InvalidArchive);
             }
             "messages" => check_message(columns, &values)?,
+            "turns" => self.drop_missing_compaction(columns, &mut values)?,
             "brain_decisions" => {
                 check_decision(columns, &values)?;
             }
@@ -107,6 +112,8 @@ impl Importer<'_> {
         let owners = match table {
             "brain_decisions" | "plan_docs" => Some(("turn_id", &self.new_turns)),
             "plan_comments" => Some(("plan_doc_id", &self.new_plans)),
+            "context_compactions" => Some(("conversation_id", &self.new_chats)),
+            "message_branches" => Some(("message_id", &self.new_questions)),
             _ => None,
         };
         let is_foreign = owners.is_some_and(|(column, brought)| {
@@ -128,6 +135,10 @@ impl Importer<'_> {
         match insert(self.conn, table, columns, &values)? {
             true => {
                 match table {
+                    "messages" if text_of(columns, &values, "role") == Some("user") => {
+                        self.new_questions.extend(id)
+                    }
+                    "conversations" => self.new_chats.extend(id),
                     "turns" => self.new_turns.extend(id),
                     "plan_docs" => self.new_plans.extend(id),
                     _ => {}
@@ -136,6 +147,29 @@ impl Importer<'_> {
                 self.touched.extend(chat);
             }
             false => self.report.skipped += 1,
+        }
+        Ok(())
+    }
+
+    /// A chat that is already here takes the file's new turns but not its summaries.
+    fn drop_missing_compaction(
+        &self,
+        columns: &[Column],
+        values: &mut [Option<Sql>],
+    ) -> Result<()> {
+        let Some(at) = columns.iter().position(|c| c.name == "compaction_id") else {
+            return Ok(());
+        };
+        let Some(Sql::Text(id)) = &values[at] else {
+            return Ok(());
+        };
+        let is_here: bool = self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM context_compactions WHERE id = ?1)",
+            [id],
+            |r| r.get(0),
+        )?;
+        if !is_here {
+            values[at] = None;
         }
         Ok(())
     }
@@ -294,6 +328,8 @@ impl Store {
                 .collect::<Result<_>>()?,
             seen: HashSet::new(),
             touched: HashSet::new(),
+            new_questions: HashSet::new(),
+            new_chats: HashSet::new(),
             new_turns: HashSet::new(),
             new_plans: HashSet::new(),
             store: self,

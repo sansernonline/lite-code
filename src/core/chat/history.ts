@@ -1,6 +1,7 @@
 /** Conversations and messages as the Rust core stores them (src-tauri/src/chat.rs). Canonical blocks only. */
 import type { Invoke } from "../secrets";
 import type { CanonicalMessage, ContentBlock } from "../schema/content";
+import type { Compaction } from "../context/compaction/plan";
 import type { ContentOrigin, MessageRole, MessageStatus } from "../schema/message";
 import type { TurnStatus } from "../schema/turn";
 
@@ -19,6 +20,15 @@ export interface StoredUsage {
   totalMs: number | null;
 }
 
+/** Where a question stands among those of the same place in the chat (src-tauri/src/store/branches.rs). */
+export interface Branch {
+  /** From 1. */
+  index: number;
+  count: number;
+  previousId: string | null;
+  nextId: string | null;
+}
+
 export interface StoredMessage {
   id: string;
   role: MessageRole;
@@ -31,6 +41,17 @@ export interface StoredMessage {
   turnStatus: TurnStatus | null;
   errorCode: string | null;
   usage: StoredUsage | null;
+  /** Of a question with more than one answer. */
+  branch?: Branch | null;
+  /** Of a question that was sent with a summary of the oldest messages. */
+  compaction?: { id: string; messageCount: number } | null;
+}
+
+export interface NewCompaction {
+  throughMessageId: string;
+  summary: string;
+  tokensBefore: number;
+  tokensAfter: number;
 }
 
 export interface PlanComment {
@@ -97,6 +118,17 @@ export function tauriHistory(invoke: Invoke) {
     messages: (conversationId: string) => invoke("message_list", { conversationId }) as Promise<StoredMessage[]>,
     beginTurn: (conversationId: string, blocks: ContentBlock[]) =>
       invoke("turn_begin", { conversationId, contentJson: JSON.stringify(blocks) }) as Promise<TurnStarted>,
+    /** The same question in a turn beside the ones it has; the core copies its words. */
+    regenerate: (conversationId: string, messageId: string) =>
+      invoke("message_regenerate", { conversationId, messageId }) as Promise<TurnStarted>,
+    switchBranch: async (conversationId: string, messageId: string) =>
+      void (await invoke("message_branch_switch", { conversationId, messageId })),
+    compactions: (conversationId: string) => invoke("compaction_list", { conversationId }) as Promise<Compaction[]>,
+    /** For the running turn, which is sent with it. */
+    saveCompaction: async (turnId: string, compaction: NewCompaction) =>
+      void (await invoke("compaction_save", { turnId, compaction })),
+    useCompaction: async (turnId: string, compactionId: string) =>
+      void (await invoke("compaction_use", { turnId, compactionId })),
     /** Oldest first. */
     plans: (conversationId: string) => invoke("plan_get", { conversationId }) as Promise<PlanDoc[]>,
     beginPlan: (conversationId: string, blocks: ContentBlock[]) =>

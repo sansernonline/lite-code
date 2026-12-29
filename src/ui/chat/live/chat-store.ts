@@ -4,6 +4,7 @@ import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../..
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
 import { readPlan } from "../../../core/plan/plan";
+import { COMPACTION_FAILED } from "../../../core/obs/turn";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
 import { askPlaces, isLocalPlace } from "../../../core/providers/connections/place";
@@ -16,8 +17,9 @@ import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
+import { planCompaction, type Compaction, type CompactionPlan } from "../../../core/context/compaction/plan";
 import type { Mode } from "../logic/composer";
-import { hasSomethingToKeep, threadView, turnsOf, withoutResent } from "./thread-view";
+import { hasSomethingToKeep, RESUME_TEXT, threadView, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
 
 export interface LiveAnswer {
@@ -31,6 +33,8 @@ export interface Thread {
   rows: StoredMessage[];
   /** Every revision, oldest first. */
   plans: PlanDoc[];
+  /** Summaries made of its oldest messages. */
+  compactions: Compaction[];
   live: LiveAnswer | null;
   notice: string;
 }
@@ -80,13 +84,18 @@ export interface ChatsState {
   rounds: Record<string, Round>;
 }
 
+/** What does not fit the model, and how many messages a summary would stand for. */
+export type Room = CompactionPlan & { messageCount: number };
+
 /** What a message starts, when it is not an ordinary round. */
 export type Job =
   | { kind: "plan" }
   | { kind: "revise"; planId: string; commentIds: string[] }
   | { kind: "approve"; planId: string }
   /** The work of an approved plan broke off and goes on. */
-  | { kind: "continue"; planId: string };
+  | { kind: "continue"; planId: string }
+  /** The question answered again, beside the answers it has. */
+  | { kind: "regenerate"; questionId: string };
 /** What a round is sent as, or why it cannot be. */
 type Terms = { text: string; isResume?: boolean; job?: Job; refusal?: string };
 /** A plan to go on with, and the model to do it. */
@@ -95,6 +104,7 @@ export interface PlanInput {
   planId: string;
   route: ChatRoute;
   chosenBy?: Chooser;
+  summarizer?: ChatRoute;
 }
 
 export interface SendInput {
@@ -113,6 +123,8 @@ export interface SendInput {
   /** "ลองใหม่" or "ลองต่อ": the chat's last round asked again, on its terms. */
   isRetry?: boolean;
   job?: Job;
+  /** The user was told that the oldest messages do not fit, and agreed; this model writes the summary. */
+  summarizer?: ChatRoute;
 }
 
 const NOT_SENT = "บันทึกข้อความลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
@@ -128,19 +140,28 @@ const placeFound = (label: string) =>
   `ตอนนี้ทราบแล้วว่าโมเดลนี้รันที่: ${label} ข้อความยังไม่ได้ส่ง — ส่งอีกครั้งถ้ายอมรับ หรือเลือกโมเดลอื่น`;
 const STOPPED = "หยุดแล้ว ข้อความนี้ยังไม่ได้ส่ง";
 const CHECKING_OTHER = "กำลังตรวจโมเดลของอีกข้อความ ข้อความนี้จึงยังไม่ได้ส่ง — รอสักครู่แล้วส่งอีกครั้ง";
+const NOT_REMADE = "สร้างคำตอบใหม่ไม่สำเร็จ — คำตอบเดิมยังอยู่ ลองอีกครั้ง หรือเลือกโมเดลอื่น";
+const REMAKE_NOT_CLOSED =
+  "สร้างคำตอบใหม่ไม่สำเร็จ และบันทึกลงเครื่องไม่ได้ — คำตอบเดิมยังเก็บอยู่ ปิดแล้วเปิดแอปใหม่เพื่อกลับไปที่คำตอบเดิม";
+const ANOTHER_BRANCH = "แชตเปลี่ยนไปอีกคำตอบแล้ว จึงยังไม่ได้สร้างคำตอบใหม่ — กด “ลองใหม่” ใต้คำตอบที่ต้องการ";
+const REMAKE_STOPPED = "หยุดแล้ว ยังไม่ได้คำตอบใหม่ — คำตอบเดิมยังอยู่";
+const BRANCH_NOT_SHOWN = "เปลี่ยนไปคำตอบนั้นไม่สำเร็จ — ลองอีกครั้ง";
+const SWITCHING = "กำลังเปิดอีกคำตอบ จึงยังไม่ได้ส่ง — รอสักครู่แล้วส่งอีกครั้ง";
 const LOCAL_ONLY_NOT_READ = "อ่านไม่ได้ว่าแชตนี้ให้ใช้เฉพาะโมเดลในเครื่องหรือไม่ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
 const NOT_READ = "บันทึกคำตอบแล้ว แต่อ่านจากเครื่องกลับมาไม่ได้ — เปิดแชตนี้อีกครั้ง";
 const IMPORTING = "กำลังนำเข้าข้อมูล — รอให้เสร็จก่อนส่ง";
 // The stop button takes the send button's place; a second press of a double press is not a stop.
 const STOP_GUARD_MS = 400;
 const NOT_SAVED = "บันทึกคำตอบลงเครื่องไม่สำเร็จ — คัดลอกเก็บไว้ก่อนปิดแอป";
+const SUMMARIZING = "กำลังสรุปย่อข้อความเก่าให้พอกับโมเดลนี้ — กดหยุดเพื่อยกเลิก";
+const TOO_LONG =
+  "บทสนทนายาวเกินที่โมเดลนี้รับได้ จึงยังไม่ได้ส่ง — เปิดแชตนั้นแล้วส่งอีกครั้งเพื่อเลือกสรุปย่อ หรือเลือกโมเดลอื่น";
 const WAITING = "โมเดลขอใช้เครื่องมือและกำลังรออนุมัติ — กดหยุดเพื่อยกเลิก";
-const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
 export const NO_COMMENT = "ยังไม่มีความเห็น — เลือกข้อความในแผน หรือกด “แสดงความเห็น” ที่หัวข้อก่อน";
 export const UNSETTLED = "แผนนี้ยังไม่ได้ปรับตามความเห็นของคุณ — ส่งความเห็นให้ปรับแผน หรือลบความเห็นก่อน";
 const TITLE_CHARS = 80;
 export const MAX_ROUNDS = 100;
-const EMPTY: Thread = { load: "ready", rows: [], plans: [], live: null, notice: "" };
+const EMPTY: Thread = { load: "ready", rows: [], plans: [], compactions: [], live: null, notice: "" };
 
 /** `new` for the chat not created yet. */
 export const keyOf = (chatId: string | null) => chatId ?? "new";
@@ -185,10 +206,12 @@ const commentText = ({ rev, comments }: PlanDoc) =>
     ...comments.map((c, i) => `${i + 1}. “${c.quote}”\n${c.text}`),
   ].join("\n\n");
 
+const goAheadText = ({ rev }: PlanDoc) => `ดำเนินการต่อตามแผนรุ่น ${rev}`;
+
 /** `plans` as they are once the round has begun, until the database is read again. */
 const begun = (plans: PlanDoc[], job: Job | undefined) =>
   plans.map((plan): PlanDoc => {
-    if (!job || job.kind === "plan" || plan.id !== job.planId) return plan;
+    if (!job || !("planId" in job) || plan.id !== job.planId) return plan;
     if (job.kind !== "revise") return { ...plan, status: "approved" };
     const isSent = (id: string) => job.commentIds.includes(id);
     return { ...plan, comments: plan.comments.map((c) => (isSent(c.id) ? { ...c, sentAt: Date.now() } : c)) };
@@ -201,6 +224,14 @@ function withPlan(messages: CanonicalMessage[], at: number, { id, bodyMd }: Plan
   if (before?.role === "assistant" && words(before) === bodyMd) return messages;
   const plan: CanonicalMessage = { id, role: "assistant", origin: "model", blocks: [{ type: "text", text: bodyMd }] };
   return [...messages.slice(0, at), plan, ...messages.slice(at)];
+}
+
+/** The chat as it was before the question that is answered again. */
+function upTo(thread: Thread | undefined, job: Job | undefined) {
+  if (!thread || job?.kind !== "regenerate") return thread;
+  const at = thread.rows.findIndex((m) => m.id === job.questionId);
+  // Another branch was opened while the model was being asked about.
+  return at < 0 ? undefined : { ...thread, rows: thread.rows.slice(0, at) };
 }
 
 /** What a finished turn holds, as the database would give it back. */
@@ -294,6 +325,8 @@ export function createChats(
     obs: tauriObs(core.invoke),
     saveAnswer: history.saveAnswer,
     saveResult: history.saveResult,
+    saveCompaction: history.saveCompaction,
+    useCompaction: history.useCompaction,
     access: { tools: toolStore.tools, approvals: toolStore.approvals },
     log: appLog,
   };
@@ -301,6 +334,8 @@ export function createChats(
   const sends = new Set<Promise<void>>();
   /** The message whose model is being asked about, until its question is stored. */
   let starting: { input: SendInput; controller: AbortController } | undefined;
+  /** Chats whose other branch is being opened: a message sent now would follow the one on screen. */
+  const switching = new Set<string>();
   let isPaused = false;
   const saving = new Map<string, Promise<void>>();
   /** Chats created for a message that then could not be stored, by the screen it came from. */
@@ -380,8 +415,8 @@ export function createChats(
   }
 
   async function readThread(id: string) {
-    const rows = await history.messages(id);
-    return { plans: await readPlans(id, rows), rows: withUnsaved(id, rows) };
+    const [rows, compactions] = await Promise.all([history.messages(id), history.compactions(id)]);
+    return { compactions, plans: await readPlans(id, rows), rows: withUnsaved(id, rows) };
   }
 
   async function open(id: string) {
@@ -436,6 +471,10 @@ export function createChats(
 
   /** A round asked again is what it was: the core says so, whatever the message box is set to. */
   async function termsOf({ chatId, text, job, isRetry, isResume }: SendInput): Promise<Terms> {
+    if (job?.kind === "regenerate") {
+      const question = store.get().threads[chatId!].rows.find((m) => m.id === job.questionId);
+      return { text: question ? textOf(question) : "", job };
+    }
     const asked = { text, isResume, job };
     if (!isRetry || !chatId) return asked;
     const { rows } = store.get().threads[chatId];
@@ -454,6 +493,7 @@ export function createChats(
   async function beginTurn(id: string, text: string, job: Job | undefined) {
     const blocks: ContentBlock[] = [{ type: "text", text }];
     if (!job || job.kind === "continue") return history.beginTurn(id, blocks);
+    if (job.kind === "regenerate") return history.regenerate(id, job.questionId);
     if (job.kind === "plan") return history.beginPlan(id, blocks);
     if (job.kind === "revise") return history.revisePlan(id, job.planId, job.commentIds, blocks);
     const open = unbegun.get(job.planId);
@@ -484,6 +524,10 @@ export function createChats(
       return { id, ...terms, ...turn };
     } catch (error) {
       appLog.error("message not stored", { code: String(error) });
+      if (input.job?.kind === "regenerate") {
+        setNotice(key, NOT_REMADE);
+        return null;
+      }
       const isTyped = store.get().drafts[key]?.trim() === text;
       setNotice(key, isTyped ? NOT_SENT_TYPED : NOT_SENT);
       return null;
@@ -502,8 +546,12 @@ export function createChats(
 
   async function deliver(input: SendInput, onCreated: (id: string) => void) {
     const { chatId, route, chosenBy, isDirect } = input;
-    const before = chatId ? store.get().threads[chatId] : EMPTY;
+    const before = chatId ? upTo(store.get().threads[chatId], input.job) : EMPTY;
+    if (chatId && !before && store.get().threads[chatId]) return setNotice(keyFor(input), ANOTHER_BRANCH);
     if (before?.load !== "ready" || before.live) return;
+    if (chatId && switching.has(chatId)) return setNotice(keyFor(input), SWITCHING);
+    const room = roomFor(input);
+    if (room && !room.saved && !input.summarizer) return setNotice(keyFor(input), TOO_LONG);
     if (starting) {
       const isSecondPress = starting.input.chatId === chatId && starting.input.text === input.text;
       if (!isSecondPress) setNotice(keyFor(input), CHECKING_OTHER);
@@ -520,9 +568,7 @@ export function createChats(
     const { id, turnId, messageId, job, text, isResume } = turn;
     const isApproval = job?.kind === "approve";
     const question = row({ id: messageId, role: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
-    const cutIndex = isResume ? cutAt(before.rows) : -1;
-    const cut = before.rows[cutIndex];
-    const earlier = cut ? before.rows.slice(0, cutIndex) : before.rows;
+    const { cut, sent, insertedId } = sentOf(before, question, { job, isResume });
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
     const round = {
@@ -538,7 +584,8 @@ export function createChats(
       if (store.get().rounds[id]?.startedAt === round.startedAt) patchRound(id, patch);
     };
     const key = keyFor(input);
-    const isRaw = !isResume && !isApproval && brain.takeRaw(key);
+    const isAgain = job?.kind === "regenerate";
+    const isRaw = !isResume && !isApproval && !isAgain && brain.takeRaw(key);
     setThread(id, {
       load: "ready",
       rows: [...before.rows, question],
@@ -547,7 +594,7 @@ export function createChats(
       notice: "",
     });
     // Whatever was typed while the question was being stored stays.
-    if (!isResume && store.get().drafts[key]?.trim() === text) setDraft(key, "");
+    if (!isResume && !isAgain && store.get().drafts[key]?.trim() === text) setDraft(key, "");
     // Another screen's message leaves the way of working picked on the new chat for the new chat.
     if (!chatId && !input.noticeKey) takeMode(id);
     if (!chatId) onCreated(id);
@@ -559,17 +606,20 @@ export function createChats(
     let shown: LiveAnswer = live;
     const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
 
-    const messages = (cut ? earlier : withoutResent([...earlier, question])).map(toCanonical);
     const isApproved = isApproval || job?.kind === "continue";
-    const approved = isApproved ? before.plans.find((plan) => plan.id === job.planId) : undefined;
-    const goAhead = isApproval ? messageId : approved?.runQuestionId;
-    const at = messages.findIndex((m) => m.id === goAhead);
+    const need = planCompaction(sent, route.contextWindow ?? null, before.compactions, insertedId);
+    if (need && !need.saved && input.summarizer) setThread(id, { notice: SUMMARIZING });
+    const compaction =
+      need && (need.saved || input.summarizer)
+        ? { ...need, summarizer: await summarizerFor(id, route, input.summarizer) }
+        : undefined;
     const statusBefore = route.connection.status;
     const result = await runTurn(
       {
         conversationId: id,
         turnId,
-        messages: approved && at >= 0 ? withPlan(messages, at, approved) : messages,
+        messages: sent,
+        compaction,
         route,
         chosenBy,
         signal: controller.signal,
@@ -577,7 +627,7 @@ export function createChats(
         isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
         isToolless,
-        stage: job && (isApproved ? "approved" : "planning"),
+        stage: job && !isAgain ? (isApproved ? "approved" : "planning") : undefined,
       },
       { ...deps, brain: prepared(brain.stepOf(id), () => patchOwnRound({ isPreparing: false })) },
       {
@@ -588,6 +638,7 @@ export function createChats(
         onSteps: (steps) => {
           const calls = callsOf(steps.flatMap((step) => step.blocks));
           if (calls.length) show({ calls });
+          if (calls.length && store.get().threads[id]?.notice === SUMMARIZING) setThread(id, { notice: "" });
         },
         onWait: () => setThread(id, { notice: WAITING }),
         onPlaceChanged: () => reread(route.connection.id),
@@ -597,8 +648,72 @@ export function createChats(
     if (route.connection.status !== statusBefore) onStatus();
     if (!result.isSent && isApproval) unbegun.set(job.planId, { turnId, modelLabel: route.modelLabel });
     const turnIds = { chatId: id, turnId, questionId: messageId };
-    const ending = await settle(turnIds, result, route.modelLabel, controller.signal.aborted);
+    const isStopped = controller.signal.aborted;
+    // A turn that never began still has to end, or it stays in the place of the answer there was.
+    let isClosed = true;
+    if (isAgain && !result.isSent)
+      await history.saveAnswer(turnId, [], "error", route.modelLabel).catch((error) => {
+        isClosed = false;
+        appLog.error("turn not ended", { code: String(error) });
+      });
+    const settled = await settle(turnIds, result, route.modelLabel, isStopped);
+    if (!isClosed) setThread(id, { notice: REMAKE_NOT_CLOSED });
+    const ending = !isAgain
+      ? settled
+      : isClosed
+        ? await settleAgain(turnIds, settled, isStopped, result.isSummaryFailed)
+        : { ...settled, notice: REMAKE_NOT_CLOSED, retryLabel: null };
     patchOwnRound({ ...ending, endedAt: Date.now(), isSeen: viewed === id });
+  }
+
+  /** The model asked for, or the one being sent to when this chat may not go to the other any more. */
+  async function summarizerFor(chatId: string, route: ChatRoute, asked = route) {
+    const isAllowed = asked === route || !(await refusalOf({ chatId, text: "", route: asked }));
+    return isAllowed ? asked : route;
+  }
+
+  /** The plan a round works on, and the question that started that work when it was not this one. */
+  function approvedFor(
+    { plans, rows }: Thread,
+    { job, isRetry, isResume }: Pick<SendInput, "job" | "isRetry" | "isResume">,
+  ) {
+    if (job?.kind === "approve") return { approved: plans.find((plan) => plan.id === job.planId) };
+    const question = rows.filter((m) => m.role === "user" && textOf(m) !== RESUME_TEXT).at(-1);
+    const approved =
+      job?.kind === "continue"
+        ? plans.find((plan) => plan.id === job.planId)
+        : isRetry && question
+          ? plans.find((plan) => plan.runQuestionId === question.id)
+          : undefined;
+    return { approved, goAheadId: isResume ? approved?.runQuestionId : undefined };
+  }
+
+  /** What the model is sent: the chat with the question, and the plan it works on when that is not in its place. */
+  function sentOf(before: Thread, question: StoredMessage, terms: Pick<SendInput, "job" | "isRetry" | "isResume">) {
+    const cutIndex = terms.isResume ? cutAt(before.rows) : -1;
+    const rows = cutIndex >= 0 ? before.rows.slice(0, cutIndex) : withoutResent([...before.rows, question]);
+    const messages = rows.map(toCanonical);
+    const { approved, goAheadId = question.id } = approvedFor(before, terms);
+    const at = approved ? messages.findIndex((m) => m.id === goAheadId) : -1;
+    const sent = at >= 0 ? withPlan(messages, at, approved!) : messages;
+    return { cut: before.rows[cutIndex], sent, insertedId: sent === messages ? undefined : approved!.id };
+  }
+
+  /** What of the chat has to be summarised to be sent to this model; `null` when nothing. */
+  function roomFor(input: SendInput): Room | null {
+    const { chatId, route, job } = input;
+    const thread = chatId ? store.get().threads[chatId] : undefined;
+    const before = upTo(thread, job);
+    if (!thread || !before) return null;
+    const revised = job?.kind === "revise" && planOf(chatId!, job.planId);
+    const approved = job?.kind === "approve" && planOf(chatId!, job.planId);
+    const text = revised ? commentText(revised) : approved ? goAheadText(approved) : input.text.trim();
+    const asked = job?.kind === "regenerate" ? thread.rows[before.rows.length] : undefined;
+    const question = asked ?? row({ id: "asked", role: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
+    const { sent, insertedId } = sentOf(before, question, input);
+    const plan = planCompaction(sent, route.contextWindow ?? null, before.compactions, insertedId);
+    const isCounted = (m: CanonicalMessage) => m.role !== "tool" && m.id !== insertedId;
+    return plan && { ...plan, messageCount: sent.slice(0, plan.count).filter(isCounted).length };
   }
 
   function send(input: SendInput, onCreated: (id: string) => void) {
@@ -626,7 +741,7 @@ export function createChats(
   async function approvePlan({ chatId, planId, ...model }: PlanInput) {
     const plan = planOf(chatId, planId);
     if (plan?.comments.length) return setNotice(chatId, UNSETTLED);
-    const text = `ดำเนินการต่อตามแผนรุ่น ${plan?.rev}`;
+    const text = plan ? goAheadText(plan) : "";
     await send({ chatId, text, job: { kind: "approve", planId }, ...model }, () => {});
   }
 
@@ -685,13 +800,50 @@ export function createChats(
       return { ...endingOf(made, result, isStopped), storeNotice: NOT_SAVED };
     }
     try {
-      const { rows, plans } = await readThread(chatId);
-      setThread(chatId, { rows, plans, live: null, notice });
+      const { rows, plans, compactions } = await readThread(chatId);
+      setThread(chatId, { rows, plans, compactions, live: null, notice });
       return endingOf(rows, result, isStopped, plans);
     } catch (error) {
       appLog.error("messages not read", { code: String(error) });
       setThread(chatId, { rows: [...shown(), ...made], live: null, notice: NOT_READ });
       return { ...endingOf(made, result, isStopped), storeNotice: NOT_READ };
+    }
+  }
+
+  /** An answer made again that came to nothing leaves the chat as it was, and says so. */
+  async function settleAgain(
+    { chatId, questionId }: Pick<Unsaved, "chatId" | "questionId">,
+    ending: Ending,
+    isStopped: boolean,
+    isSummaryFailed: boolean,
+  ): Promise<Ending> {
+    if (ending.storeNotice) return ending;
+    try {
+      const read = await readThread(chatId);
+      if (read.rows.some((m) => m.id === questionId)) return ending;
+      const failed = isSummaryFailed ? COMPACTION_FAILED : NOT_REMADE;
+      const notice = isStopped ? REMAKE_STOPPED : failed;
+      setThread(chatId, { ...read, notice });
+      const errorCode = isStopped ? null : (ending.errorCode ?? "unknown");
+      return { ...ending, state: isStopped ? "stopped" : "failed", notice, errorCode, retryLabel: null };
+    } catch (error) {
+      appLog.error("messages not read", { code: String(error) });
+      return ending;
+    }
+  }
+
+  /** The chat goes on from this answer, with what followed it. */
+  async function switchBranch(chatId: string, questionId: string) {
+    if (running.has(chatId) || starting?.input.chatId === chatId || switching.has(chatId)) return;
+    switching.add(chatId);
+    try {
+      await history.switchBranch(chatId, questionId);
+      setThread(chatId, { ...(await readThread(chatId)), notice: "" });
+    } catch (error) {
+      appLog.error("branch not shown", { code: String(error) });
+      setThread(chatId, { notice: BRANCH_NOT_SHOWN });
+    } finally {
+      switching.delete(chatId);
     }
   }
 
@@ -766,6 +918,8 @@ export function createChats(
     resume,
     revisePlan,
     approvePlan,
+    switchBranch,
+    roomFor,
     addPlanComment,
     deletePlanComment,
     setDraft,

@@ -44,10 +44,10 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
   const checking = useStore(checkingPicks).byChat[chatKey];
   const setChecking = (id: string | undefined) =>
     checkingPicks.set((s) => ({ byChat: { ...s.byChat, [chatKey]: id } }));
-  /** Resolves to why the chat stays on the model it has; `null` when the pick holds. */
+  /** Resolves to why the chat stays on the model it has; `null` when the pick holds, `undefined` when it was overtaken. */
   const pick = async (modelId: string) => {
     const model = found(modelId);
-    if (!model) return null;
+    if (!model) return undefined;
     if (answered && model.id !== choice?.id) {
       const isSameName = model.route.modelLabel === choice?.route.modelLabel;
       const side = ({ label, route }: ModelChoice) => ({
@@ -57,7 +57,7 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
       setChecking(modelId);
       const refusal = await switchRefusal(choice && side(choice), side(model), connections.recheck);
       // Another one was picked while this one was being asked about.
-      if (checkingPicks.get().byChat[chatKey] !== modelId) return null;
+      if (checkingPicks.get().byChat[chatKey] !== modelId) return undefined;
       if (refusal) {
         setChecking(undefined);
         return refusal;

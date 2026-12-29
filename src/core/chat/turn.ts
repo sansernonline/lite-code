@@ -3,7 +3,7 @@ import type { Brain, BrainOutcome } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
 import type { TraceInput } from "../obs/store";
-import { tracedTurn } from "../obs/turn";
+import { COMPACTION_FAILED, tracedTurn } from "../obs/turn";
 import type { Connection, DataRoute, ProviderClient } from "../providers/connections/types";
 import type { ModelPlace } from "../providers/connections/place";
 import type { ChatDeps, ChatTarget } from "../providers/stream/chat";
@@ -11,6 +11,8 @@ import { errorEvent } from "../providers/stream/errors";
 import { recordOutcome } from "../providers/stream/readiness";
 import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
 import type { MessageStatus } from "../schema/message";
+import { tokensIn, withSummary, type CompactionPlan } from "../context/compaction/plan";
+import { summarize } from "../context/compaction/summarize";
 import { PLAN_PROMPTS, type PlanStage } from "../plan/prompts";
 import { definitionsOf, readingOnly } from "../tools/commands";
 import { ARE_TOOLS_OFFERED } from "../tools/offered";
@@ -32,6 +34,8 @@ export interface ChatRoute {
   /** Per million tokens; `null` when unknown. */
   priceInMicros: number | null;
   priceOutMicros: number | null;
+  /** Tokens it takes; `null` or left out when unknown. */
+  contextWindow?: number | null;
 }
 
 /** Who chose the model of a turn; `carried` is the user's last pick, taken along by the app. */
@@ -63,6 +67,8 @@ export interface TurnInput {
   isToolless?: boolean;
   /** A round of "วางแผนก่อนทำ"; left out for an ordinary one. */
   stage?: PlanStage;
+  /** The window has no room for all of `messages`, and the user agreed to a summary of the oldest. */
+  compaction?: CompactionPlan & { summarizer: ChatRoute };
 }
 
 export interface TurnDeps {
@@ -73,6 +79,8 @@ export interface TurnDeps {
   };
   saveAnswer: History["saveAnswer"];
   saveResult: History["saveResult"];
+  saveCompaction?: History["saveCompaction"];
+  useCompaction?: History["useCompaction"];
   /** The step before the turn; left out where there is no Mini Brain. */
   brain?: Pick<Brain, "run" | "cancel">;
   /** Left out where there are no tools. */
@@ -86,20 +94,82 @@ const CHARS_PER_TOKEN = 4;
 
 const tokensOf = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
 
-function plan({ turnId, messages, route, chosenBy, signal, stage }: TurnInput) {
+// Of the window: the room between what is kept as it was and what can be used.
+const SUMMARY_SHARE = 0.2;
+
+const destinationOf = ({ connection }: ChatRoute) => `${new URL(connection.baseUrl).host} · ${connection.name}`;
+
+/** The messages to send, the oldest as a summary, which is kept before anything is sent. */
+async function compacted(input: TurnInput, deps: TurnDeps, onSend: (destination: string) => void) {
+  const { conversationId, turnId, messages, route, signal, compaction } = input;
+  if (!compaction) return messages;
+  const { count, tokens, saved, base, summarizer } = compaction;
+  if (saved) {
+    await deps.useCompaction!(turnId, saved.id);
+    return withSummary(messages, count, saved.summary);
+  }
+  const { connection, model, quirks, place, modelLabel, routeId, priceInMicros, priceOutMicros } = summarizer;
+  const from = base ? messages.findIndex((m) => m.id === base.throughMessageId) + 1 : 0;
+  const summary = await summarize(
+    {
+      messages: messages.slice(from, count),
+      before: base?.summary,
+      target: { connection, model, quirks, place },
+      window: summarizer.contextWindow ?? null,
+      maxTokens: Math.floor(route.contextWindow! * SUMMARY_SHARE),
+    },
+    {
+      client: deps.client,
+      signal,
+      onSend: () => onSend(destinationOf(summarizer)),
+      record: {
+        kind: "summary",
+        conversationId,
+        turnId,
+        routeId,
+        routeLabel: connection.name,
+        modelLabel,
+        priceInMicros,
+        priceOutMicros,
+        save: deps.obs.addUsage,
+        log: deps.log,
+      },
+    },
+  );
+  const kept = withSummary(messages, count, summary);
+  await deps.saveCompaction!(turnId, {
+    throughMessageId: messages[count - 1].id,
+    summary,
+    tokensBefore: tokens,
+    tokensAfter: kept.reduce((n, m) => n + tokensIn(JSON.stringify(m.blocks)), 0),
+  });
+  return kept;
+}
+
+function plan(input: TurnInput, deps: TurnDeps) {
+  const { turnId, messages, route, chosenBy, signal, stage } = input;
   const system = stage && PLAN_PROMPTS[stage];
   const request: CanonicalRequest = { ...(system && { system }), messages, params: {} };
-  const tokens = tokensOf(JSON.stringify(messages.map((m) => m.blocks)));
+  const sizeOf = (sent: readonly CanonicalMessage[]) => ({
+    tokens: tokensOf(JSON.stringify(sent.map((m) => m.blocks))),
+    itemCount: sent.length,
+  });
+  const history = { category: "history" as const, ...sizeOf(messages) };
   return {
     turnId,
     routingRule: chosenBy ? ROUTING_RULES[chosenBy] : CHOOSER_UNKNOWN,
-    destination: `${new URL(route.connection.baseUrl).host} · ${route.connection.name}`,
+    destination: destinationOf(route),
     context: [
       ...(system ? [{ category: "system_preset" as const, tokens: tokensOf(system), itemCount: 1 }] : []),
-      { category: "history" as const, tokens, itemCount: messages.length },
+      history,
     ],
     masking: [],
-    compact: async () => request,
+    compact: async (onSend: (destination: string) => void) => {
+      const sent = await compacted(input, deps, onSend);
+      // The trace, saved at the end, says what was really sent.
+      Object.assign(history, sizeOf(sent));
+      return { ...request, messages: sent };
+    },
     signal,
   };
 }
@@ -121,7 +191,7 @@ function events(input: TurnInput, deps: TurnDeps, loop: Omit<LoopInput, "target"
     log: deps.log,
   };
   return tracedTurn(
-    plan(input),
+    plan(input, deps),
     (request, onSend) => {
       const chat: ChatDeps = { client: deps.client, signal, record, onSend };
       return toolLoop({ ...loop, target, chat }, request);
@@ -186,12 +256,15 @@ export async function runTurn(
   const steps: Step[] = [{ kind: "answer", round: 1, blocks: [], status: "streaming" }];
   const warnings = new Set<string>();
   let brain: BrainOutcome | null = null;
+  let isSummaryFailed = false;
   const outcome = (isSaved: boolean, isSent: boolean, stopReason: string | null) => ({
     brain,
     steps,
     isSaved,
     isSent,
     stopReason,
+    /** The oldest messages could not be summed up, so nothing went to the model. */
+    isSummaryFailed,
     warnings: [...warnings],
     saveAgain: log.flush,
   });
@@ -238,6 +311,7 @@ export async function runTurn(
       recordOutcome(input.route.connection, event);
       if (event.type === "done") stopReason = event.stopReason;
       if (event.type === "error" && event.errorClass === "place_changed") onPlaceChanged?.();
+      if (event.type === "error" && event.message === COMPACTION_FAILED) isSummaryFailed = true;
       if (event.type === "warning") warnings.add(event.message);
     }
   } catch (error) {
@@ -249,6 +323,12 @@ export async function runTurn(
     const failed: Step = { kind: "answer", round, blocks, status: hasText ? "partial" : "error" };
     steps[last.kind === "answer" ? steps.length - 1 : steps.length] = failed;
     void log.push(failed);
+  }
+  const [first] = steps;
+  // The summary failed or was stopped, so nothing wrote in the answer's place.
+  if (steps.length === 1 && first.kind === "answer" && first.status === "streaming") {
+    steps[0] = { ...first, status: signal.aborted ? "partial" : "error" };
+    void log.push(steps[0]);
   }
   return outcome(await log.flush(), true, stopReason);
 }

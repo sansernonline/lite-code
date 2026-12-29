@@ -22,6 +22,14 @@ fn seed(store: &Store) {
              INSERT INTO redaction_events VALUES ('r1', '{turn}', 'email', 2, 1);
              INSERT INTO brain_decisions (turn_id, intent, intent_confidence, original_text, prompt_versions_json)
                VALUES ('{turn}', 'question', 0.9, 'ถาม', '{{\"intent\":\"PR-BRAIN-INTENT-001 v1\",\"risk\":null}}');
+             INSERT INTO message_branches
+               SELECT user_message_id, user_message_id, 1 FROM turns WHERE id = '{turn}';
+             INSERT INTO context_compactions (id, conversation_id, trigger, covers_json, summary_text,
+                 tokens_before, tokens_after, created_at)
+               SELECT 'cc1', '{conv}', 'auto_window',
+                 json_object('throughMessageId', user_message_id, 'messageCount', 1), 'สรุป', 9, 1, 1
+               FROM turns WHERE id = '{turn}';
+             UPDATE turns SET compaction_id = 'cc1' WHERE id = '{turn}';
              INSERT INTO plan_docs (id, conversation_id, turn_id, created_at) VALUES ('p1', '{conv}', '{turn}', 1);
              INSERT INTO plan_comments (id, plan_doc_id, rev, quote, text) VALUES ('k1', 'p1', 1, 'ก', 'ข');"
         ))

@@ -5,6 +5,7 @@ import { Composer } from "./Composer";
 import { Message, type ChatMessage } from "./Message";
 import { ChatIcon } from "./chat-icons";
 import type { Mode } from "./logic/composer";
+import type { AgainActions } from "./AnswerActions";
 import type { PlanActions } from "./plan/PlanCard";
 import type { MoneySetting } from "./logic/currency";
 import { sendEstimate, type SendEstimate } from "./send-estimate";
@@ -42,6 +43,8 @@ type Props = {
   onRetry: (id: string) => void;
   /** The same object for the life of the page. */
   planActions?: PlanActions;
+  /** The same object while the models stay the same. */
+  againActions?: AgainActions;
   onStarter: (prompt: string, mode: Mode) => void;
   /** What stands between the user and sending, above the composer. */
   banner?: ReactNode;
@@ -60,6 +63,7 @@ export function ChatView({
   onGo,
   onRetry,
   planActions,
+  againActions,
   onStarter,
   banner,
   composer,
@@ -114,6 +118,7 @@ export function ChatView({
               onRetry={onRetry}
               onGo={goFromMessage}
               planActions={planActions}
+              againActions={againActions}
             />
           ))}
           <ApprovalCard requests={requests} textOf={textOf} onDecide={onDecide} onGo={onGo} />

@@ -1,5 +1,6 @@
 //! Plans of the "plan first" mode (DATA-DICTIONARY 4.4.17, 4.4.18). The web view names a plan and a
 //! chat; that they belong together, and which revision counts, is decided here.
+use super::branches::BRANCHES;
 use super::chat::{check_id, end_of_turn, text_of, turn_of};
 use super::raw_log::new_id;
 use super::{now_ms, Result, Store, StoreError, TurnStarted};
@@ -47,6 +48,7 @@ const PLANS: &str = "SELECT p.id, q.user_message_id, r.user_message_id, p.rev, \
      THEN 'draft' ELSE p.status END, p.body_md, p.created_at \
      FROM plan_docs p JOIN turns q ON q.id = p.turn_id LEFT JOIN turns r ON r.id = p.run_turn_id \
      WHERE p.conversation_id = ?1 AND p.kind = 'plan' \
+     AND q.user_message_id NOT IN (SELECT id FROM hidden) \
      ORDER BY p.created_at DESC, p.rowid DESC LIMIT ?2";
 
 fn read_plan(r: &Row) -> rusqlite::Result<PlanDoc> {
@@ -64,10 +66,10 @@ fn read_plan(r: &Row) -> rusqlite::Result<PlanDoc> {
 }
 
 impl Store {
-    /// Every revision of the chat, oldest first.
+    /// Every revision of the chat as it is shown, oldest first.
     pub fn plans(&self, conversation_id: &str) -> Result<Vec<PlanDoc>> {
         check_id(conversation_id)?;
-        let mut stmt = self.conn.prepare(PLANS)?;
+        let mut stmt = self.conn.prepare(&format!("{BRANCHES} {PLANS}"))?;
         let rows = stmt.query_map(params![conversation_id, MAX_PLANS], read_plan)?;
         let mut plans = rows.collect::<rusqlite::Result<Vec<_>>>()?;
         if let Some(latest) = plans.iter_mut().find(|p| !p.body_md.is_empty()) {

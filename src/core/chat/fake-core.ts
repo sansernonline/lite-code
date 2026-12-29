@@ -1,6 +1,7 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
 import type { TauriCore } from "../providers/connections/tauri-client";
 import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
+import type { Compaction } from "../context/compaction/plan";
 import type { PlanDoc, StoredMessage } from "./history";
 
 export interface FakeProvider {
@@ -15,6 +16,8 @@ export interface FakeProvider {
   isListHeld: boolean;
   finishReason: string;
   models: string[];
+  /** Tokens each takes; one left out does not say. */
+  windows: Record<string, number>;
   /** Of `models`, those the runtime sends to a server. */
   remote: string[];
   /** And those it does not say anything about. */
@@ -66,6 +69,11 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   conversation_create: ["title"],
   message_list: ["conversationId"],
   turn_begin: ["conversationId", "contentJson"],
+  message_regenerate: ["conversationId", "messageId"],
+  message_branch_switch: ["conversationId", "messageId"],
+  compaction_list: ["conversationId"],
+  compaction_save: ["turnId", "compaction"],
+  compaction_use: ["turnId", "compactionId"],
   message_save: ["turnId", "contentJson", "status", "modelLabel"],
   brain_config_get: ["conversationId"],
   brain_config_set: ["change"],
@@ -140,6 +148,7 @@ export function fakeCore() {
     isListHeld: false,
     finishReason: "stop",
     models: ["llama3"],
+    windows: {},
     remote: [],
     unplaced: [],
     refusals: [],
@@ -179,6 +188,53 @@ export function fakeCore() {
       usage: null,
     }) as StoredMessage;
 
+  /** By question: the one its turn follows, the first of its group, and how late it was chosen. */
+  const places: Record<string, { after: string | null; first: string; chosen: number }> = {};
+  let choices = 0;
+  const compactions: (Compaction & { conversationId: string })[] = [];
+  /** As the core: the questions the chat goes through, and the branches of each. */
+  function pathOf(chat: string) {
+    const all = messages[chat] ?? [];
+    const questions = all.filter((m) => m.role === "user").map((m) => m.id);
+    const hasAnswer = (id: string) => {
+      const answer = all[all.findIndex((m) => m.id === id) + 1];
+      const isRunning = turns[id.slice(2)]?.status === "running";
+      return isRunning || (answer?.role === "assistant" && /"type":"(text|tool_use)"/.test(answer.contentJson));
+    };
+    const membersOf = (id: string) => {
+      const { first } = places[id] ?? { first: id };
+      return questions.filter((q) => (places[q]?.first ?? q) === first && (q === first || hasAnswer(q)));
+    };
+    const shown = new Set<string>();
+    for (const id of questions) {
+      const { after } = places[id] ?? { after: null };
+      const chosen = [...membersOf(id)].sort((a, b) => (places[a]?.chosen ?? 0) - (places[b]?.chosen ?? 0)).at(-1);
+      if (chosen === id && (after === null || shown.has(after))) shown.add(id);
+    }
+    return { shown, membersOf };
+  }
+  const isBusy = (chat: string) =>
+    Object.values(turns).some((turn) => turn.conversationId === chat && turn.status === "running");
+  function visible(chat: string) {
+    const { shown, membersOf } = pathOf(chat);
+    let isShown = true;
+    return (messages[chat] ?? []).filter((m) => {
+      if (m.role === "user") isShown = shown.has(m.id);
+      const members = m.role === "user" ? membersOf(m.id) : [];
+      const at = members.indexOf(m.id);
+      m.branch =
+        members.length > 1
+          ? {
+              index: at + 1,
+              count: members.length,
+              previousId: members[at - 1] ?? null,
+              nextId: members[at + 1] ?? null,
+            }
+          : null;
+      return isShown;
+    });
+  }
+
   const turnOf = new Map<StoredMessage, string>();
   const withOutcome = (message: StoredMessage) => {
     const turn = turns[turnOf.get(message) ?? ""];
@@ -199,7 +255,8 @@ export function fakeCore() {
   /** As the core: an approval whose turn ended with nothing started nothing. */
   function planState(plan: (typeof plans)[number]): PlanDoc {
     const { conversationId, ...doc } = plan;
-    const withBody = plans.filter((p) => p.conversationId === conversationId && p.bodyMd);
+    const { shown } = pathOf(conversationId);
+    const withBody = plans.filter((p) => shown.has(p.questionId) && p.bodyMd);
     const run = turns[plan.runQuestionId?.slice(2) ?? ""];
     const thread = messages[conversationId];
     const first = thread[thread.findIndex((m) => m.id === plan.runQuestionId) + 1];
@@ -235,7 +292,14 @@ export function fakeCore() {
   }
 
   const handlers: Record<string, (args: Args) => unknown> = {
-    plan_get: (a) => structuredClone(plansOf(a.conversationId).map(planState)),
+    plan_get: (a) => {
+      const { shown } = pathOf(a.conversationId);
+      return structuredClone(
+        plansOf(a.conversationId)
+          .filter((p) => shown.has(p.questionId))
+          .map(planState),
+      );
+    },
     plan_begin: beginPlan,
     plan_revise: (a) => {
       const { comments } = openPlan(a.planDocId, a.conversationId);
@@ -303,9 +367,51 @@ export function fakeCore() {
       messages[id] = [];
       return id;
     },
-    message_list: (a) => structuredClone((messages[a.conversationId] ?? []).map(withOutcome)),
+    message_list: (a) => structuredClone(visible(a.conversationId).map(withOutcome)),
+    compaction_list: (a) =>
+      compactions
+        .filter((c) => c.conversationId === a.conversationId)
+        .map(({ id, throughMessageId, messageCount, summary }) => ({ id, throughMessageId, messageCount, summary })),
+    compaction_save: ({ turnId, compaction }) => {
+      const { conversationId, status } = turns[turnId];
+      const shown = visible(conversationId);
+      const at = shown.findIndex((m) => m.id === compaction.throughMessageId);
+      const own = shown.findIndex((m) => m.id === `q-${turnId}`);
+      if (status !== "running" || at < 0 || at >= own || !compaction.summary.trim()) throw "invalid_record";
+      const messageCount = shown.slice(0, at + 1).filter((m) => m.role !== "tool").length;
+      const id = `compaction-${compactions.length + 1}`;
+      compactions.push({ id, conversationId, messageCount, ...compaction });
+      shown[own].compaction = { id, messageCount };
+      return id;
+    },
+    compaction_use: ({ turnId, compactionId }) => {
+      const { conversationId } = turns[turnId];
+      const kept = compactions.find((c) => c.id === compactionId && c.conversationId === conversationId);
+      if (!kept) throw "invalid_record";
+      const question = messages[conversationId].find((m) => m.id === `q-${turnId}`)!;
+      question.compaction = { id: kept.id, messageCount: kept.messageCount };
+    },
+    message_regenerate: (a) => {
+      const question = visible(a.conversationId).find((m) => m.id === a.messageId && m.role === "user");
+      const isPlans = plans.some((p) => p.questionId === a.messageId || p.runQuestionId === a.messageId);
+      if (!question || isPlans || isBusy(a.conversationId)) throw "invalid_record";
+      const { after, first } = places[a.messageId];
+      const started = handlers.turn_begin({ ...a, contentJson: question.contentJson }) as { messageId: string };
+      places[started.messageId] = { after, first, chosen: ++choices };
+      return started;
+    },
+    message_branch_switch: (a) => {
+      if (isBusy(a.conversationId) || !pathOf(a.conversationId).membersOf(a.messageId).includes(a.messageId))
+        throw "invalid_record";
+      places[a.messageId].chosen = ++choices;
+    },
     turn_begin: (a) => {
       const turnId = `turn-${Object.keys(turns).length + 1}`;
+      const after =
+        visible(a.conversationId)
+          .filter((m) => m.role === "user")
+          .at(-1)?.id ?? null;
+      places[`q-${turnId}`] = { after, first: `q-${turnId}`, chosen: 0 };
       turns[turnId] = { conversationId: a.conversationId, status: "running", errorCode: null };
       messages[a.conversationId].push(row(`q-${turnId}`, "user", a.contentJson, "complete", null));
       return { turnId, messageId: `q-${turnId}` };
@@ -388,7 +494,11 @@ export function fakeCore() {
     if (request.method === "GET") {
       if (provider.isListHeld) return hold();
       send({ type: "status", status: provider.status });
-      send(new TextEncoder().encode(JSON.stringify({ data: provider.models.map((id) => ({ id })) })).buffer);
+      send(
+        new TextEncoder().encode(
+          JSON.stringify({ data: provider.models.map((id) => ({ id, context_length: provider.windows[id] })) }),
+        ).buffer,
+      );
       return send({ type: "end" });
     }
     const kind = provider.refusals.shift();

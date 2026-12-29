@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OPENROUTER_KEY } from "../../secrets/fixtures";
 import { bundledPresets } from "./bundled";
 import { addConnection, createConnectionStore } from "./connection";
-import { discoverModels, MAX_MODELS, parseModelIds } from "./discovery";
+import { discoverModels, MAX_MODELS, parseModelIds, parseWindows } from "./discovery";
 import { createRegistry } from "../registry/registry";
 import { createNameMap } from "../registry/name-map";
 import { stubClient, stubInvoke } from "./test-helpers";
@@ -71,5 +71,28 @@ describe("FR-CONN-03_discovery_input_limits", () => {
     const data = [{ id: "x".repeat(257) }, { id: "ok\u0000-\u001b[31mred\u007f" }, { id: "\u0007" }];
 
     expect(parseModelIds({ data })).toEqual(["ok-[31mred"]);
+  });
+});
+
+describe("FR-CTX-03_the_window_each_model_says_it_has", () => {
+  it("reads_each_provider's_own_name_for_it_and_drops_what_is_no_number_of_tokens", () => {
+    const data = [
+      { id: "served", max_model_len: 32768, context_length: 131072 },
+      { id: "listed", context_length: 200000 },
+      { id: "text", context_length: "200000" },
+      { id: "tiny", context_length: 1 },
+      { id: "endless", context_length: 1e300 },
+      { id: "silent" },
+      null,
+      "word",
+    ];
+    expect([...parseWindows({ data })]).toEqual([
+      ["served", 32768],
+      ["listed", 200000],
+    ]);
+    expect([...parseWindows({ models: [{ name: "models/gem", inputTokenLimit: 1048576 }] })]).toEqual([
+      ["gem", 1048576],
+    ]);
+    expect(parseWindows(null).size).toBe(0);
   });
 });

@@ -48,6 +48,7 @@ export function modelChoices(connections: readonly Connection[], listed: Record<
           dataRoute: route.dataRoute,
           place,
           quirks,
+          contextWindow: connection.modelWindows?.get(route.upstreamModelId) ?? null,
           priceInMicros: price(route.priceInMicros),
           priceOutMicros: price(route.priceOutMicros),
         },

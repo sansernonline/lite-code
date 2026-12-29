@@ -1,5 +1,7 @@
 //! What the chat page reads and writes (FR-CTX-15). The web view is not trusted: every id, size and
 //! shape is checked here, and only canonical blocks are stored.
+use super::branches::{Branch, BRANCHES};
+use super::compactions::TurnCompaction;
 use super::raw_log::new_id;
 use super::{now_ms, NewMessage, Result, Store, StoreError};
 use crate::keychain::redact;
@@ -55,6 +57,10 @@ pub struct ChatMessage {
     pub turn_status: Option<String>,
     pub error_code: Option<String>,
     pub usage: Option<MessageUsage>,
+    /// Of a question with more than one answer.
+    pub branch: Option<Branch>,
+    /// Of a question that was sent with a summary of the oldest messages.
+    pub compaction: Option<TurnCompaction>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -289,6 +295,8 @@ fn read_message(r: &Row) -> rusqlite::Result<(ChatMessage, Option<String>)> {
         turn_status: None,
         error_code: None,
         usage: None,
+        branch: None,
+        compaction: None,
     };
     Ok((message, r.get(7)?))
 }
@@ -306,10 +314,10 @@ const TURN_OUTCOMES: &str = "SELECT t.user_message_id, t.status, t.error_code, c
      CASE WHEN count(u.tokens_out) = count(u.id) THEN sum(u.tokens_out) END, \
      max(u.estimated), \
      CASE WHEN count(u.cost_usd_micros) = count(u.id) THEN sum(u.cost_usd_micros) END, \
-     (SELECT ttft_ms FROM usage_records WHERE turn_id = t.id AND kind <> 'brain' \
+     (SELECT ttft_ms FROM usage_records WHERE turn_id = t.id AND kind NOT IN ('brain', 'summary') \
        ORDER BY rowid LIMIT 1), \
      sum(u.total_ms) \
-     FROM turns t LEFT JOIN usage_records u ON u.turn_id = t.id AND u.kind <> 'brain' \
+     FROM turns t LEFT JOIN usage_records u ON u.turn_id = t.id AND u.kind NOT IN ('brain', 'summary') \
      WHERE t.conversation_id = ?1 GROUP BY t.id";
 
 fn read_outcome(r: &Row) -> rusqlite::Result<(String, TurnOutcome)> {
@@ -376,6 +384,13 @@ pub(super) fn end_of_turn(
     Ok(end)
 }
 
+/// An answer of the chat is still arriving.
+pub(super) fn turn_running(conn: &Connection, conversation_id: &str) -> Result<bool> {
+    let sql =
+        "SELECT EXISTS (SELECT 1 FROM turns WHERE conversation_id = ?1 AND status = 'running')";
+    Ok(conn.query_row(sql, [conversation_id], |r| r.get(0))?)
+}
+
 /// The turn's conversation, question and status.
 pub(super) fn turn_of(conn: &Connection, turn_id: &str) -> Result<(String, String, String)> {
     let sql = "SELECT conversation_id, user_message_id, status FROM turns WHERE id = ?1";
@@ -421,21 +436,30 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Oldest first; an answer comes with its turn's outcome and figures.
+    /// The branches the user chose, oldest first; an answer comes with its turn's outcome and figures.
     pub fn chat_messages(&self, conversation_id: &str) -> Result<Vec<ChatMessage>> {
         check_id(conversation_id)?;
-        let mut stmt = self.conn.prepare(
-            "SELECT id, role, origin, content_json, status, created_at, model_label, parent_id \
-             FROM (SELECT rowid AS seq, * FROM messages WHERE conversation_id = ?1 \
+        let mut stmt = self.conn.prepare(&format!(
+            "{BRANCHES} \
+             SELECT id, role, origin, content_json, status, created_at, model_label, parent_id \
+             FROM (SELECT rowid AS place, * FROM messages WHERE conversation_id = ?1 \
+                   AND id NOT IN (SELECT id FROM hidden) \
                    ORDER BY created_at DESC, rowid DESC LIMIT ?2) \
-             ORDER BY created_at, seq",
-        )?;
+             ORDER BY created_at, place",
+        ))?;
         let rows = stmt.query_map(params![conversation_id, MAX_MESSAGES], read_message)?;
         let rows = rows.collect::<rusqlite::Result<_>>()?;
         let mut stmt = self.conn.prepare(TURN_OUTCOMES)?;
         let turns = stmt.query_map([conversation_id], read_outcome)?;
         let turns = turns.collect::<rusqlite::Result<_>>()?;
-        Ok(with_outcomes(rows, &turns))
+        let mut messages = with_outcomes(rows, &turns);
+        let mut branches = self.branches(conversation_id)?;
+        let mut compactions = self.turn_compactions(conversation_id)?;
+        for message in &mut messages {
+            message.branch = branches.remove(&message.id);
+            message.compaction = compactions.remove(&message.id);
+        }
+        Ok(messages)
     }
 
     /// Stores the user's message and opens its turn, both or neither: nothing is sent before this.
@@ -453,6 +477,24 @@ impl Store {
         content_json: &str,
     ) -> Result<TurnStarted> {
         check_id(conversation_id)?;
+        let sql = format!(
+            "{BRANCHES} SELECT id FROM messages WHERE conversation_id = ?1 \
+             AND id NOT IN (SELECT id FROM hidden) ORDER BY created_at DESC, rowid DESC LIMIT 1"
+        );
+        let parent: Option<String> = self
+            .conn
+            .query_row(&sql, [conversation_id], |r| r.get(0))
+            .optional()?;
+        self.open_turn_after(conversation_id, parent.as_deref(), content_json)
+    }
+
+    /// Inside the caller's transaction; `parent` is a message of the chat.
+    pub(super) fn open_turn_after(
+        &self,
+        conversation_id: &str,
+        parent: Option<&str>,
+        content_json: &str,
+    ) -> Result<TurnStarted> {
         let question = blocks(content_json)?;
         if question.is_empty() || question.iter().any(is_result) {
             return Err(StoreError::InvalidRecord);
@@ -464,18 +506,9 @@ impl Store {
         if changed == 0 {
             return Err(StoreError::InvalidRecord);
         }
-        let parent: Option<String> = self
-            .conn
-            .query_row(
-                "SELECT id FROM messages WHERE conversation_id = ?1 \
-                 ORDER BY created_at DESC, rowid DESC LIMIT 1",
-                [conversation_id],
-                |r| r.get(0),
-            )
-            .optional()?;
         let message_id = self.append_message(&NewMessage {
             conversation_id,
-            parent_id: parent.as_deref(),
+            parent_id: parent,
             role: "user",
             origin: "user",
             content_json,

@@ -23,6 +23,30 @@ export function parseModelIds(body: unknown): string[] {
   return [...new Set(ids)].slice(0, MAX_MODELS);
 }
 
+// Each provider's own name for it; the first is what the server really takes, below what the model could.
+const WINDOW_FIELDS = [
+  "max_model_len",
+  "context_length",
+  "context_window",
+  "inputTokenLimit",
+  "max_input_tokens",
+  "max_context_length",
+];
+const MIN_WINDOW = 256;
+
+/** Tokens a model takes, by its id, for those the list says it of (FR-CTX-03). */
+export function parseWindows(body: unknown): Map<string, number> {
+  const windows = new Map<string, number>();
+  const list = isRecord(body) ? (Array.isArray(body.data) ? body.data : body.models) : undefined;
+  if (!Array.isArray(list)) return windows;
+  for (const item of list) {
+    const [id] = parseModelIds({ data: [item] });
+    const size = WINDOW_FIELDS.map((field) => item?.[field]).find((v) => Number.isSafeInteger(v) && v >= MIN_WINDOW);
+    if (id && size && !windows.has(id)) windows.set(id, size);
+  }
+  return windows;
+}
+
 /** Lists what the endpoint offers; importing is a separate, user-chosen step (FR-CONN-03). */
 export async function discoverModels(
   connection: Connection,
@@ -33,7 +57,9 @@ export async function discoverModels(
   const response = await callProvider(client, connection, call);
   if (response.status < 200 || response.status >= 300)
     throw new Error(`model discovery failed: HTTP ${response.status}`);
-  const ids = parseModelIds(JSON.parse(await readText(response, MAX_LIST_BYTES)));
+  const body: unknown = JSON.parse(await readText(response, MAX_LIST_BYTES));
+  const ids = parseModelIds(body);
+  connection.modelWindows = parseWindows(body);
   connection.discoveredModelCount = ids.length;
   return ids;
 }

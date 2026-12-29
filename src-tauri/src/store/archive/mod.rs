@@ -26,6 +26,8 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "conversations",
     "thread_toggles",
     "messages",
+    "message_branches",
+    "context_compactions",
     "turns",
     "context_items",
     "drafts",

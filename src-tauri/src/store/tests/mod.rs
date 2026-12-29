@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 
 mod archive;
 mod autosave;
+mod branches;
 mod chat;
+mod compactions;
 mod encryption;
 mod migrations;
 mod network;

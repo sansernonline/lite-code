@@ -1,6 +1,7 @@
 //! Conversations, messages and turns for the chat page (API-SPEC 4.2.2).
 use crate::store::{
-    ChatMessage, ConversationSummary, PlanComment, PlanDoc, Result, Store, TurnStarted,
+    ChatMessage, Compaction, ConversationSummary, NewCompaction, PlanComment, PlanDoc, Result,
+    Store, TurnStarted,
 };
 use std::sync::Mutex;
 use tauri::State;
@@ -40,6 +41,50 @@ pub fn turn_begin(
     store: Database,
 ) -> std::result::Result<TurnStarted, String> {
     with(store, |s| s.start_turn(&conversation_id, &content_json))
+}
+
+#[tauri::command(async)]
+pub fn message_regenerate(
+    conversation_id: String,
+    message_id: String,
+    store: Database,
+) -> std::result::Result<TurnStarted, String> {
+    with(store, |s| s.regenerate(&conversation_id, &message_id))
+}
+
+#[tauri::command(async)]
+pub fn message_branch_switch(
+    conversation_id: String,
+    message_id: String,
+    store: Database,
+) -> std::result::Result<(), String> {
+    with(store, |s| s.switch_branch(&conversation_id, &message_id))
+}
+
+#[tauri::command(async)]
+pub fn compaction_list(
+    conversation_id: String,
+    store: Database,
+) -> std::result::Result<Vec<Compaction>, String> {
+    with(store, |s| s.compactions(&conversation_id))
+}
+
+#[tauri::command(async)]
+pub fn compaction_save(
+    turn_id: String,
+    compaction: NewCompaction,
+    store: Database,
+) -> std::result::Result<String, String> {
+    with(store, |s| s.save_compaction(&turn_id, &compaction))
+}
+
+#[tauri::command(async)]
+pub fn compaction_use(
+    turn_id: String,
+    compaction_id: String,
+    store: Database,
+) -> std::result::Result<(), String> {
+    with(store, |s| s.use_compaction(&turn_id, &compaction_id))
 }
 
 #[tauri::command(async)]

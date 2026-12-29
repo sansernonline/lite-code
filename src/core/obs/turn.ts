@@ -18,7 +18,7 @@ export interface TurnPlan {
   context: ContextPart[];
   masking: MaskCount[];
   /** The request to send, summarised when the window needs it; rejects when the summary fails. */
-  compact: () => Promise<CanonicalRequest>;
+  compact: (onSend: (destination: string) => void) => Promise<CanonicalRequest>;
   /** The user's stop button. */
   signal?: AbortSignal;
 }
@@ -36,10 +36,13 @@ export async function* tracedTurn(
 ): AsyncGenerator<StreamEvent> {
   const { turnId, routingRule, context, masking, signal } = plan;
   const trace: TraceInput = { routingRule, destinations: [], context, masking, status: "cancelled", errorCode: null };
+  const sentTo = (destination: string) => {
+    if (!trace.destinations.includes(destination)) trace.destinations = [...trace.destinations, destination];
+  };
   try {
     let request: CanonicalRequest | undefined;
     try {
-      request = await plan.compact();
+      request = await plan.compact(sentTo);
     } catch (error) {
       if (signal?.aborted) return void (yield { type: "cancelled" });
       [trace.status, trace.errorCode] = ["error", "compaction_failed"];
@@ -48,7 +51,7 @@ export async function* tracedTurn(
       return;
     }
     if (signal?.aborted) return void (yield { type: "cancelled" });
-    const onSend = () => void (trace.destinations = [plan.destination]);
+    const onSend = () => sentTo(plan.destination);
     for await (const event of send(request, onSend)) {
       if (event.type === "done") trace.status = "done";
       if (event.type === "done" && CUT_SHORT.includes(event.stopReason)) trace.errorCode = event.stopReason;

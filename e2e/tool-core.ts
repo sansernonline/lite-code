@@ -7,6 +7,10 @@ import type { GrantView, PendingRequest, Rule } from "../src/core/tools/commands
 export interface ToolSetup {
   /** The model's rounds, in order; afterwards it answers in words. */
   script?: FakeRound[];
+  /** Those the connection offers. */
+  models?: string[];
+  /** Tokens each takes. */
+  windows?: Record<string, number>;
   /** Calls of these tools wait for the user; others are done at once with `result`. */
   asks?: string[];
   risk?: number;
@@ -96,6 +100,8 @@ function install(setup: ToolSetup & { grantShape: object }) {
       secretHint: null,
     });
     fake.provider.script = setup.script ?? [];
+    if (setup.models) fake.provider.models = setup.models;
+    if (setup.windows) fake.provider.windows = setup.windows;
     fake.tools.grants = (setup.grants ?? [{}]).map((grant) => ({ ...setup.grantShape, ...grant }));
     fake.tools.rules = setup.rules ?? [];
     fake.tools.pending = setup.pending ?? [];

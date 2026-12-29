@@ -1,4 +1,5 @@
 /** Which model a chat goes to. It never moves to another one by itself (NFR-SEC). */
+import type { StoredMessage } from "../../../core/chat/history";
 import type { ModelChoice } from "../../../core/chat/models";
 import type { Chooser } from "../../../core/chat/turn";
 import { createStore } from "../../store";
@@ -120,3 +121,15 @@ export const checkingPicks = createStore<{ byChat: Record<string, string | undef
 
 /** The connection of the model the open chat would send to, for the chip. */
 export const activeModel = createStore<{ connectionId?: string }>({});
+
+/**
+ * The model that has read the chat so far, which is the one to sum it up; not one that was only
+ * picked, or whose name could mean another account. `undefined` when it is not known.
+ */
+export function summarizerOf(rows: readonly StoredMessage[], choices: readonly ModelChoice[]) {
+  const hasAnswered = (m: StoredMessage) =>
+    m.role === "assistant" && m.turnStatus === "done" && m.status === "complete" && !!m.modelLabel;
+  const label = rows.filter(hasAnswered).at(-1)?.modelLabel;
+  const named = choices.filter((c) => c.route.modelLabel === label);
+  return named.length === 1 ? named[0] : undefined;
+}

@@ -793,6 +793,39 @@ body {
   border-color: transparent;
   border-bottom-right-radius: 6px;
 }
+/* The buttons show on the answer the pointer or the focus is on; a counter says there are others. */
+.macts {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+.macts > .btn,
+.macts > .cwrap {
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+.msg:hover .macts > *,
+.msg:focus-within .macts > * {
+  opacity: 1;
+}
+@media (hover: none) {
+  .macts > .btn,
+  .macts > .cwrap {
+    opacity: 1;
+  }
+}
+.r5h-br {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-left: auto;
+}
+.r5h-br .btn.sm {
+  padding: 2px 8px;
+}
 .msg .meta {
   font-family: var(--fm);
   font-size: 12px;

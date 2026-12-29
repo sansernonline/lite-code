@@ -92,4 +92,8 @@ describe("FR-EXEC-16_a_stop_before_the_model_was_asked", () => {
 
     expect(withoutResent(rows)).toHaveLength(3);
   });
+
+  it("FR-CTX-01_a_chat_that_holds_only_a_question_can_be_sent_on", () => {
+    expect(withoutResent([question("q1", "หนึ่ง"), question("q2", "หนึ่ง")])).toHaveLength(2);
+  });
 });

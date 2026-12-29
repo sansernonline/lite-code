@@ -7,14 +7,17 @@ import type { ChatPageProps } from "../ChatPage";
 import { ChatView } from "../ChatView";
 import { OptionsMenu } from "../OptionsMenu";
 import { openModelPicker } from "../Picker";
+import { RoomDialog } from "../RoomDialog";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
 import { PlanDrawer } from "../plan/PlanDrawer";
+import { focusBranch, type AgainActions } from "../AnswerActions";
 import type { PlanActions } from "../plan/PlanCard";
-import { appChats, keyOf, NO_COMMENT, retryOf, UNSETTLED } from "./chat-store";
+import type { ModelChoice } from "../../../core/chat/models";
+import { appChats, type Job, type Room, type SendInput, keyOf, NO_COMMENT, retryOf, UNSETTLED } from "./chat-store";
 import { liveMeter } from "./live-meter";
-import { NO_MODEL } from "./model-choice";
+import { NO_MODEL, summarizerOf } from "./model-choice";
 import { hasOnlyRead, isUnanswered, liveMessage, threadView, withSwitchTo } from "./thread-view";
 import { useModels } from "./use-models";
 
@@ -105,16 +108,47 @@ export function LiveChat(props: ChatPageProps) {
     return models.missingNote ? `${models.missingNote} · ข้อความที่พิมพ์ไว้ยังอยู่` : NO_MODEL;
   };
 
-  const send = (text: string, isResume?: boolean, isRetry?: boolean) => {
+  const [asking, setAsking] = useState<{
+    model: ModelChoice;
+    summarizer: ModelChoice;
+    room: Room;
+    answer: (isAgreed: boolean) => void;
+  }>();
+  /** What the user agreed to, until something is sent. */
+  const agreed = useRef<{ modelId: string; summarizerId: string; messageCount: number }>(undefined);
+  /**
+   * What a send to this model needs beside its words, after asking the user when the chat outgrew
+   * its window; `null` when they said no.
+   */
+  const makeRoom = async (model: ModelChoice, input: Partial<SendInput> = {}) => {
+    const room = chats.roomFor({ chatId, text: "", route: model.route, ...input });
+    if (!room || room.saved) return {};
+    const summarizer = summarizerOf(rows ?? [], models.choices) ?? model;
+    const last = agreed.current;
+    const isAgreed =
+      last?.modelId === model.id && last.summarizerId === summarizer.id && room.messageCount <= last.messageCount;
+    if (!isAgreed) {
+      const isYes = await new Promise<boolean>((answer) => setAsking({ model, summarizer, room, answer }));
+      setAsking(undefined);
+      if (!isYes) return null;
+      agreed.current = { modelId: model.id, summarizerId: summarizer.id, messageCount: room.messageCount };
+    }
+    return { summarizer: summarizer.route };
+  };
+
+  const send = async (text: string, isResume?: boolean, isRetry?: boolean) => {
     const why = whyNot();
     if (why) return refuse(why);
     if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
     setNotice("");
-    models.remember(chatId);
     const { route } = models.choice!;
     // A round asked again is what it was, whatever the message box is set to now.
     const job = composer.mode === "agent" && !isRetry ? ({ kind: "plan" } as const) : undefined;
-    void chats.send({ chatId, text, route, chosenBy: models.chosenBy, isResume, isRetry, job }, (id) => {
+    const room = await makeRoom(models.choice!, { text, isResume, isRetry, job });
+    if (!room) return;
+    agreed.current = undefined;
+    models.remember(chatId);
+    void chats.send({ chatId, text, route, chosenBy: models.chosenBy, isResume, isRetry, job, ...room }, (id) => {
       models.remember(id);
       if (shownKey !== key) return;
       chats.takeDraft(id);
@@ -125,7 +159,7 @@ export function LiveChat(props: ChatPageProps) {
   // "ลองต่อ" continues the cut answer; "ลองใหม่" asks the last question again.
   const askAgain = (id: string) => {
     const again = retryOf(rows ?? [], id);
-    if (again) send(again.text, again.isResume, true);
+    if (again) void send(again.text, again.isResume, true);
   };
   // One function for the life of the page, so an arriving answer does not redraw every other bubble.
   const latest = useRef(askAgain);
@@ -142,8 +176,14 @@ export function LiveChat(props: ChatPageProps) {
     if (step === "approvePlan" && hasComments) return UNSETTLED;
     setNotice("");
     setOpenPlanId(null);
-    models.remember(chatId);
-    void chats[step]({ chatId: chatId!, planId, route: models.choice!.route, chosenBy: models.chosenBy });
+    const { choice, chosenBy } = models;
+    const kind = step === "revisePlan" ? ("revise" as const) : ("approve" as const);
+    void makeRoom(choice!, { job: { kind, planId, commentIds: [] } }).then((room) => {
+      if (!room) return;
+      agreed.current = undefined;
+      models.remember(chatId);
+      void chats[step]({ chatId: chatId!, planId, route: choice!.route, chosenBy, ...room });
+    });
     inputRef.current?.focus();
     return null;
   };
@@ -160,6 +200,42 @@ export function LiveChat(props: ChatPageProps) {
     [],
   );
 
+  /** Makes an answer again, with another model once that one is known to be ready. */
+  const again = async (questionId: string, modelId?: string) => {
+    const why = whyNot();
+    if (why) return refuse(why);
+    const job = { kind: "regenerate", questionId } as const;
+    if (modelId && !(await pickModel(modelId, job))) return;
+    const model = modelId ? models.choices.find((c) => c.id === modelId) : models.choice;
+    if (!model) return;
+    setNotice("");
+    chats.setNotice(key, "");
+    const room = await makeRoom(model, { job });
+    if (!room) return;
+    agreed.current = undefined;
+    if (!modelId) models.remember(chatId);
+    const chosenBy = modelId ? "user" : models.chosenBy;
+    void chats.send({ chatId, text: "", route: model.route, chosenBy, job, ...room }, () => {});
+    // The button that was pressed is gone with its answer.
+    if (shownKey === key) inputRef.current?.focus();
+  };
+  const showBranch = async (questionId: string, side: "previous" | "next") => {
+    if (live) return refuse(STILL_ANSWERING);
+    await chats.switchBranch(chatId!, questionId);
+    // The other answer is a new bubble: the focus, and with it the view, goes to its counter.
+    setTimeout(() => focusBranch(questionId, side));
+  };
+  const latestAgain = useRef({ again, showBranch });
+  latestAgain.current = { again, showBranch };
+  const againActions = useMemo<AgainActions>(
+    () => ({
+      models: models.choices.map((c) => ({ id: c.id, label: c.label, hint: c.placeLabel })),
+      onAgain: (questionId, modelId) => void latestAgain.current.again(questionId, modelId),
+      onBranch: (questionId, side) => void latestAgain.current.showBranch(questionId, side),
+    }),
+    [models.choices],
+  );
+
   // "ลองใหม่" of the jobs page is this chat's own: it waits only while that is loading, and is
   // otherwise done or dropped at once, never sent at some later time.
   const isLoading =
@@ -172,16 +248,20 @@ export function LiveChat(props: ChatPageProps) {
     if (last?.kind === "ai" && last.retryLabel) retry(last.id);
   }, [intent, isLoading]);
 
-  const pickModel = async (id: string) => {
+  /** `false` when the chat stays on the model it has. */
+  const pickModel = async (id: string, job?: Job) => {
     setNotice("");
     chats.setNotice(key, "");
+    const model = models.choices.find((c) => c.id === id);
+    if (model && !live && !(await makeRoom(model, { job }))) return false;
     const refusal = await models.pick(id);
     // What was said while it was being checked is over.
     setNotice("");
     // Kept with the chat, which may not be on screen any more.
-    if (!refusal) return;
+    if (!refusal) return refusal === null;
     chats.setNotice(key, refusal);
     if (shownKey === key) inputRef.current?.focus();
+    return false;
   };
   const change = (next: ComposerState, perm: string) => {
     setComposer(next);
@@ -209,6 +289,7 @@ export function LiveChat(props: ChatPageProps) {
       onGo={onGo}
       onRetry={retry}
       planActions={planActions}
+      againActions={againActions}
       onStarter={useStarter}
       inputRef={inputRef}
       money={money}
@@ -249,7 +330,7 @@ export function LiveChat(props: ChatPageProps) {
         permId,
         onPerm: (perm) => change(composer, perm),
         notice: notice || state.notices[key] || thread?.notice || "",
-        onSend: () => send(draft),
+        onSend: () => void send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
         isPreview: false,
         options: (
@@ -266,10 +347,21 @@ export function LiveChat(props: ChatPageProps) {
   return (
     <>
       {chat}
+      {asking && (
+        <RoomDialog
+          modelLabel={asking.model.route.modelLabel}
+          window={asking.model.route.contextWindow!}
+          tokens={asking.room.tokens}
+          messageCount={asking.room.messageCount}
+          summarizer={`${asking.summarizer.label} (${asking.summarizer.placeLabel})`}
+          onCancel={() => asking.answer(false)}
+          onConfirm={() => asking.answer(true)}
+        />
+      )}
       {openPlan && (
         <PlanDrawer
           doc={openPlan}
-          isUntouched={!live && hasOnlyRead(rows ?? [])}
+          isUntouched={!live && !rows?.some((m) => m.branch) && hasOnlyRead(rows ?? [])}
           onClose={() => setOpenPlanId(null)}
           onAdd={(quote, text) => chats.addPlanComment(chatId!, openPlan.id, quote, text)}
           onDelete={(id) => chats.deletePlanComment(chatId!, id)}

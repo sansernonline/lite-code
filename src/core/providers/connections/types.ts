@@ -48,6 +48,8 @@ export interface Connection {
   /** Last 4 characters only, as `connection_set_secret` returns it (API-SPEC secretHint). */
   secretHint: string | null;
   discoveredModelCount: number;
+  /** Tokens each listed model takes, where the list says it. */
+  modelWindows?: Map<string, number>;
 }
 
 /** One outbound call. It names the connection and never carries a URL or a key. */

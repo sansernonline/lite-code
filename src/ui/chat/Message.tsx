@@ -1,6 +1,8 @@
 import { memo } from "react";
+import type { Branch } from "../../core/chat/history";
 import type { CallView } from "../../core/tools/calls";
 import { ToolCalls } from "../tools/ToolCalls";
+import { AnswerActions, type AgainActions } from "./AnswerActions";
 import { PlanCard, type PlanActions, type PlanCardView } from "./plan/PlanCard";
 import { TERMS } from "../obs/format";
 import { messageStats, type MessageStatus, type MessageUsage } from "./logic/message-stats";
@@ -25,6 +27,8 @@ export type ChatMessage =
       notice?: string;
       /** The button beside the notice; `null` for none. */
       retryLabel?: string | null;
+      /** Its question, when it can be answered again or has other answers. */
+      again?: { questionId: string; canAsk: boolean; branch?: Branch };
     };
 
 type Props = {
@@ -33,9 +37,10 @@ type Props = {
   onRetry: (id: string) => void;
   onGo?: (page: string) => void;
   planActions?: PlanActions;
+  againActions?: AgainActions;
 };
 
-function MessageView({ message, money, onRetry, onGo, planActions }: Props) {
+function MessageView({ message, money, onRetry, onGo, planActions, againActions }: Props) {
   if (message.kind === "switch") {
     return (
       <div className="sw-mark" role="note">
@@ -82,6 +87,15 @@ function MessageView({ message, money, onRetry, onGo, planActions }: Props) {
             </button>
           )}
         </div>
+      )}
+      {message.again && againActions && (
+        <AnswerActions
+          again={message.again}
+          // One way to ask again is enough.
+          canAsk={message.again.canAsk && !(stats.notice && retryLabel)}
+          modelLabel={message.modelLabel}
+          actions={againActions}
+        />
       )}
     </div>
   );

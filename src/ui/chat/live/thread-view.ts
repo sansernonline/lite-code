@@ -9,6 +9,9 @@ import type { ChatMessage } from "../Message";
 import type { PlanCardView } from "../plan/PlanCard";
 import type { LiveAnswer } from "./chat-store";
 
+/** What "ลองต่อ" is stored as. */
+export const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
+
 type Answer = Extract<ChatMessage, { kind: "ai" }>;
 
 const NO_NAME = "โมเดล";
@@ -49,8 +52,8 @@ function reason({ errorCode }: StoredMessage, hasText: boolean): string {
 }
 
 /** A request that left has a usage record, so a stopped turn with nothing at all never reached the model. */
-const isUnsent = (m: StoredMessage) =>
-  m.role === "assistant" && m.turnStatus === "cancelled" && !m.usage && blocksOf(m).length === 0;
+const isUnsent = (m: StoredMessage | undefined) =>
+  m?.role === "assistant" && m.turnStatus === "cancelled" && !m.usage && blocksOf(m).length === 0;
 
 /** Without the unsent tries of a question that was then asked again, so it is there once. */
 export const withoutResent = (rows: readonly StoredMessage[]) =>
@@ -183,22 +186,46 @@ export function turnsOf(rows: readonly StoredMessage[]) {
   return turns;
 }
 
-const switchLine = (id: string, from: string, to: string, isReceived = false): ChatMessage => ({
+/** The question of an answer that can be made again, or that has others beside it (FR-CTX-13). */
+function againOf(question: StoredMessage | undefined, turn: readonly StoredMessage[], plans: readonly PlanDoc[]) {
+  if (question?.role !== "user") return undefined;
+  const { id, branch } = question;
+  // A plan is revised, and an approved one is worked on once.
+  const isOfPlan = plans.some((plan) => plan.questionId === id || plan.runQuestionId === id);
+  const canAsk = !isOfPlan && textOf(question) !== RESUME_TEXT && hasSomethingToKeep(turn);
+  return canAsk || branch ? { questionId: id, canAsk, branch: branch ?? undefined } : undefined;
+}
+
+const line = (id: string, ...parts: (string | false)[]): ChatMessage => ({
   id: `switch-${id}`,
   kind: "switch",
-  text: `สลับจาก ${from} เป็น ${to}${isReceived ? " · ส่งบทสนทนาเดิมต่อครบ" : ""}`,
+  text: parts.filter(Boolean).join(" · "),
 });
+const switched = (from: string, to: string) => `สลับจาก ${from} เป็น ${to}`;
+const WHOLE = "ส่งบทสนทนาเดิมต่อครบ";
+const WHOLE_AGAIN = "กลับมาใช้ต้นฉบับครบแล้ว";
+const summarized = (count: number) => `สรุปย่อข้อความเก่าสุด ${count} ข้อความ · ฉบับเต็มอยู่ในประวัติ`;
 
-/** With a line before each question that another model than the one before answered (FR-MDL-06). */
+/**
+ * With a line before each question that another model than the one before answered (FR-MDL-06), or
+ * that was sent with a new summary or again without one (FR-CTX-03, 04).
+ */
 function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessage[][]) {
   let author: string | null = null;
+  let before: StoredMessage["compaction"];
   return shown.reduce<ChatMessage[]>((all, message, i) => {
     const label = turns[i].find((m) => m.modelLabel)?.modelLabel ?? null;
     if (message.kind === "ai") {
       const at = shown[i - 1]?.kind === "me" ? all.length - 1 : all.length;
       const isReceived = turns[i].some((m) => m.turnStatus === "done");
-      if (author && label && author !== label) all.splice(at, 0, switchLine(message.id, author, label, isReceived));
+      const summary = turns[i - 1]?.[0].compaction;
+      const isSwitched = !!author && !!label && author !== label;
+      const sent = summary
+        ? (isSwitched || summary.id !== before?.id) && summarized(summary.messageCount)
+        : isReceived && (before ? WHOLE_AGAIN : isSwitched && WHOLE);
+      if (isSwitched || sent) all.splice(at, 0, line(message.id, isSwitched && switched(author!, label!), sent));
       author = label;
+      before = summary;
     }
     return [...all, message];
   }, []);
@@ -209,7 +236,7 @@ export function withSwitchTo(shown: ChatMessage[], modelLabel: string | undefine
   const last = shown.filter((m) => m.kind === "ai" && !isUnanswered(m.id)).at(-1);
   if (last?.kind !== "ai" || !modelLabel || last.modelLabel === modelLabel || last.modelLabel === NO_NAME) return shown;
   const at = shown.at(-1)!.kind === "me" ? shown.length - 1 : shown.length;
-  return [...shown.slice(0, at), switchLine("next", last.modelLabel, modelLabel), ...shown.slice(at)];
+  return [...shown.slice(0, at), line("next", switched(last.modelLabel, modelLabel)), ...shown.slice(at)];
 }
 
 export function threadView(
@@ -222,7 +249,9 @@ export function threadView(
     const [first] = turn;
     if (first.role === "user") return { id: first.id, kind: "me", time: clock(first.createdAt), text: textOf(first) };
     const doc = plans.find((plan) => plan.questionId === turns[i - 1]?.[0].id);
-    return answer(turn, !live && i === turns.length - 1, doc);
+    const shown = answer(turn, !live && i === turns.length - 1, doc);
+    const again = againOf(turns[i - 1]?.[0], turn, plans);
+    return again ? { ...shown, again } : shown;
   });
   const marked = withSwitches(stored, turns);
   if (live) return [...marked, liveMessage(live)];
