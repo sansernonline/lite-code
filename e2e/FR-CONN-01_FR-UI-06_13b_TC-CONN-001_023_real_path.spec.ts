@@ -44,7 +44,9 @@ test("FR-CONN-01_13b_with_no_connection_the_chat_says_so_and_keeps_what_was_type
   await fakeCore(page);
   await input(page).fill("ข้อความที่ยังไม่ได้ส่ง");
   await send(page).click();
-  await expect(page.getByRole("alert")).toContainText("ยังไม่มีโมเดลให้ส่ง");
+  await expect(page.getByRole("alert")).toHaveText(
+    "ยังไม่มีโมเดลที่ใช้ได้ — เชื่อมต่อผู้ให้บริการก่อนที่หน้า “การเชื่อมต่อ (API key)” หรือติดตั้งโมเดลในเครื่อง",
+  );
 
   await page.getByRole("button", { name: "เพิ่มการเชื่อมต่อ" }).click();
   await expect(page.getByText("ยังไม่มีการเชื่อมต่อ", { exact: true })).toBeVisible();

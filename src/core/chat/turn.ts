@@ -57,6 +57,8 @@ export interface TurnInput {
   isDirect?: boolean;
   /** "ลองต่อ": the stored question is the app's own words, so Mini Brain is not asked. */
   isResume?: boolean;
+  /** No tool is offered, and a call the model makes anyway is refused. */
+  isToolless?: boolean;
 }
 
 export interface TurnDeps {
@@ -195,7 +197,7 @@ export async function runTurn(
     await log.push(steps[0]);
   }
 
-  const access = ARE_TOOLS_OFFERED ? deps.access : undefined;
+  const access = ARE_TOOLS_OFFERED && !input.isToolless ? deps.access : undefined;
   let definitions: ToolDefinition[] = [];
   try {
     definitions = definitionsOf((await access?.tools.list(conversationId)) ?? null);

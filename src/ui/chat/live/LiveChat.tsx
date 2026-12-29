@@ -12,6 +12,7 @@ import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
 import { appChats, keyOf, retryOf } from "./chat-store";
 import { liveMeter } from "./live-meter";
+import { NO_MODEL } from "./model-choice";
 import { liveMessage, threadView } from "./thread-view";
 import { useModels } from "./use-models";
 
@@ -66,7 +67,7 @@ export function LiveChat(props: ChatPageProps) {
     if (!isAnswering) setNotice((shown) => (shown === STILL_ANSWERING ? "" : shown));
   }, [isAnswering]);
 
-  const noModel = models.missingNote ?? "ยังไม่มีโมเดลให้ส่ง — เพิ่มการเชื่อมต่อก่อน";
+  const noModel = models.missingNote ?? NO_MODEL;
 
   useEffect(() => {
     shownKey = key;
@@ -83,16 +84,18 @@ export function LiveChat(props: ChatPageProps) {
     inputRef.current?.focus();
   };
 
-  const send = (text: string, isResume?: boolean) => {
+  const send = (text: string, isResume?: boolean, isRetry?: boolean) => {
     if (!isAvailable) return refuse(NOT_AVAILABLE);
     if (threadLoad !== "ready") return refuse("ยังอ่านข้อความของแชตนี้ไม่ได้ — รอสักครู่ หรือกดลองอีกครั้ง");
     if (live) return refuse(STILL_ANSWERING);
-    if (!models.choice) return refuse(`${noModel} · ข้อความที่พิมพ์ไว้ยังอยู่`);
+    if (!models.choice) {
+      return refuse(models.missingNote ? `${models.missingNote} · ข้อความที่พิมพ์ไว้ยังอยู่` : NO_MODEL);
+    }
     if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
     setNotice("");
     models.remember(chatId);
     const { route } = models.choice;
-    void chats.send({ chatId, text, route, chosenBy: models.chosenBy, isResume }, (id) => {
+    void chats.send({ chatId, text, route, chosenBy: models.chosenBy, isResume, isRetry }, (id) => {
       models.remember(id);
       if (shownKey !== key) return;
       chats.takeDraft(id);
@@ -103,7 +106,7 @@ export function LiveChat(props: ChatPageProps) {
   // "ลองต่อ" continues the cut answer; "ลองใหม่" asks the last question again.
   const askAgain = (id: string) => {
     const again = retryOf(rows ?? [], id);
-    if (again) send(again.text, again.isResume);
+    if (again) send(again.text, again.isResume, true);
   };
   // One function for the life of the page, so an arriving answer does not redraw every other bubble.
   const latest = useRef(askAgain);

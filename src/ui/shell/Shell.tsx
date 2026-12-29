@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE } from "./mock-data";
 import { ChatPage, type ChatIntent } from "../chat/ChatPage";
 import { openModelPicker } from "../chat/Picker";
+import { NewPage } from "../home/NewPage";
 import { RunPage } from "../home/RunPage";
 import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
 import { FilesPage } from "../files/FilesPage";
@@ -189,6 +190,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
                 intent={intent}
                 onIntentDone={() => setIntent(null)}
               />
+            </main>
+          ) : view === "new" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <NewPage money={money} onGo={go} />
             </main>
           ) : view === "run" ? (
             <main className="body" tabIndex={-1}>

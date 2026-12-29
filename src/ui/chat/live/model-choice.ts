@@ -22,6 +22,10 @@ interface Known {
   isLastLocal?: boolean;
 }
 
+/** The chat and the plan page say this in the same words (TC-EASE-021). */
+export const NO_MODEL =
+  "ยังไม่มีโมเดลที่ใช้ได้ — เชื่อมต่อผู้ให้บริการก่อนที่หน้า “การเชื่อมต่อ (API key)” หรือติดตั้งโมเดลในเครื่อง";
+
 const isLocal = (c: ModelChoice) => c.route.dataRoute === "on_device";
 
 /**

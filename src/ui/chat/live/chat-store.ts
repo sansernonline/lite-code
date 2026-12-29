@@ -32,6 +32,8 @@ export interface Thread {
 /** How the last answer a chat asked for since the app opened is going, or went. */
 export interface Round {
   state: "running" | "done" | "failed" | "stopped";
+  /** No tool was offered, so asking again offers none either. */
+  isToolless?: boolean;
   /** Running, and the model has nothing yet: Mini Brain still has the message. */
   isPreparing: boolean;
   /** The words the chat shows under the answer; "" when there are none. */
@@ -80,6 +82,12 @@ export interface SendInput {
   isResume?: boolean;
   /** "ส่งดิบ" for this message. */
   isDirect?: boolean;
+  /** A message from another screen than the chat: its words about not being sent go under this key. */
+  noticeKey?: string;
+  /** The model is offered no tool in this round. */
+  isToolless?: boolean;
+  /** "ลองใหม่" or "ลองต่อ": the chat's last round asked again, on its terms. */
+  isRetry?: boolean;
 }
 
 const NOT_SENT = "บันทึกข้อความลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
@@ -109,6 +117,7 @@ const EMPTY: Thread = { load: "ready", rows: [], live: null, notice: "" };
 
 /** `new` for the chat not created yet. */
 export const keyOf = (chatId: string | null) => chatId ?? "new";
+const keyFor = ({ chatId, noticeKey }: SendInput) => noticeKey ?? keyOf(chatId);
 const titleOf = (text: string) => [...text.split("\n")[0]].slice(0, TITLE_CHARS).join("");
 const row = (patch: Pick<StoredMessage, "id" | "role" | "contentJson"> & Partial<StoredMessage>): StoredMessage => ({
   origin: patch.role === "user" ? "user" : "model",
@@ -220,8 +229,8 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   let starting: { input: SendInput; controller: AbortController } | undefined;
   let isPaused = false;
   const saving = new Map<string, Promise<void>>();
-  /** A chat created for a message that then could not be stored; the next try uses it. */
-  let emptyId: string | undefined;
+  /** Chats created for a message that then could not be stored, by the screen it came from. */
+  const emptyIds = new Map<string, string>();
 
   const setThread = (id: string, patch: Partial<Thread>) =>
     store.set((s) => ({ threads: { ...s.threads, [id]: { ...(s.threads[id] ?? EMPTY), ...patch } } }));
@@ -321,20 +330,23 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   }
 
   /** Stores the question first; `null` when nothing may be sent. */
-  async function begin({ chatId, text }: SendInput, signal: AbortSignal) {
+  async function begin(input: SendInput, signal: AbortSignal) {
+    const { chatId, text } = input;
+    const key = keyFor(input);
     try {
-      const id = chatId ?? (emptyId ??= await history.create(titleOf(text)));
+      const id = chatId ?? emptyIds.get(key) ?? (await history.create(titleOf(text)));
+      if (!chatId) emptyIds.set(key, id);
       if (signal.aborted) {
-        setNotice(keyOf(chatId), STOPPED);
+        setNotice(key, STOPPED);
         return null;
       }
       const turn = await history.beginTurn(id, [{ type: "text", text }]);
-      if (!chatId) emptyId = undefined;
+      if (!chatId) emptyIds.delete(key);
       return { id, ...turn };
     } catch (error) {
       appLog.error("message not stored", { code: String(error) });
-      const isTyped = store.get().drafts[keyOf(chatId)]?.trim() === text;
-      setNotice(keyOf(chatId), isTyped ? NOT_SENT_TYPED : NOT_SENT);
+      const isTyped = store.get().drafts[key]?.trim() === text;
+      setNotice(key, isTyped ? NOT_SENT_TYPED : NOT_SENT);
       return null;
     }
   }
@@ -345,7 +357,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const stopped = new Promise<string>((done) => signal.addEventListener("abort", () => done(STOPPED)));
     const notice = await Promise.race([refusalOf(input), stopped]);
     // Also takes away the refusal of the try before.
-    setNotice(keyOf(input.chatId), notice ?? "");
+    setNotice(keyFor(input), notice ?? "");
     return notice ? null : begin(input, signal);
   }
 
@@ -355,9 +367,11 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     if (before?.load !== "ready" || before.live) return;
     if (starting) {
       const isSecondPress = starting.input.chatId === chatId && starting.input.text === input.text;
-      if (!isSecondPress) setNotice(keyOf(chatId), CHECKING_OTHER);
+      if (!isSecondPress) setNotice(keyFor(input), CHECKING_OTHER);
       return;
     }
+    const last = chatId ? store.get().rounds[chatId] : undefined;
+    const isToolless = input.isToolless || (input.isRetry && last?.isToolless);
     const controller = new AbortController();
     starting = { input, controller };
     const text = isResume ? RESUME_TEXT : input.text.trim();
@@ -372,22 +386,28 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const earlier = cut ? before.rows.slice(0, at) : before.rows;
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
-    const round = { modelLabel: route.modelLabel, account: route.connection.name, startedAt: live.startedAt };
+    const round = {
+      modelLabel: route.modelLabel,
+      account: route.connection.name,
+      startedAt: live.startedAt,
+      isToolless,
+    };
     const unended = { notice: "", storeNotice: "", errorCode: null, retryLabel: null, endedAt: null, isSeen: false };
     setRound(id, { ...round, ...unended, state: "running", isPreparing: !isResume });
     // Not a round that replaced this one, or that an import took away.
     const patchOwnRound = (patch: Partial<Round>) => {
       if (store.get().rounds[id]?.startedAt === round.startedAt) patchRound(id, patch);
     };
-    const isRaw = !isResume && brain.takeRaw(keyOf(chatId));
+    const key = keyFor(input);
+    const isRaw = !isResume && brain.takeRaw(key);
     setThread(id, { load: "ready", rows: [...before.rows, question], live, notice: "" });
     // Whatever was typed while the question was being stored stays.
-    const key = keyOf(chatId);
     if (!isResume && store.get().drafts[key]?.trim() === text) setDraft(key, "");
     if (!chatId) onCreated(id);
     void loadList();
     // The user turned the step off for this chat: when that is not kept, this message still skips it.
-    const isSwitchKept = !!chatId || (await brain.adopt(id));
+    // Another screen's message leaves the switch chosen on the new chat for the new chat.
+    const isSwitchKept = !!chatId || !!input.noticeKey || (await brain.adopt(id));
 
     let shown: LiveAnswer = live;
     const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
@@ -403,6 +423,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
         partial: cut && textOf(cut),
         isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
+        isToolless,
       },
       { ...deps, brain: prepared(brain.stepOf(id), () => patchOwnRound({ isPreparing: false })) },
       {
@@ -426,7 +447,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
 
   function send(input: SendInput, onCreated: (id: string) => void) {
     if (isPaused) {
-      setNotice(keyOf(input.chatId), IMPORTING);
+      setNotice(keyFor(input), IMPORTING);
       return Promise.resolve();
     }
     const sending = deliver(input, onCreated);
@@ -514,7 +535,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   /** After an import: everything on screen may be stale. Returns the chats that are there now. */
   const reload = async () => {
     stopAll();
-    emptyId = undefined;
+    emptyIds.clear();
     store.set({ threads: {}, rounds: {} });
     await loadList();
     const ids = new Set(store.get().list.items.map((c) => c.id));
@@ -535,6 +556,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     pause,
     resume,
     setDraft,
+    clearNotice: (key: string) => setNotice(key, ""),
     takeDraft,
     reload,
     view,
