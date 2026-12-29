@@ -5,6 +5,7 @@ import { Composer } from "./Composer";
 import { Message, type ChatMessage } from "./Message";
 import { ChatIcon } from "./chat-icons";
 import type { Mode } from "./logic/composer";
+import type { PlanActions } from "./plan/PlanCard";
 import type { MoneySetting } from "./logic/currency";
 import { sendEstimate, type SendEstimate } from "./send-estimate";
 import type { Notice } from "../status/ask-data";
@@ -39,6 +40,8 @@ type Props = {
   onDecide: ComponentProps<typeof ApprovalCard>["onDecide"];
   onGo: (page: string) => void;
   onRetry: (id: string) => void;
+  /** The same object for the life of the page. */
+  planActions?: PlanActions;
   onStarter: (prompt: string, mode: Mode) => void;
   /** What stands between the user and sending, above the composer. */
   banner?: ReactNode;
@@ -56,6 +59,7 @@ export function ChatView({
   onDecide,
   onGo,
   onRetry,
+  planActions,
   onStarter,
   banner,
   composer,
@@ -67,8 +71,6 @@ export function ChatView({
   const latestGo = useRef(onGo);
   latestGo.current = onGo;
   const goFromMessage = useCallback((page: string) => latestGo.current(page), []);
-  // The app can only chat so far; the preview shows the other modes too.
-  const starters = composer.isPreview === false ? STARTERS.filter((s) => s.mode === "chat") : STARTERS;
   const isEmpty = messages.length === 0 && requests.length === 0;
   const { follow, toEnd } = useFollowEnd(threadRef, !isEmpty);
   const last = messages.at(-1);
@@ -91,9 +93,9 @@ export function ChatView({
             <h2>
               วันนี้<span className="wow-g">อยากให้ช่วยอะไร</span>
             </h2>
-            <p>พิมพ์ที่ช่องด้านล่างได้เลย หรือเริ่มจากตัวอย่าง{starters.length === 3 ? "สามข้อ" : ""}นี้</p>
+            <p>พิมพ์ที่ช่องด้านล่างได้เลย หรือเริ่มจากตัวอย่างสามข้อนี้</p>
             <div className="hstart">
-              {starters.map((s) => (
+              {STARTERS.map((s) => (
                 <button key={s.title} type="button" onClick={() => onStarter(s.prompt, s.mode)}>
                   <b>{s.title}</b>
                   <small>{s.hint}</small>
@@ -105,7 +107,14 @@ export function ChatView({
       ) : (
         <div className="thread" tabIndex={0} aria-label="ข้อความในแชต" ref={threadRef}>
           {messages.map((m) => (
-            <Message key={m.id} message={m} money={money} onRetry={onRetry} onGo={goFromMessage} />
+            <Message
+              key={m.id}
+              message={m}
+              money={money}
+              onRetry={onRetry}
+              onGo={goFromMessage}
+              planActions={planActions}
+            />
           ))}
           <ApprovalCard requests={requests} textOf={textOf} onDecide={onDecide} onGo={onGo} />
           {askNotice.map(({ text, isQuiet }) => (

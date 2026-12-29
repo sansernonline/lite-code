@@ -1,5 +1,13 @@
 /** The model's answer to one question: rounds of request and tool calls until it asks for no tool. */
-import { BAD_ARGUMENTS, CUT_BEFORE_RUN, LIMIT_REACHED, NOT_OFFERED, NOT_RECORDED, MAX_ROUNDS } from "./not-run";
+import {
+  BAD_ARGUMENTS,
+  CUT_BEFORE_RUN,
+  LIMIT_REACHED,
+  NOT_OFFERED,
+  NOT_RECORDED,
+  NOT_THIS_ROUND,
+  MAX_ROUNDS,
+} from "./not-run";
 import { createAnswer, resumeChat } from "../providers/stream/answer";
 import { streamChat, type ChatDeps, type ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
@@ -137,7 +145,9 @@ export async function* toolLoop(input: LoopInput, request: CanonicalRequest): As
         if (!isSaved) return NOT_RECORDED;
         if (round >= MAX_ROUNDS) return LIMIT_REACHED;
         if (unreadable.has(callId)) return BAD_ARGUMENTS;
-        return access ? null : NOT_OFFERED;
+        if (!definitions.length) return NOT_OFFERED;
+        // The model can name any tool; only what this request offered may reach the core.
+        return definitions.some((tool) => tool.name === name) ? null : NOT_THIS_ROUND;
       };
       const why = refusal();
       const result: CallResult = why === null ? await runCall(call, { ...access!, onWait }, signal) : refusedCall(why);
@@ -160,7 +170,7 @@ export async function* toolLoop(input: LoopInput, request: CanonicalRequest): As
       await save(answerStep(round + 1, [], "error"), index++);
       return void (yield errorEvent("save_failed"));
     }
-    if (!access) {
+    if (!definitions.length) {
       // Asking again would only cost another request for the same call.
       await save(answerStep(round + 1, [], "complete"), index++);
       yield { type: "warning", message: ASKED_WITHOUT_TOOLS };

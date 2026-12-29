@@ -1,6 +1,6 @@
 /** A request core holds, as the screens show and count it. */
 import type { PendingDecision } from "../../core/status/models";
-import type { PendingRequest } from "../../core/tools/commands";
+import { READ_TOOLS, type PendingRequest } from "../../core/tools/commands";
 
 // Maps: the model chooses the names looked up, `__proto__` among them.
 const TOOL_LABEL = new Map(
@@ -19,7 +19,6 @@ export const toolLabel = (toolKey: string) => TOOL_LABEL.get(nameOf(toolKey)) ??
 
 /** These write files or run programs (core `Func::changes`). */
 export const CHANGING = ["fs_write", "shell", "code"];
-const ONLY_READS = ["fs_read", "fs_list", "fs_search"];
 
 // Characters that show as nothing or reorder text: controls, format marks, every space but U+0020,
 // blank letters and variation selectors.
@@ -112,7 +111,7 @@ export function decisionOf(request: PendingRequest): PendingDecision {
     kind: name === "fs_write" ? "write_approval" : "command_approval",
     risk: levelOf(request),
     // The batch takes reads only: a command may reach the network, and nothing says it will not.
-    usesNetwork: !ONLY_READS.includes(name),
+    usesNetwork: !READ_TOOLS.includes(name),
     touchesOutsideFolder: request.outside,
     waitingSince: request.waitingSince,
     resolvedAt: null,

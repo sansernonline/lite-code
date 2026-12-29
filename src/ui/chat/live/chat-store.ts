@@ -1,19 +1,22 @@
 /** The app's chats: what is stored, and what is arriving right now. */
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
-import type { Conversation, StoredMessage } from "../../../core/chat/history";
+import type { Conversation, PlanDoc, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
+import { readPlan } from "../../../core/plan/plan";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
 import { askPlaces, isLocalPlace } from "../../../core/providers/connections/place";
 import { placeLabel } from "../../../core/providers/connections/view";
 import { gateRoute } from "../../../core/providers/registry/local-only";
 import { callsOf, type CallView } from "../../../core/tools/calls";
+import type { CanonicalMessage, ContentBlock } from "../../../core/schema/content";
 import { appLog } from "../../app-log";
 import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
+import type { Mode } from "../logic/composer";
 import { hasSomethingToKeep, threadView, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
 
@@ -26,6 +29,8 @@ export interface LiveAnswer {
 export interface Thread {
   load: "loading" | "ready" | "failed";
   rows: StoredMessage[];
+  /** Every revision, oldest first. */
+  plans: PlanDoc[];
   live: LiveAnswer | null;
   notice: string;
 }
@@ -67,10 +72,27 @@ export interface ChatsState {
   threads: Record<string, Thread>;
   /** Unsent text, by `keyOf` the chat. */
   drafts: Record<string, string>;
+  /** The way of working picked in the message box, by `keyOf` the chat; left out, it is "ถามตอบ". */
+  modes: Record<string, Mode>;
   /** Why the last send of a chat did not happen, by `keyOf` the chat. */
   notices: Record<string, string>;
   /** By chat id. */
   rounds: Record<string, Round>;
+}
+
+/** What a message starts, when it is not an ordinary round. */
+export type Job =
+  | { kind: "plan" }
+  | { kind: "revise"; planId: string; commentIds: string[] }
+  | { kind: "approve"; planId: string }
+  /** The work of an approved plan broke off and goes on. */
+  | { kind: "continue"; planId: string };
+/** A plan to go on with, and the model to do it. */
+export interface PlanInput {
+  chatId: string;
+  planId: string;
+  route: ChatRoute;
+  chosenBy?: Chooser;
 }
 
 export interface SendInput {
@@ -88,6 +110,7 @@ export interface SendInput {
   isToolless?: boolean;
   /** "ลองใหม่" or "ลองต่อ": the chat's last round asked again, on its terms. */
   isRetry?: boolean;
+  job?: Job;
 }
 
 const NOT_SENT = "บันทึกข้อความลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
@@ -111,9 +134,11 @@ const STOP_GUARD_MS = 400;
 const NOT_SAVED = "บันทึกคำตอบลงเครื่องไม่สำเร็จ — คัดลอกเก็บไว้ก่อนปิดแอป";
 const WAITING = "โมเดลขอใช้เครื่องมือและกำลังรออนุมัติ — กดหยุดเพื่อยกเลิก";
 const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
+export const NO_COMMENT = "ยังไม่มีความเห็น — เลือกข้อความในแผน หรือกด “แสดงความเห็น” ที่หัวข้อก่อน";
+export const UNSETTLED = "แผนนี้ยังไม่ได้ปรับตามความเห็นของคุณ — ส่งความเห็นให้ปรับแผน หรือลบความเห็นก่อน";
 const TITLE_CHARS = 80;
 export const MAX_ROUNDS = 100;
-const EMPTY: Thread = { load: "ready", rows: [], live: null, notice: "" };
+const EMPTY: Thread = { load: "ready", rows: [], plans: [], live: null, notice: "" };
 
 /** `new` for the chat not created yet. */
 export const keyOf = (chatId: string | null) => chatId ?? "new";
@@ -140,6 +165,40 @@ function cutAt(rows: readonly StoredMessage[]) {
   for (let i = rows.length - 1; i >= 0 && rows[i].role !== "tool"; i--)
     if (rows[i].role === "assistant" && textOf(rows[i]) && !callsTools(rows[i])) return i;
   return -1;
+}
+
+/** The turn of this question ended with a whole answer that reads as a plan. */
+function hasPlan(rows: readonly StoredMessage[], questionId: string) {
+  const turn = rows.slice(rows.findIndex((m) => m.id === questionId) + 1);
+  const next = turn.findIndex((m) => m.role === "user");
+  const answer = turn.slice(0, next < 0 ? undefined : next).at(-1);
+  const isWhole = answer?.role === "assistant" && answer.status === "complete" && answer.turnStatus === "done";
+  return isWhole && !answer.errorCode && !!readPlan(textOf(answer));
+}
+
+/** The user's own words about the plan, as they are sent and shown. */
+const commentText = ({ rev, comments }: PlanDoc) =>
+  [
+    `ความเห็นต่อแผนรุ่น ${rev} (${comments.length} ข้อ)`,
+    ...comments.map((c, i) => `${i + 1}. “${c.quote}”\n${c.text}`),
+  ].join("\n\n");
+
+/** `plans` as they are once the round has begun, until the database is read again. */
+const begun = (plans: PlanDoc[], job: Job | undefined) =>
+  plans.map((plan): PlanDoc => {
+    if (!job || job.kind === "plan" || plan.id !== job.planId) return plan;
+    if (job.kind !== "revise") return { ...plan, status: "approved" };
+    const isSent = (id: string) => job.commentIds.includes(id);
+    return { ...plan, comments: plan.comments.map((c) => (isSent(c.id) ? { ...c, sentAt: Date.now() } : c)) };
+  });
+
+/** The model's own plan goes right before the go-ahead at `at`, wherever in the chat it was written. */
+function withPlan(messages: CanonicalMessage[], at: number, { id, bodyMd }: PlanDoc): CanonicalMessage[] {
+  const words = (m: CanonicalMessage) => m.blocks.map((b) => (b.type === "text" ? b.text : "")).join("");
+  const before = messages.slice(0, at).filter(words).at(-1);
+  if (before?.role === "assistant" && words(before) === bodyMd) return messages;
+  const plan: CanonicalMessage = { id, role: "assistant", origin: "model", blocks: [{ type: "text", text: bodyMd }] };
+  return [...messages.slice(0, at), plan, ...messages.slice(at)];
 }
 
 /** What a finished turn holds, as the database would give it back. */
@@ -170,8 +229,8 @@ function withRound(rounds: Record<string, Round>, chatId: string, round: Round) 
 }
 
 /** The chat's words under its last answer, when the chat shows the same ending. */
-function wordsOf(rows: readonly StoredMessage[], state: Round["state"]) {
-  const answer = threadView(rows, null).at(-1);
+function wordsOf(rows: readonly StoredMessage[], state: Round["state"], plans: readonly PlanDoc[] = []) {
+  const answer = threadView(rows, null, plans).at(-1);
   if (answer?.kind !== "ai") return { notice: "", retryLabel: null };
   const shown = answer.status === "complete" ? "done" : answer.status === "stopped" ? "stopped" : "failed";
   if (shown !== state) return { notice: "", retryLabel: null };
@@ -186,10 +245,15 @@ function stateOf({ steps }: Awaited<ReturnType<typeof runTurn>>, isStopped: bool
   return isStopped ? "stopped" : "failed";
 }
 
-function endingOf(rows: readonly StoredMessage[], result: Awaited<ReturnType<typeof runTurn>>, isStopped: boolean) {
+function endingOf(
+  rows: readonly StoredMessage[],
+  result: Awaited<ReturnType<typeof runTurn>>,
+  isStopped: boolean,
+  plans?: readonly PlanDoc[],
+) {
   const state = stateOf(result, isStopped);
   const errorCode = state === "failed" ? (rows.at(-1)?.errorCode ?? result.stopReason ?? "unknown") : null;
-  return { state, errorCode, storeNotice: "", ...wordsOf(rows, state) } satisfies Ending;
+  return { state, errorCode, storeNotice: "", ...wordsOf(rows, state, plans) } satisfies Ending;
 }
 
 /** What "ลองต่อ" or "ลองใหม่" under the message `id` sends. */
@@ -208,6 +272,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     list: { load: "loading", items: [] },
     threads: {},
     drafts: {},
+    modes: {},
     notices: {},
     unsaved: [],
     rounds: {},
@@ -231,6 +296,8 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   const saving = new Map<string, Promise<void>>();
   /** Chats created for a message that then could not be stored, by the screen it came from. */
   const emptyIds = new Map<string, string>();
+  /** Approved plans whose turn could not even store its answer's place, by plan id: not begun. */
+  const unbegun = new Map<string, { turnId: string; modelLabel: string }>();
 
   const setThread = (id: string, patch: Partial<Thread>) =>
     store.set((s) => ({ threads: { ...s.threads, [id]: { ...(s.threads[id] ?? EMPTY), ...patch } } }));
@@ -249,6 +316,11 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     if (round && round.state !== "running" && !round.isSeen) patchRound(id!, { isSeen: true });
   };
 
+  /** The way of working goes to the chat just created, also when the user has left it. */
+  const takeMode = (id: string) => {
+    const { new: mode, ...modes } = store.get().modes;
+    if (mode) store.set({ modes: { ...modes, [id]: mode } });
+  };
   /** The user is taken along to the chat just created, and so is what was typed since. */
   const takeDraft = (id: string) => {
     const typed = store.get().drafts.new;
@@ -279,15 +351,39 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     return all;
   }
 
+  const withUnbegun = (plans: PlanDoc[]) =>
+    plans.map((plan): PlanDoc => (unbegun.has(plan.id) ? { ...plan, status: "draft" } : plan));
+
+  /** A plan is kept here, also when the app closed right after its answer. */
+  async function readPlans(id: string, rows: readonly StoredMessage[]) {
+    let plans = await history.plans(id);
+    const newest = plans.at(-1);
+    if (newest && !newest.bodyMd && hasPlan(rows, newest.questionId)) {
+      try {
+        await history.savePlan(newest.id);
+        plans = await history.plans(id);
+      } catch (error) {
+        // The answer is still there, as an ordinary one.
+        appLog.error("plan not kept", { code: String(error) });
+      }
+    }
+    return withUnbegun(plans);
+  }
+
+  async function readThread(id: string) {
+    const rows = await history.messages(id);
+    return { plans: await readPlans(id, rows), rows: withUnsaved(id, rows) };
+  }
+
   async function open(id: string) {
     const thread = store.get().threads[id];
     // A running answer is newer than the database.
     if (thread?.live) return;
     setThread(id, { load: thread?.load === "ready" ? "ready" : "loading" });
     try {
-      const rows = await history.messages(id);
+      const read = await readThread(id);
       if (running.has(id)) return;
-      setThread(id, { load: "ready", rows: withUnsaved(id, rows) });
+      setThread(id, { load: "ready", ...read });
       readAgain(id);
     } catch (error) {
       appLog.error("messages not read", { code: String(error) });
@@ -300,9 +396,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const { rounds, unsaved, threads } = store.get();
     const round = rounds[id];
     if (!round?.storeNotice || unsaved.some((u) => u.chatId === id)) return;
-    const { rows } = threads[id];
+    const { rows, plans } = threads[id];
     const errorCode = round.state === "failed" ? (rows.at(-1)?.errorCode ?? round.errorCode) : null;
-    patchRound(id, { ...wordsOf(rows, round.state), errorCode, storeNotice: "" });
+    patchRound(id, { ...wordsOf(rows, round.state, plans), errorCode, storeNotice: "" });
   }
 
   /** The list may be old: a model can be made again under the same name, to run elsewhere (75). */
@@ -329,6 +425,33 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     }
   }
 
+  /** A round asked again is what it was: the core says so, whatever the message box is set to. */
+  async function termsOf({ chatId, text, job, isRetry, isResume }: SendInput) {
+    const asked = { text, isResume, job };
+    if (!isRetry || !chatId) return asked;
+    const { rows } = store.get().threads[chatId];
+    const question = [...rows].reverse().find((m) => m.role === "user" && textOf(m) !== RESUME_TEXT);
+    const plans = await history.plans(chatId);
+    // Half a plan is of no use: the whole of it is asked for again.
+    if (question && plans.some((plan) => plan.questionId === question.id))
+      return { text: textOf(question), isResume: false, job: { kind: "plan" } satisfies Job };
+    const approved = plans.find((plan) => plan.runQuestionId === question?.id);
+    if (!approved) return { ...asked, job: undefined };
+    return { ...asked, job: { kind: isResume ? "continue" : "approve", planId: approved.id } satisfies Job };
+  }
+
+  async function beginTurn(id: string, text: string, job: Job | undefined) {
+    const blocks: ContentBlock[] = [{ type: "text", text }];
+    if (!job || job.kind === "continue") return history.beginTurn(id, blocks);
+    if (job.kind === "plan") return history.beginPlan(id, blocks);
+    if (job.kind === "revise") return history.revisePlan(id, job.planId, job.commentIds, blocks);
+    const open = unbegun.get(job.planId);
+    // Ends the turn that never began, which is what makes the plan a draft again in the core.
+    if (open) await history.saveAnswer(open.turnId, [], "error", open.modelLabel);
+    unbegun.delete(job.planId);
+    return history.approvePlan(id, job.planId, blocks);
+  }
+
   /** Stores the question first; `null` when nothing may be sent. */
   async function begin(input: SendInput, signal: AbortSignal) {
     const { chatId, text } = input;
@@ -340,9 +463,10 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
         setNotice(key, STOPPED);
         return null;
       }
-      const turn = await history.beginTurn(id, [{ type: "text", text }]);
+      const terms = await termsOf(input);
+      const turn = await beginTurn(id, terms.text, terms.job);
       if (!chatId) emptyIds.delete(key);
-      return { id, ...turn };
+      return { id, ...terms, ...turn };
     } catch (error) {
       appLog.error("message not stored", { code: String(error) });
       const isTyped = store.get().drafts[key]?.trim() === text;
@@ -362,7 +486,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   }
 
   async function deliver(input: SendInput, onCreated: (id: string) => void) {
-    const { chatId, route, chosenBy, isResume, isDirect } = input;
+    const { chatId, route, chosenBy, isDirect } = input;
     const before = chatId ? store.get().threads[chatId] : EMPTY;
     if (before?.load !== "ready" || before.live) return;
     if (starting) {
@@ -374,16 +498,16 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const isToolless = input.isToolless || (input.isRetry && last?.isToolless);
     const controller = new AbortController();
     starting = { input, controller };
-    const text = isResume ? RESUME_TEXT : input.text.trim();
-    const turn = await start({ ...input, text }, controller);
+    const turn = await start({ ...input, text: input.isResume ? RESUME_TEXT : input.text.trim() }, controller);
     starting = undefined;
     if (!turn) return;
 
-    const { id, turnId, messageId } = turn;
+    const { id, turnId, messageId, job, text, isResume } = turn;
+    const isApproval = job?.kind === "approve";
     const question = row({ id: messageId, role: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
-    const at = isResume ? cutAt(before.rows) : -1;
-    const cut = before.rows[at];
-    const earlier = cut ? before.rows.slice(0, at) : before.rows;
+    const cutIndex = isResume ? cutAt(before.rows) : -1;
+    const cut = before.rows[cutIndex];
+    const earlier = cut ? before.rows.slice(0, cutIndex) : before.rows;
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
     const round = {
@@ -399,10 +523,18 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       if (store.get().rounds[id]?.startedAt === round.startedAt) patchRound(id, patch);
     };
     const key = keyFor(input);
-    const isRaw = !isResume && brain.takeRaw(key);
-    setThread(id, { load: "ready", rows: [...before.rows, question], live, notice: "" });
+    const isRaw = !isResume && !isApproval && brain.takeRaw(key);
+    setThread(id, {
+      load: "ready",
+      rows: [...before.rows, question],
+      plans: begun(before.plans, job),
+      live,
+      notice: "",
+    });
     // Whatever was typed while the question was being stored stays.
     if (!isResume && store.get().drafts[key]?.trim() === text) setDraft(key, "");
+    // Another screen's message leaves the way of working picked on the new chat for the new chat.
+    if (!chatId && !input.noticeKey) takeMode(id);
     if (!chatId) onCreated(id);
     void loadList();
     // The user turned the step off for this chat: when that is not kept, this message still skips it.
@@ -412,11 +544,16 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     let shown: LiveAnswer = live;
     const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
 
+    const messages = (cut ? earlier : withoutResent([...earlier, question])).map(toCanonical);
+    const isApproved = isApproval || job?.kind === "continue";
+    const approved = isApproved ? before.plans.find((plan) => plan.id === job.planId) : undefined;
+    const goAhead = isApproval ? messageId : approved?.runQuestionId;
+    const at = messages.findIndex((m) => m.id === goAhead);
     const result = await runTurn(
       {
         conversationId: id,
         turnId,
-        messages: (cut ? earlier : withoutResent([...earlier, question])).map(toCanonical),
+        messages: approved && at >= 0 ? withPlan(messages, at, approved) : messages,
         route,
         chosenBy,
         signal: controller.signal,
@@ -424,6 +561,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
         isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
         isToolless,
+        stage: job && (isApproved ? "approved" : "planning"),
       },
       { ...deps, brain: prepared(brain.stepOf(id), () => patchOwnRound({ isPreparing: false })) },
       {
@@ -440,6 +578,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       },
     );
     running.delete(id);
+    if (!result.isSent && isApproval) unbegun.set(job.planId, { turnId, modelLabel: route.modelLabel });
     const turnIds = { chatId: id, turnId, questionId: messageId };
     const ending = await settle(turnIds, result, route.modelLabel, controller.signal.aborted);
     patchOwnRound({ ...ending, endedAt: Date.now(), isSeen: viewed === id });
@@ -455,6 +594,41 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     return sending.finally(() => sends.delete(sending));
   }
 
+  const planOf = (chatId: string, planId: string) =>
+    store.get().threads[chatId]?.plans.find((plan) => plan.id === planId);
+
+  /** "ส่งความเห็นให้ปรับแผน": every comment on the plan, also those an earlier try took along. */
+  async function revisePlan({ chatId, planId, ...model }: PlanInput) {
+    const plan = planOf(chatId, planId);
+    if (!plan?.comments.length) return setNotice(chatId, NO_COMMENT);
+    const job: Job = { kind: "revise", planId, commentIds: plan.comments.map((c) => c.id) };
+    await send({ chatId, text: commentText(plan), job, ...model }, () => {});
+  }
+
+  /** "ดำเนินการต่อ". It permits no tool: the round asks as any other. */
+  async function approvePlan({ chatId, planId, ...model }: PlanInput) {
+    const plan = planOf(chatId, planId);
+    if (plan?.comments.length) return setNotice(chatId, UNSETTLED);
+    const text = `ดำเนินการต่อตามแผนรุ่น ${plan?.rev}`;
+    await send({ chatId, text, job: { kind: "approve", planId }, ...model }, () => {});
+  }
+
+  /** `false` when the core did not take the change. */
+  async function changeComments(chatId: string, change: () => Promise<unknown>) {
+    try {
+      await change();
+      setThread(chatId, { plans: withUnbegun(await history.plans(chatId)) });
+      return true;
+    } catch (error) {
+      appLog.error("plan comment not kept", { code: String(error) });
+      return false;
+    }
+  }
+  const addPlanComment = (chatId: string, planId: string, quote: string, text: string) =>
+    changeComments(chatId, () => history.addPlanComment(planId, quote, text));
+  const deletePlanComment = (chatId: string, commentId: string) =>
+    changeComments(chatId, () => history.deletePlanComment(commentId));
+
   /** The database is the record of what happened; what could not be saved stays on screen. */
   async function settle(
     { chatId, turnId, questionId }: Pick<Unsaved, "chatId" | "turnId" | "questionId">,
@@ -463,7 +637,8 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     isStopped: boolean,
   ): Promise<Ending> {
     if (!result.isSent) {
-      setThread(chatId, { live: null, notice: NOT_STARTED });
+      const plans = withUnbegun(store.get().threads[chatId]?.plans ?? []);
+      setThread(chatId, { plans, live: null, notice: NOT_STARTED });
       return { state: "failed", notice: NOT_STARTED, storeNotice: "", errorCode: null, retryLabel: "ลองใหม่" };
     }
     const made = rowsOf(turnId, result.steps, modelLabel, result.stopReason);
@@ -477,9 +652,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       return { ...endingOf(made, result, isStopped), storeNotice: NOT_SAVED };
     }
     try {
-      const rows = withUnsaved(chatId, await history.messages(chatId));
-      setThread(chatId, { rows, live: null, notice });
-      return endingOf(rows, result, isStopped);
+      const { rows, plans } = await readThread(chatId);
+      setThread(chatId, { rows, plans, live: null, notice });
+      return endingOf(rows, result, isStopped, plans);
     } catch (error) {
       appLog.error("messages not read", { code: String(error) });
       setThread(chatId, { rows: [...shown(), ...made], live: null, notice: NOT_READ });
@@ -536,6 +711,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   const reload = async () => {
     stopAll();
     emptyIds.clear();
+    unbegun.clear();
     store.set({ threads: {}, rounds: {} });
     await loadList();
     const ids = new Set(store.get().list.items.map((c) => c.id));
@@ -555,7 +731,12 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     saveAgain,
     pause,
     resume,
+    revisePlan,
+    approvePlan,
+    addPlanComment,
+    deletePlanComment,
     setDraft,
+    setMode: (key: string, mode: Mode) => store.set((s) => ({ modes: { ...s.modes, [key]: mode } })),
     clearNotice: (key: string) => setNotice(key, ""),
     takeDraft,
     reload,

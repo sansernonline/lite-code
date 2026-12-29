@@ -5,13 +5,15 @@ type Props = {
   onClose: () => void;
   /** A panel on the right edge, with its own close button. */
   isDrawer?: boolean;
+  /** Added to the panel's own class. */
+  className?: string;
   children: ReactNode;
 };
 
 const FOCUSABLE = "button:not(:disabled), input, select, textarea, [href]";
 
 /** Keeps the focus inside while open and gives it back to what opened it. */
-export function Dialog({ title, onClose, isDrawer, children }: Props) {
+export function Dialog({ title, onClose, isDrawer, className = "", children }: Props) {
   const box = useRef<HTMLDivElement>(null);
   // Read while rendering: `autoFocus` moves the focus before any effect runs.
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -41,7 +43,7 @@ export function Dialog({ title, onClose, isDrawer, children }: Props) {
       <div className="scrim" onMouseDown={onClose} />
       <div
         ref={box}
-        className={isDrawer ? "pop r14-drawer" : "pop batch-dialog"}
+        className={`pop ${isDrawer ? "r14-drawer" : "batch-dialog"} ${className}`.trim()}
         role="dialog"
         aria-modal="true"
         aria-label={title}

@@ -103,6 +103,11 @@ impl Toolbox {
         Ok(off.iter().any(|key| key == group.key()))
     }
 
+    pub(super) fn is_planning(&self, host: Host, run_id: &str) -> Result<bool, String> {
+        let found = host.db().is_planning_turn(run_id);
+        Ok(found.map_err(|_| messages::STORE_FAILED)?)
+    }
+
     pub(super) fn has_chat(&self, host: Host, conversation: &str) -> Result<bool, String> {
         let found = host.db().conversation_local_only(conversation);
         Ok(found.map_err(|_| messages::STORE_FAILED)?.is_some())

@@ -269,7 +269,7 @@ fn answer_calls_of(
 }
 
 /// Only the form the app writes.
-fn check_id(id: &str) -> Result<()> {
+pub(super) fn check_id(id: &str) -> Result<()> {
     Uuid::parse_str(id)
         .is_ok_and(|parsed| parsed.to_string() == id)
         .then_some(())
@@ -365,7 +365,7 @@ fn with_outcomes(
 }
 
 /// The newest message of the turn that `question` opened: its id, role and status.
-fn end_of_turn(
+pub(super) fn end_of_turn(
     conn: &Connection,
     conversation_id: &str,
     question: &str,
@@ -377,7 +377,7 @@ fn end_of_turn(
 }
 
 /// The turn's conversation, question and status.
-fn turn_of(conn: &Connection, turn_id: &str) -> Result<(String, String, String)> {
+pub(super) fn turn_of(conn: &Connection, turn_id: &str) -> Result<(String, String, String)> {
     let sql = "SELECT conversation_id, user_message_id, status FROM turns WHERE id = ?1";
     conn.query_row(sql, [turn_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .optional()?
@@ -440,20 +440,32 @@ impl Store {
 
     /// Stores the user's message and opens its turn, both or neither: nothing is sent before this.
     pub fn start_turn(&self, conversation_id: &str, content_json: &str) -> Result<TurnStarted> {
+        let tx = self.conn.unchecked_transaction()?;
+        let turn = self.open_turn(conversation_id, content_json)?;
+        tx.commit()?;
+        Ok(turn)
+    }
+
+    /// `start_turn` inside the caller's transaction.
+    pub(super) fn open_turn(
+        &self,
+        conversation_id: &str,
+        content_json: &str,
+    ) -> Result<TurnStarted> {
         check_id(conversation_id)?;
         let question = blocks(content_json)?;
         if question.is_empty() || question.iter().any(is_result) {
             return Err(StoreError::InvalidRecord);
         }
-        let tx = self.conn.unchecked_transaction()?;
-        let changed = tx.execute(
+        let changed = self.conn.execute(
             "UPDATE conversations SET updated_at = ?2 WHERE id = ?1",
             params![conversation_id, now_ms()],
         )?;
         if changed == 0 {
             return Err(StoreError::InvalidRecord);
         }
-        let parent: Option<String> = tx
+        let parent: Option<String> = self
+            .conn
             .query_row(
                 "SELECT id FROM messages WHERE conversation_id = ?1 \
                  ORDER BY created_at DESC, rowid DESC LIMIT 1",
@@ -469,7 +481,6 @@ impl Store {
             content_json,
         })?;
         let turn_id = self.begin_turn(conversation_id, &message_id)?;
-        tx.commit()?;
         Ok(TurnStarted {
             turn_id,
             message_id,

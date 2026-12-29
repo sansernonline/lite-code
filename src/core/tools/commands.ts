@@ -154,6 +154,18 @@ export function tauriTools(invoke: Invoke) {
 }
 export type Tools = ReturnType<typeof tauriTools>;
 
+/** What a planning round may use (D181). They read, and still go through the approval gate. */
+export const READ_TOOLS = ["fs_read", "fs_list", "fs_search"];
+
+/** The list with the app's own reading tools only. */
+export const readingOnly = (list: ToolList | null): ToolList | null =>
+  list && {
+    ...list,
+    tools: list.tools
+      .filter((group) => group.toolKey === "builtin:fs")
+      .map((group) => ({ ...group, functions: group.functions.filter((f) => READ_TOOLS.includes(f.name)) })),
+  };
+
 /** The schemas of the tools switched on for the chat. */
 export const definitionsOf = (list: ToolList | null): ToolDefinition[] =>
   (list?.tools ?? [])

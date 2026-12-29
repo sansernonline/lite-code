@@ -32,6 +32,8 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "context_ledger_entries",
     "redaction_events",
     "brain_decisions",
+    "plan_docs",
+    "plan_comments",
     "connections",
     "usage_records",
     "audit_events",

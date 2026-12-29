@@ -10,7 +10,8 @@ import type { ChatDeps, ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
 import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
 import type { MessageStatus } from "../schema/message";
-import { definitionsOf } from "../tools/commands";
+import { PLAN_PROMPTS, type PlanStage } from "../plan/prompts";
+import { definitionsOf, readingOnly } from "../tools/commands";
 import { ARE_TOOLS_OFFERED } from "../tools/offered";
 import type { History } from "./history";
 import { toolLoop, type LoopInput, type ToolAccess } from "./tool-loop";
@@ -55,10 +56,12 @@ export interface TurnInput {
   partial?: string;
   /** "ส่งดิบ": past Mini Brain (FR-BRAIN-07). */
   isDirect?: boolean;
-  /** "ลองต่อ": the stored question is the app's own words, so Mini Brain is not asked. */
+  /** "ลองต่อ": the stored question is the app's own words, so Mini Brain is not asked; nor of an approval. */
   isResume?: boolean;
   /** No tool is offered, and a call the model makes anyway is refused. */
   isToolless?: boolean;
+  /** A round of "วางแผนก่อนทำ"; left out for an ordinary one. */
+  stage?: PlanStage;
 }
 
 export interface TurnDeps {
@@ -80,14 +83,20 @@ const TOOLS_NOT_READ = "อ่านรายการเครื่องม�
 // simple: 4 characters per token, as `estimateTokens`; the trace shows it as the context's size.
 const CHARS_PER_TOKEN = 4;
 
-function plan({ turnId, messages, route, chosenBy, signal }: TurnInput) {
-  const request: CanonicalRequest = { messages, params: {} };
-  const tokens = Math.ceil(JSON.stringify(messages.map((m) => m.blocks)).length / CHARS_PER_TOKEN);
+const tokensOf = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
+
+function plan({ turnId, messages, route, chosenBy, signal, stage }: TurnInput) {
+  const system = stage && PLAN_PROMPTS[stage];
+  const request: CanonicalRequest = { ...(system && { system }), messages, params: {} };
+  const tokens = tokensOf(JSON.stringify(messages.map((m) => m.blocks)));
   return {
     turnId,
     routingRule: chosenBy ? ROUTING_RULES[chosenBy] : CHOOSER_UNKNOWN,
     destination: `${new URL(route.connection.baseUrl).host} · ${route.connection.name}`,
-    context: [{ category: "history" as const, tokens, itemCount: messages.length }],
+    context: [
+      ...(system ? [{ category: "system_preset" as const, tokens: tokensOf(system), itemCount: 1 }] : []),
+      { category: "history" as const, tokens, itemCount: messages.length },
+    ],
     masking: [],
     compact: async () => request,
     signal,
@@ -132,8 +141,8 @@ export interface TurnProgress {
 
 /** Advice only: the request is built from the stored messages whatever this returns (CON-09). */
 async function askBrain(input: TurnInput, { brain, log }: TurnDeps): Promise<BrainOutcome | null> {
-  const { turnId, isDirect = false, isResume, signal } = input;
-  if (!brain || isResume || signal.aborted) return null;
+  const { turnId, isDirect = false, isResume, stage, signal } = input;
+  if (!brain || isResume || stage === "approved" || signal.aborted) return null;
   let stop = () => {};
   // Stop must not wait for the core: the call is cancelled there and no longer waited for here.
   const stopped = new Promise<null>((resolve) => {
@@ -200,7 +209,8 @@ export async function runTurn(
   const access = ARE_TOOLS_OFFERED && !input.isToolless ? deps.access : undefined;
   let definitions: ToolDefinition[] = [];
   try {
-    definitions = definitionsOf((await access?.tools.list(conversationId)) ?? null);
+    const list = (await access?.tools.list(conversationId)) ?? null;
+    definitions = definitionsOf(input.stage === "planning" ? readingOnly(list) : list);
   } catch (error) {
     deps.log.error("tools not read", { code: String(error) });
     warnings.add(TOOLS_NOT_READ);

@@ -21,7 +21,9 @@ fn seed(store: &Store) {
              INSERT INTO context_ledger_entries VALUES ('l1', '{turn}', 'history', 5, 1);
              INSERT INTO redaction_events VALUES ('r1', '{turn}', 'email', 2, 1);
              INSERT INTO brain_decisions (turn_id, intent, intent_confidence, original_text, prompt_versions_json)
-               VALUES ('{turn}', 'question', 0.9, 'ถาม', '{{\"intent\":\"PR-BRAIN-INTENT-001 v1\",\"risk\":null}}');"
+               VALUES ('{turn}', 'question', 0.9, 'ถาม', '{{\"intent\":\"PR-BRAIN-INTENT-001 v1\",\"risk\":null}}');
+             INSERT INTO plan_docs (id, conversation_id, turn_id, created_at) VALUES ('p1', '{conv}', '{turn}', 1);
+             INSERT INTO plan_comments (id, plan_doc_id, rev, quote, text) VALUES ('k1', 'p1', 1, 'ก', 'ข');"
         ))
         .unwrap();
     store

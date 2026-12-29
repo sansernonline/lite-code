@@ -76,6 +76,36 @@ fn fr_tool_11_a_tool_switched_off_is_refused_by_core_even_when_called_or_approve
 }
 
 #[test]
+fn fr_ease_04_16e_core_lets_a_planning_turn_only_read_even_where_nothing_is_asked() {
+    let rig = Rig::new("planning");
+    std::fs::create_dir(rig.ws.0.join("free")).unwrap();
+    let free = rig.ws.0.join("free").join("a.txt");
+    let folder = Rule::Path(rig.ws.0.join("free").display().to_string());
+    rig.rule(folder, true).unwrap();
+    // An ordinary turn writes here unasked, so what is refused below is refused for the turn.
+    done(rig.call("r", Func::Write, write(&free, "old")));
+    let question = json!([{ "type": "text", "text": "plan" }]).to_string();
+    let turn = {
+        let store = rig.store.lock().unwrap();
+        store.start_plan(&rig.chat, &question).unwrap().turn_id
+    };
+
+    for (func, args) in [
+        (Func::Write, write(&free, "new")),
+        (Func::Shell, shell("echo a")),
+        (Func::Web, json!({ "url": "http://example.invalid/" })),
+        (Func::Code, json!({ "language": "python", "code": "1" })),
+    ] {
+        let refused = refusal(rig.call(&turn, func, args));
+        assert_eq!(refused, messages::PLANNING, "{}", func.name());
+    }
+    assert_eq!(std::fs::read_to_string(&free).unwrap(), "old");
+
+    let read = rig.call(&turn, Func::Read, json!({ "path": free }));
+    assert!(!matches!(read, Outcome::Denied { .. }), "{read:?}");
+}
+
+#[test]
 fn fr_tool_01_without_a_sandbox_commands_code_and_writes_are_refused_and_reads_work() {
     let rig = Rig::on("nosandbox", Box::new(FakeBackend::unavailable("off")));
     let notes = rig.file("notes.txt", "hello");

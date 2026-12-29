@@ -1,7 +1,7 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
 import type { TauriCore } from "../providers/connections/tauri-client";
 import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
-import type { StoredMessage } from "./history";
+import type { PlanDoc, StoredMessage } from "./history";
 
 export interface FakeProvider {
   status: number;
@@ -76,6 +76,13 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   brain_status: [],
   brain_models: ["models"],
   tool_message_save: ["turnId", "contentJson", "origin"],
+  plan_get: ["conversationId"],
+  plan_begin: ["conversationId", "contentJson"],
+  plan_revise: ["conversationId", "planDocId", "commentIds", "contentJson"],
+  plan_save: ["planDocId"],
+  plan_approve: ["conversationId", "planDocId", "contentJson"],
+  plan_comment_add: ["planDocId", "quote", "text"],
+  plan_comment_delete: ["commentId"],
   tool_list: ["conversationId"],
   tool_call: ["call"],
   thread_tool_set: ["conversationId", "toolKey", "enabled"],
@@ -153,6 +160,7 @@ export function fakeCore() {
   const conversations: { id: string; title: string; updatedAt: number }[] = [];
   const messages: Record<string, StoredMessage[]> = {};
   const turns: Record<string, { conversationId: string; status: string; errorCode: string | null }> = {};
+  const plans: (PlanDoc & { conversationId: string })[] = [];
   type Args = Record<string, any>;
   /** A code to fail with, or a function deciding from the arguments. */
   const fail: Record<string, string | ((args: Args) => string | undefined)> = {};
@@ -188,7 +196,87 @@ export function fakeCore() {
     return { turn, thread, at, last: thread[at] };
   }
 
+  /** As the core: an approval whose turn ended with nothing started nothing. */
+  function planState(plan: (typeof plans)[number]): PlanDoc {
+    const { conversationId, ...doc } = plan;
+    const withBody = plans.filter((p) => p.conversationId === conversationId && p.bodyMd);
+    const run = turns[plan.runQuestionId?.slice(2) ?? ""];
+    const thread = messages[conversationId];
+    const first = thread[thread.findIndex((m) => m.id === plan.runQuestionId) + 1];
+    const hasBegun = /"type":"(text|tool_use)"/.test(first?.role === "assistant" ? first.contentJson : "");
+    const status = run && run.status !== "running" && !hasBegun ? "draft" : plan.status;
+    return { ...doc, status, isLatest: withBody.at(-1) === plan };
+  }
+  const plansOf = (chat: string) => plans.filter((p) => p.conversationId === chat);
+  function openPlan(id: string, chat?: string) {
+    const plan = plans.find((p) => p.id === id && (!chat || p.conversationId === chat));
+    const state = plan && planState(plan);
+    if (!plan || !state?.isLatest || state.status !== "draft") throw "invalid_record";
+    return plan;
+  }
+  function beginPlan(a: Args) {
+    const latest = plansOf(a.conversationId)
+      .map(planState)
+      .find((p) => p.isLatest);
+    const started = handlers.turn_begin(a) as { turnId: string; messageId: string };
+    plans.push({
+      id: `plan-${plans.length + 1}`,
+      conversationId: a.conversationId,
+      questionId: started.messageId,
+      runQuestionId: null,
+      rev: latest?.status === "draft" ? latest.rev + 1 : 1,
+      status: "draft",
+      isLatest: false,
+      bodyMd: "",
+      createdAt: 0,
+      comments: [],
+    });
+    return started;
+  }
+
   const handlers: Record<string, (args: Args) => unknown> = {
+    plan_get: (a) => structuredClone(plansOf(a.conversationId).map(planState)),
+    plan_begin: beginPlan,
+    plan_revise: (a) => {
+      const { comments } = openPlan(a.planDocId, a.conversationId);
+      const sent = comments.filter((c) => a.commentIds.includes(c.id));
+      if (!sent.length || sent.length !== a.commentIds.length) throw "invalid_record";
+      const started = beginPlan(a);
+      for (const comment of sent) comment.sentAt = 1;
+      return started;
+    },
+    plan_save: (a) => {
+      const plan = plans.find((p) => p.id === a.planDocId)!;
+      const { turn, last } = endOf(plan.questionId.slice(2));
+      const isWhole = turn.status === "done" && !turn.errorCode && last.status === "complete";
+      if (!isWhole || plan.bodyMd || plansOf(plan.conversationId).at(-1) !== plan) throw "invalid_record";
+      const earlier = plansOf(plan.conversationId).filter((p) => planState(p).status === "draft" && p !== plan);
+      plan.bodyMd = JSON.parse(last.contentJson)
+        .map((b: { text?: string }) => b.text ?? "")
+        .join("");
+      for (const old of earlier) {
+        plan.comments.push(...old.comments.filter((c) => c.sentAt === null));
+        old.comments = old.comments.filter((c) => c.sentAt !== null);
+      }
+    },
+    plan_approve: (a) => {
+      const plan = openPlan(a.planDocId, a.conversationId);
+      if (plan.comments.length) throw "invalid_record";
+      const started = handlers.turn_begin(a) as { turnId: string; messageId: string };
+      Object.assign(plan, { status: "approved", runQuestionId: started.messageId });
+      return started;
+    },
+    plan_comment_add: (a) => {
+      const comment = { id: crypto.randomUUID(), quote: a.quote, text: a.text, sentAt: null };
+      openPlan(a.planDocId).comments.push(comment);
+      return comment;
+    },
+    plan_comment_delete: (a) => {
+      const plan = plans.find((p) => p.comments.some((c) => c.id === a.commentId));
+      if (!plan) return;
+      const { comments } = openPlan(plan.id);
+      plan.comments = comments.filter((c) => c.id !== a.commentId);
+    },
     connection_list: () => connections,
     connection_add: (a) => {
       const id = `conn-${connections.length + 1}`;
@@ -350,5 +438,23 @@ export function fakeCore() {
     },
   };
   const named = (command: string) => calls.filter(([name]) => name === command).map(([, args]) => args as Args);
-  return { core, calls, named, brain, provider, connections, conversations, messages, fail, tools, emit };
+  /** As an import leaves it: no turn is running any more. */
+  const endTurns = () => {
+    for (const turn of Object.values(turns)) if (turn.status === "running") turn.status = "failed";
+  };
+  return {
+    core,
+    calls,
+    named,
+    brain,
+    provider,
+    connections,
+    conversations,
+    messages,
+    plans,
+    fail,
+    tools,
+    emit,
+    endTurns,
+  };
 }

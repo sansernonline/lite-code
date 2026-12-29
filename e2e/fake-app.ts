@@ -277,6 +277,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
           // No tool is offered here; the tool screens have their own core (tool-core.ts).
           case "tool_list":
             return null;
+          // No plan is made here; the plan screens use the tool screens' core.
+          case "plan_get":
+            return [];
           case "usage_record_list":
             return db.usage.map((u: any, i: number) => ({ ...u, id: `u${i}`, costUsdMicros: 0, createdAt: 0 }));
           default:

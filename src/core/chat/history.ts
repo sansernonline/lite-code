@@ -33,6 +33,36 @@ export interface StoredMessage {
   usage: StoredUsage | null;
 }
 
+export interface PlanComment {
+  id: string;
+  quote: string;
+  text: string;
+  /** `null` until it went out with a request to revise. */
+  sentAt: number | null;
+}
+
+/** One revision of a plan (src-tauri/src/store/plans.rs). */
+export interface PlanDoc {
+  id: string;
+  /** The message that asked for it. */
+  questionId: string;
+  /** The message that started the work, once approved. */
+  runQuestionId: string | null;
+  rev: number;
+  status: "draft" | "approved";
+  /** The newest one with a body: the only one that can be commented on, revised or approved. */
+  isLatest: boolean;
+  /** Empty until the answer reads as a plan. */
+  bodyMd: string;
+  createdAt: number;
+  comments: PlanComment[];
+}
+
+export interface TurnStarted {
+  turnId: string;
+  messageId: string;
+}
+
 const isBlock = (block: unknown): block is ContentBlock => {
   const { type, text } = (block ?? {}) as { type?: unknown; text?: unknown };
   return typeof type === "string" && (type !== "text" || typeof text === "string");
@@ -66,10 +96,29 @@ export function tauriHistory(invoke: Invoke) {
     create: (title: string) => invoke("conversation_create", { title }) as Promise<string>,
     messages: (conversationId: string) => invoke("message_list", { conversationId }) as Promise<StoredMessage[]>,
     beginTurn: (conversationId: string, blocks: ContentBlock[]) =>
-      invoke("turn_begin", { conversationId, contentJson: JSON.stringify(blocks) }) as Promise<{
-        turnId: string;
-        messageId: string;
-      }>,
+      invoke("turn_begin", { conversationId, contentJson: JSON.stringify(blocks) }) as Promise<TurnStarted>,
+    /** Oldest first. */
+    plans: (conversationId: string) => invoke("plan_get", { conversationId }) as Promise<PlanDoc[]>,
+    beginPlan: (conversationId: string, blocks: ContentBlock[]) =>
+      invoke("plan_begin", { conversationId, contentJson: JSON.stringify(blocks) }) as Promise<TurnStarted>,
+    revisePlan: (conversationId: string, planDocId: string, commentIds: string[], blocks: ContentBlock[]) =>
+      invoke("plan_revise", {
+        conversationId,
+        planDocId,
+        commentIds,
+        contentJson: JSON.stringify(blocks),
+      }) as Promise<TurnStarted>,
+    /** The core takes the plan's text from the stored answer itself. */
+    savePlan: async (planDocId: string) => void (await invoke("plan_save", { planDocId })),
+    approvePlan: (conversationId: string, planDocId: string, blocks: ContentBlock[]) =>
+      invoke("plan_approve", {
+        conversationId,
+        planDocId,
+        contentJson: JSON.stringify(blocks),
+      }) as Promise<TurnStarted>,
+    addPlanComment: (planDocId: string, quote: string, text: string) =>
+      invoke("plan_comment_add", { planDocId, quote, text }) as Promise<PlanComment>,
+    deletePlanComment: async (commentId: string) => void (await invoke("plan_comment_delete", { commentId })),
     saveAnswer: async (turnId: string, blocks: ContentBlock[], status: MessageStatus, modelLabel: string) =>
       void (await invoke("message_save", { turnId, contentJson: JSON.stringify(blocks), status, modelLabel })),
     saveResult: async (turnId: string, blocks: ContentBlock[], origin: ContentOrigin) =>

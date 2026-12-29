@@ -42,7 +42,7 @@ type Props = {
   onSend: () => void;
   /** Given while an answer is arriving. */
   onStop?: () => void;
-  /** The preview shows what agent and loop modes will say; the app has no engine for them yet. */
+  /** The preview shows what loop mode will say; the app has no engine for it yet. */
   isPreview?: boolean;
   /** The options menu in the message box and what stays under it. */
   options?: ReactNode;
@@ -50,8 +50,16 @@ type Props = {
   inputRef: RefObject<HTMLTextAreaElement | null>;
 };
 
-function ModeNote({ composer, onComposer }: Pick<Props, "composer" | "onComposer">) {
-  if (composer.mode === "chat") return null;
+function ModeNote({ composer, onComposer, isPreview = true }: Pick<Props, "composer" | "onComposer" | "isPreview">) {
+  if (composer.mode === "chat" || (composer.mode === "loop" && !isPreview)) return null;
+  if (composer.mode === "agent" && !isPreview) {
+    return (
+      <div className="note cnote">
+        วางแผนก่อนทำ: ข้อความที่ส่งในโหมดนี้จะขอแผนก่อน รอบที่ขอแผนโมเดล<b>อ่านไฟล์ได้อย่างเดียว</b> แล้วรอคุณกด
+        “ดำเนินการต่อ” ที่แผนก่อนลงมือ
+      </div>
+    );
+  }
   if (composer.mode === "agent") {
     return (
       <div className="note cnote">
@@ -86,7 +94,7 @@ export function Composer(p: Props) {
   return (
     <div className="hcomp">
       <div className="cbox">
-        {p.isPreview !== false && <ModeNote composer={p.composer} onComposer={p.onComposer} />}
+        <ModeNote composer={p.composer} onComposer={p.onComposer} isPreview={p.isPreview} />
         <label className="vh" htmlFor="cin">
           ข้อความ
         </label>

@@ -189,6 +189,10 @@ impl Toolbox {
         if self.is_off(host, &call.conversation_id, func.group())? {
             return Ok(denied(messages::TOOL_OFF));
         }
+        // The web view offers a planning turn no such tool; this holds when it is wrong.
+        if !func.only_reads() && self.is_planning(host, &call.run_id)? {
+            return Ok(denied(messages::PLANNING));
+        }
         let mut input = match Input::parse(func, &call.args) {
             Ok(input) => input,
             Err(message) => return Ok(failed(message)),

@@ -11,6 +11,7 @@ mod encryption;
 mod migrations;
 mod network;
 mod params;
+mod plans;
 mod raw_log;
 pub(crate) mod usage;
 

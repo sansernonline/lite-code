@@ -1,5 +1,7 @@
 //! Conversations, messages and turns for the chat page (API-SPEC 4.2.2).
-use crate::store::{ChatMessage, ConversationSummary, Result, Store, TurnStarted};
+use crate::store::{
+    ChatMessage, ConversationSummary, PlanComment, PlanDoc, Result, Store, TurnStarted,
+};
 use std::sync::Mutex;
 use tauri::State;
 
@@ -63,4 +65,66 @@ pub fn message_save(
     with(store, |s| {
         s.save_answer(&turn_id, &content_json, &status, &model_label)
     })
+}
+
+#[tauri::command(async)]
+pub fn plan_get(
+    conversation_id: String,
+    store: Database,
+) -> std::result::Result<Vec<PlanDoc>, String> {
+    with(store, |s| s.plans(&conversation_id))
+}
+
+#[tauri::command(async)]
+pub fn plan_begin(
+    conversation_id: String,
+    content_json: String,
+    store: Database,
+) -> std::result::Result<TurnStarted, String> {
+    with(store, |s| s.start_plan(&conversation_id, &content_json))
+}
+
+#[tauri::command(async)]
+pub fn plan_revise(
+    conversation_id: String,
+    plan_doc_id: String,
+    comment_ids: Vec<String>,
+    content_json: String,
+    store: Database,
+) -> std::result::Result<TurnStarted, String> {
+    with(store, |s| {
+        s.revise_plan(&conversation_id, &plan_doc_id, &comment_ids, &content_json)
+    })
+}
+
+#[tauri::command(async)]
+pub fn plan_save(plan_doc_id: String, store: Database) -> std::result::Result<(), String> {
+    with(store, |s| s.save_plan(&plan_doc_id))
+}
+
+#[tauri::command(async)]
+pub fn plan_approve(
+    conversation_id: String,
+    plan_doc_id: String,
+    content_json: String,
+    store: Database,
+) -> std::result::Result<TurnStarted, String> {
+    with(store, |s| {
+        s.approve_plan(&conversation_id, &plan_doc_id, &content_json)
+    })
+}
+
+#[tauri::command(async)]
+pub fn plan_comment_add(
+    plan_doc_id: String,
+    quote: String,
+    text: String,
+    store: Database,
+) -> std::result::Result<PlanComment, String> {
+    with(store, |s| s.add_plan_comment(&plan_doc_id, &quote, &text))
+}
+
+#[tauri::command(async)]
+pub fn plan_comment_delete(comment_id: String, store: Database) -> std::result::Result<(), String> {
+    with(store, |s| s.delete_plan_comment(&comment_id))
 }

@@ -89,17 +89,15 @@ test("FR-CONN-01_13b_removing_asks_first", async ({ page }) => {
   await expect(page.getByText("ยังไม่มีการเชื่อมต่อ", { exact: true })).toBeVisible();
 });
 
-test("FR-UI-12_13b_agent_and_loop_modes_say_they_are_not_available_and_send_nothing", async ({ page }) => {
+test("FR-UI-12_13b_loop_mode_says_it_is_not_available_and_sends_nothing", async ({ page }) => {
   await fakeCore(page);
   await addOllama(page);
   await rail(page).getByRole("button", { name: "แชตใหม่" }).click();
   await input(page).fill("ทำงานให้หน่อย");
-  for (const mode of ["วางแผนก่อนทำ", "ทำซ้ำจนเสร็จ"]) {
-    await page.getByRole("button", { name: /^วิธีทำงาน ตอนนี้/ }).click();
-    await page.getByRole("menuitemradio", { name: new RegExp(mode) }).click();
-    await send(page).click();
-    await expect(page.getByRole("alert")).toHaveText(NOT_AVAILABLE);
-  }
+  await page.getByRole("button", { name: /^วิธีทำงาน ตอนนี้/ }).click();
+  await page.getByRole("menuitemradio", { name: /ทำซ้ำจนเสร็จ/ }).click();
+  await send(page).click();
+  await expect(page.getByRole("alert")).toHaveText(NOT_AVAILABLE);
   expect(await calls(page)).not.toContain("turn_begin");
 });
 

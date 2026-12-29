@@ -1,6 +1,7 @@
 import { memo } from "react";
 import type { CallView } from "../../core/tools/calls";
 import { ToolCalls } from "../tools/ToolCalls";
+import { PlanCard, type PlanActions, type PlanCardView } from "./plan/PlanCard";
 import { messageStats, type MessageStatus, type MessageUsage } from "./logic/message-stats";
 import type { MoneySetting } from "./logic/currency";
 
@@ -14,6 +15,8 @@ export type ChatMessage =
       text: string;
       /** The tools the answer used, in order. */
       calls?: CallView[];
+      /** The answer is a plan. */
+      plan?: PlanCardView;
       modelLabel: string;
       usage?: MessageUsage;
       status: MessageStatus;
@@ -28,9 +31,10 @@ type Props = {
   money: MoneySetting;
   onRetry: (id: string) => void;
   onGo?: (page: string) => void;
+  planActions?: PlanActions;
 };
 
-function MessageView({ message, money, onRetry, onGo }: Props) {
+function MessageView({ message, money, onRetry, onGo, planActions }: Props) {
   if (message.kind === "switch") {
     return (
       <div className="sw-mark" role="note">
@@ -61,6 +65,7 @@ function MessageView({ message, money, onRetry, onGo }: Props) {
           ))}
         </div>
       )}
+      {message.plan && planActions && <PlanCard plan={message.plan} actions={planActions} />}
       {/* While tools run and no words have come, the model's name is already above. */}
       {!(message.status === "streaming" && !message.text && message.calls?.length) && (
         <div className="meta" aria-label="สถิติข้อความ">

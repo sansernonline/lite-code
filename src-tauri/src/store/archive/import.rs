@@ -58,8 +58,10 @@ struct Importer<'a> {
     seen: HashSet<u128>,
     /// Chats that got anything from the file.
     touched: HashSet<String>,
-    /// Turns this file brought; only they may get a Mini Brain decision.
+    /// Turns this file brought; only they may get a Mini Brain decision or a plan.
     new_turns: HashSet<String>,
+    /// Plans this file brought; only they may get its comments.
+    new_plans: HashSet<String>,
     store: &'a Store,
     chain: Chain,
     report: ImportReport,
@@ -99,13 +101,20 @@ impl Importer<'_> {
             "messages" => check_message(columns, &values)?,
             "brain_decisions" => {
                 check_decision(columns, &values)?;
-                let turn = text_of(columns, &values, "turn_id");
-                if !turn.is_some_and(|id| self.new_turns.contains(id)) {
-                    self.report.skipped += 1;
-                    return Ok(());
-                }
             }
             _ => {}
+        }
+        let owners = match table {
+            "brain_decisions" | "plan_docs" => Some(("turn_id", &self.new_turns)),
+            "plan_comments" => Some(("plan_doc_id", &self.new_plans)),
+            _ => None,
+        };
+        let is_foreign = owners.is_some_and(|(column, brought)| {
+            !text_of(columns, &values, column).is_some_and(|id| brought.contains(id))
+        });
+        if is_foreign {
+            self.report.skipped += 1;
+            return Ok(());
         }
         let chat_column = match table {
             "conversations" => "id",
@@ -115,10 +124,14 @@ impl Importer<'_> {
             Some(Sql::Text(id)) if c.name == chat_column => Some(id.clone()),
             _ => None,
         });
-        let turn = (table == "turns").then(|| text_of(columns, &values, "id").map(String::from));
+        let id = text_of(columns, &values, "id").map(String::from);
         match insert(self.conn, table, columns, &values)? {
             true => {
-                self.new_turns.extend(turn.flatten());
+                match table {
+                    "turns" => self.new_turns.extend(id),
+                    "plan_docs" => self.new_plans.extend(id),
+                    _ => {}
+                }
                 self.report.imported += 1;
                 self.touched.extend(chat);
             }
@@ -282,6 +295,7 @@ impl Store {
             seen: HashSet::new(),
             touched: HashSet::new(),
             new_turns: HashSet::new(),
+            new_plans: HashSet::new(),
             store: self,
             chain: Chain::default(),
             report: ImportReport::default(),

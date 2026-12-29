@@ -6,3 +6,7 @@
   place of `abstain`: a computer without a graphics card needs 5-7 s for the seven fields of v1 and about 1 s
   for one. The fixed part of the envelope comes before the message, and of a long message only the first 200
   and the last 100 characters are read.
+- 2026-12-29 · PR-PLAN-DRAFT-001 v1 (draft): the planning round of "วางแผนก่อนทำ". It asks for five parts under
+  fixed Thai headings, which `src/core/plan/plan.ts` reads; an answer without them is shown as an ordinary one.
+- 2026-12-29 · PR-PLAN-RUN-001 v1 (draft): the round after "ดำเนินการต่อ". The plan itself goes along as the
+  model's own message, never in this text. Both are sent as the system text and are not stored in the chat.

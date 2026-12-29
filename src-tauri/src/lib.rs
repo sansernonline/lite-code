@@ -87,6 +87,13 @@ pub fn run() {
             chat::turn_begin,
             chat::message_save,
             chat::tool_message_save,
+            chat::plan_get,
+            chat::plan_begin,
+            chat::plan_revise,
+            chat::plan_save,
+            chat::plan_approve,
+            chat::plan_comment_add,
+            chat::plan_comment_delete,
             data::data_export_all,
             data::data_import_archive
         ])

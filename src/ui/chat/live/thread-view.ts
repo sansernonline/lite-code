@@ -1,9 +1,12 @@
 /** Stored messages and the arriving answer, as the thread shows them. */
-import { blocksOf, textOf, type StoredMessage } from "../../../core/chat/history";
+import { blocksOf, textOf, type PlanDoc, type StoredMessage } from "../../../core/chat/history";
+import { readPlan } from "../../../core/plan/plan";
 import { callsOf } from "../../../core/tools/calls";
+import { READ_TOOLS } from "../../../core/tools/commands";
 import { COMPACTION_FAILED } from "../../../core/obs/turn";
 import { errorEvent, isErrorClass } from "../../../core/providers/stream/errors";
 import type { ChatMessage } from "../Message";
+import type { PlanCardView } from "../plan/PlanCard";
 import type { LiveAnswer } from "./chat-store";
 
 type Answer = Extract<ChatMessage, { kind: "ai" }>;
@@ -22,6 +25,9 @@ const CUT_SHORT: Record<string, string> = {
   refusal: "โมเดลปฏิเสธ หรือผู้ให้บริการกรองคำตอบ — ลองถามใหม่ด้วยคำอื่น หรือเลือกโมเดลอื่น",
   tool_limit: "โมเดลเรียกเครื่องมือครบจำนวนรอบสูงสุดของคำถามเดียวแล้ว จึงหยุด — พิมพ์ให้ทำต่อ หรือแบ่งงานให้เล็กลง",
 };
+
+// As many as the core gives (src-tauri/src/store/chat.rs).
+const MAX_ROWS = 1000;
 
 const clock = (ms: number) => new Date(ms).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
 
@@ -89,19 +95,39 @@ const textOfTurn = (turn: readonly StoredMessage[]) =>
 export const hasSomethingToKeep = (turn: readonly StoredMessage[]) =>
   !!textOfTurn(turn) || turn.some((m) => m.role === "tool");
 
+function cardOf(doc: PlanDoc | undefined): PlanCardView | undefined {
+  const plan = doc && readPlan(doc.bodyMd);
+  if (!plan) return undefined;
+  const { id, rev, bodyMd, comments } = doc;
+  const state = doc.status === "approved" ? "approved" : doc.isLatest ? "open" : "old";
+  const { title, goal, stepCount, fileCount } = plan;
+  return { id, rev, state, title, goal, stepCount, fileCount, chars: bodyMd.length, commentCount: comments.length };
+}
+
+/** Nothing the chat called could have changed a file; a chat too long to be read whole says nothing. */
+export const hasOnlyRead = (rows: readonly StoredMessage[]) =>
+  rows.length < MAX_ROWS &&
+  callsOf(rows.flatMap(blocksOf)).every((call) => call.state === "refused" || READ_TOOLS.includes(call.name));
+
 /** A turn's answers and tool results show as one bubble, which speaks for its last answer. */
-function answer(turn: readonly StoredMessage[], isLast: boolean): Answer {
+function answer(turn: readonly StoredMessage[], isLast: boolean, doc?: PlanDoc): Answer {
   const answers = turn.filter((m) => m.role === "assistant");
   let message = answers.at(-1) ?? turn[0];
   // The app closed between a tool's result and the model's next words.
   if (turn.at(-1)!.role === "tool" && message.turnStatus !== "running") message = { ...message, status: "partial" };
   const { usage } = message;
   const text = textOfTurn(turn);
+  const plan = cardOf(doc);
+  const ending = outcome(message, text, isLast, hasSomethingToKeep(turn));
+  // Half a plan makes no card, so a planning round is asked for the whole of it again.
+  if (doc && ending.retryLabel) ending.retryLabel = isUnsent(message) ? ending.retryLabel : "ลองใหม่";
   return {
     id: message.id,
     kind: "ai",
     time: clock(message.createdAt),
-    text,
+    // The card stands for the plan's own words; what was said on the way to it stays.
+    text: plan ? textOfTurn(turn.filter((m) => m !== answers.at(-1))) : text,
+    ...(plan && { plan }),
     calls: callsOf(turn.flatMap(blocksOf)).map((call) =>
       (call.state === "open" || call.state === "queued") && message.turnStatus !== "running"
         ? { ...call, state: "lost" as const }
@@ -112,7 +138,7 @@ function answer(turn: readonly StoredMessage[], isLast: boolean): Answer {
       usage && usage.tokensIn !== null && usage.tokensOut !== null
         ? { ...usage, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, totalMs: usage.totalMs ?? 0 }
         : undefined,
-    ...outcome(message, text, isLast, hasSomethingToKeep(turn)),
+    ...ending,
   };
 }
 
@@ -154,12 +180,17 @@ export function turnsOf(rows: readonly StoredMessage[]) {
   return turns;
 }
 
-export function threadView(rows: readonly StoredMessage[], live: LiveAnswer | null): ChatMessage[] {
+export function threadView(
+  rows: readonly StoredMessage[],
+  live: LiveAnswer | null,
+  plans: readonly PlanDoc[] = [],
+): ChatMessage[] {
   const turns = turnsOf(withoutResent(rows));
   const stored = turns.map((turn, i): ChatMessage => {
     const [first] = turn;
     if (first.role === "user") return { id: first.id, kind: "me", time: clock(first.createdAt), text: textOf(first) };
-    return answer(turn, !live && i === turns.length - 1);
+    const doc = plans.find((plan) => plan.questionId === turns[i - 1]?.[0].id);
+    return answer(turn, !live && i === turns.length - 1, doc);
   });
   if (live) return [...stored, liveMessage(live)];
   const last = rows.at(-1);

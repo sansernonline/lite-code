@@ -95,11 +95,13 @@ test("FR-DATA-02_13b_the_open_chat_is_read_again_after_an_import", async ({ page
   await expect(thread(page)).toContainText("สวัสดีจากโมเดลจริง");
 });
 
-test("FR-UI-06_13b_the_app_offers_only_starters_chat_can_do", async ({ page }) => {
+test("FR-UI-06_16e_the_app_offers_the_starters_of_both_ways_of_working", async ({ page }) => {
   await fakeCore(page);
 
-  await expect(page.locator(".hstart button")).toHaveCount(1);
+  await expect(page.locator(".hstart button")).toHaveCount(3);
   await expect(page.locator(".hstart")).toContainText("ถามอะไรก็ได้");
+  await page.getByRole("button", { name: /แก้บั๊กจากข้อความ error/ }).click();
+  await expect(page.getByRole("button", { name: /^วิธีทำงาน ตอนนี้ วางแผนก่อนทำ/ })).toBeVisible();
 });
 
 test("FR-CTX-15_13b_a_list_that_is_loading_or_failed_does_not_look_empty", async ({ page }) => {

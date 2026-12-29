@@ -1915,6 +1915,186 @@ select.inp {
   }
 }
 
+/* Plans: rules copied from mockup round 23 (.ag-card .ag-ch .ag-doc .ag-dochint .ag-cm .ag-foot .ag-wide) */
+.ag-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--surface);
+  box-shadow: var(--k-card-sh);
+  padding: 16px;
+  margin: 8px 0;
+}
+.ag-ch {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.ag-ch .ic {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  color: var(--accent-ink);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.ag-ch div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ag-ch b {
+  display: block;
+  font-size: 15px;
+}
+.ag-ch small {
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.ag-card p {
+  margin: 12px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ag-card .row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pop.r14-drawer.ag-wide {
+  width: min(720px, 94vw);
+}
+.ag-doc {
+  font-size: 15px;
+  line-height: 1.8;
+  color: var(--ink);
+  outline: none;
+  overflow-wrap: anywhere;
+}
+.ag-doc p,
+.ag-doc li {
+  white-space: pre-wrap;
+}
+.ag-doc p {
+  margin: 0 0 8px;
+}
+.ag-doc ol,
+.ag-doc ul {
+  margin: 0 0 8px;
+  padding-left: 22px;
+}
+.ag-doc ol {
+  list-style: decimal;
+}
+.ag-doc ul {
+  list-style: disc;
+}
+.ag-doc li {
+  margin: 2px 0;
+}
+.ag-doc code {
+  font-family: var(--fm);
+  font-size: 13px;
+}
+.plan-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 24px 0 8px;
+}
+.ag-doc section:first-child .plan-h {
+  margin-top: 0;
+}
+/* Over the heading of a menu, which `.pop` sets. */
+.ag-doc .plan-h h4 {
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  font-family: var(--fd);
+  font-size: 16px;
+}
+/* Not part of what a drag over the text selects. */
+.plan-h .btn {
+  user-select: none;
+}
+.ag-dochint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 16px;
+  border-radius: 10px;
+  background: var(--accent-wash);
+  font-size: 14px;
+}
+.ag-dochint svg {
+  flex: none;
+}
+.plan-say {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.plan-say .q {
+  flex-basis: 100%;
+}
+.plan-say .inp {
+  flex: 1;
+  min-width: 200px;
+}
+.ag-cm {
+  margin-top: 24px;
+  border-top: 1px solid var(--line-soft);
+  padding-top: 12px;
+}
+.ag-cm > div {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.ag-cm .q,
+.plan-say .q {
+  display: block;
+  margin-bottom: 2px;
+  padding-left: 8px;
+  border-left: 3px solid var(--c-warn);
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.ag-foot {
+  position: sticky;
+  bottom: -20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 24px -20px -20px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+.ag-foot .hint {
+  margin-right: auto;
+  padding-left: 0;
+}
+.ag-foot .note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
 /* Tools, approvals and folders: rules copied from mockup round 23 (.drawer .sw .tog .empty .lst .r5-ext .r5s-chk) */
 .pop.r14-drawer {
   top: 10px;
