@@ -14,7 +14,7 @@ import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
-import { hasSomethingToKeep, turnsOf, withoutResent } from "./thread-view";
+import { hasSomethingToKeep, threadView, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
 
 export interface LiveAnswer {
@@ -29,6 +29,27 @@ export interface Thread {
   live: LiveAnswer | null;
   notice: string;
 }
+/** How the last answer a chat asked for since the app opened is going, or went. */
+export interface Round {
+  state: "running" | "done" | "failed" | "stopped";
+  /** Running, and the model has nothing yet: Mini Brain still has the message. */
+  isPreparing: boolean;
+  /** The words the chat shows under the answer; "" when there are none. */
+  notice: string;
+  /** What could not be saved or read back, apart from how the answer ended; "" when nothing. */
+  storeNotice: string;
+  /** Why a request that left failed; `null` otherwise. */
+  errorCode: string | null;
+  /** What the chat offers under the answer, such as "ลองใหม่". */
+  retryLabel: string | null;
+  modelLabel: string;
+  account: string;
+  startedAt: number;
+  endedAt: number | null;
+  /** The user has had the chat on screen since it ended. */
+  isSeen: boolean;
+}
+type Ending = Pick<Round, "state" | "notice" | "storeNotice" | "errorCode" | "retryLabel">;
 /** A turn's messages the database does not have yet: kept, and shown, until it does. */
 export interface Unsaved {
   chatId: string;
@@ -46,6 +67,8 @@ export interface ChatsState {
   drafts: Record<string, string>;
   /** Why the last send of a chat did not happen, by `keyOf` the chat. */
   notices: Record<string, string>;
+  /** By chat id. */
+  rounds: Record<string, Round>;
 }
 
 export interface SendInput {
@@ -81,6 +104,7 @@ const NOT_SAVED = "บันทึกคำตอบลงเครื่อง�
 const WAITING = "โมเดลขอใช้เครื่องมือและกำลังรออนุมัติ — กดหยุดเพื่อยกเลิก";
 const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
 const TITLE_CHARS = 80;
+export const MAX_ROUNDS = 100;
 const EMPTY: Thread = { load: "ready", rows: [], live: null, notice: "" };
 
 /** `new` for the chat not created yet. */
@@ -121,6 +145,44 @@ const rowsOf = (turnId: string, steps: readonly Step[], modelLabel: string, erro
     }),
   );
 
+/** `step` that says when Mini Brain is done with the message. */
+const prepared = (step: ReturnType<ReturnType<typeof createBrainStore>["stepOf"]>, done: () => void) => ({
+  ...step,
+  run: (turnId: string, isDirect: boolean) => step.run(turnId, isDirect).finally(done),
+});
+
+/** The newest `MAX_ROUNDS`; one still running is never dropped. */
+function withRound(rounds: Record<string, Round>, chatId: string, round: Round) {
+  const { [chatId]: _, ...others } = rounds;
+  const kept = Object.entries(others);
+  const extra = kept.length + 1 - MAX_ROUNDS;
+  const dropped = new Set(kept.filter(([, r]) => r.state !== "running").slice(0, Math.max(0, extra)));
+  return Object.fromEntries([...kept.filter((entry) => !dropped.has(entry)), [chatId, round]]);
+}
+
+/** The chat's words under its last answer, when the chat shows the same ending. */
+function wordsOf(rows: readonly StoredMessage[], state: Round["state"]) {
+  const answer = threadView(rows, null).at(-1);
+  if (answer?.kind !== "ai") return { notice: "", retryLabel: null };
+  const shown = answer.status === "complete" ? "done" : answer.status === "stopped" ? "stopped" : "failed";
+  if (shown !== state) return { notice: "", retryLabel: null };
+  return { notice: answer.notice ?? "", retryLabel: answer.retryLabel ?? null };
+}
+
+/** A stop that came after a whole answer changed nothing; one before its tool call ran did. */
+function stateOf({ steps }: Awaited<ReturnType<typeof runTurn>>, isStopped: boolean): Round["state"] {
+  const last = [...steps].reverse().find((step) => step.kind === "answer");
+  const isWhole = last?.kind === "answer" && last.status === "complete";
+  if (isWhole && !(isStopped && last.blocks.some((block) => block.type === "tool_use"))) return "done";
+  return isStopped ? "stopped" : "failed";
+}
+
+function endingOf(rows: readonly StoredMessage[], result: Awaited<ReturnType<typeof runTurn>>, isStopped: boolean) {
+  const state = stateOf(result, isStopped);
+  const errorCode = state === "failed" ? (rows.at(-1)?.errorCode ?? result.stopReason ?? "unknown") : null;
+  return { state, errorCode, storeNotice: "", ...wordsOf(rows, state) } satisfies Ending;
+}
+
 /** What "ลองต่อ" or "ลองใหม่" under the message `id` sends. */
 export function retryOf(rows: readonly StoredMessage[], id: string) {
   const turn = turnsOf(rows).find((messages) => messages.some((m) => m.id === id));
@@ -139,6 +201,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     drafts: {},
     notices: {},
     unsaved: [],
+    rounds: {},
   });
   const history = tauriHistory(core.invoke);
   const toolStore = createToolStore(core);
@@ -165,6 +228,17 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   const setNotice = (key: string, notice: string) => store.set((s) => ({ notices: { ...s.notices, [key]: notice } }));
   const setDraft = (key: string, text: string) =>
     store.set((s) => ({ drafts: { ...s.drafts, [key]: text }, notices: { ...s.notices, [key]: "" } }));
+
+  /** The chat on screen. */
+  let viewed: string | null = null;
+  const setRound = (id: string, round: Round) => store.set((s) => ({ rounds: withRound(s.rounds, id, round) }));
+  const patchRound = (id: string, patch: Partial<Round>) =>
+    store.set((s) => (s.rounds[id] ? { rounds: { ...s.rounds, [id]: { ...s.rounds[id], ...patch } } } : {}));
+  const view = (id: string | null) => {
+    viewed = id;
+    const round = id ? store.get().rounds[id] : undefined;
+    if (round && round.state !== "running" && !round.isSeen) patchRound(id!, { isSeen: true });
+  };
 
   /** The user is taken along to the chat just created, and so is what was typed since. */
   const takeDraft = (id: string) => {
@@ -203,11 +277,23 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     setThread(id, { load: thread?.load === "ready" ? "ready" : "loading" });
     try {
       const rows = await history.messages(id);
-      if (!running.has(id)) setThread(id, { load: "ready", rows: withUnsaved(id, rows) });
+      if (running.has(id)) return;
+      setThread(id, { load: "ready", rows: withUnsaved(id, rows) });
+      readAgain(id);
     } catch (error) {
       appLog.error("messages not read", { code: String(error) });
       setThread(id, { load: "failed" });
     }
+  }
+
+  /** A round that could not be saved or read takes the chat's words once the database has it. */
+  function readAgain(id: string) {
+    const { rounds, unsaved, threads } = store.get();
+    const round = rounds[id];
+    if (!round?.storeNotice || unsaved.some((u) => u.chatId === id)) return;
+    const { rows } = threads[id];
+    const errorCode = round.state === "failed" ? (rows.at(-1)?.errorCode ?? round.errorCode) : null;
+    patchRound(id, { ...wordsOf(rows, round.state), errorCode, storeNotice: "" });
   }
 
   /** The list may be old: a model can be made again under the same name, to run elsewhere (75). */
@@ -286,6 +372,13 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const earlier = cut ? before.rows.slice(0, at) : before.rows;
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
+    const round = { modelLabel: route.modelLabel, account: route.connection.name, startedAt: live.startedAt };
+    const unended = { notice: "", storeNotice: "", errorCode: null, retryLabel: null, endedAt: null, isSeen: false };
+    setRound(id, { ...round, ...unended, state: "running", isPreparing: !isResume });
+    // Not a round that replaced this one, or that an import took away.
+    const patchOwnRound = (patch: Partial<Round>) => {
+      if (store.get().rounds[id]?.startedAt === round.startedAt) patchRound(id, patch);
+    };
     const isRaw = !isResume && brain.takeRaw(keyOf(chatId));
     setThread(id, { load: "ready", rows: [...before.rows, question], live, notice: "" });
     // Whatever was typed while the question was being stored stays.
@@ -311,7 +404,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
         isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
       },
-      { ...deps, brain: brain.stepOf(id) },
+      { ...deps, brain: prepared(brain.stepOf(id), () => patchOwnRound({ isPreparing: false })) },
       {
         onText: (answer) => {
           show({ text: answer });
@@ -326,7 +419,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       },
     );
     running.delete(id);
-    await settle({ chatId: id, turnId, questionId: messageId }, result, route.modelLabel);
+    const turnIds = { chatId: id, turnId, questionId: messageId };
+    const ending = await settle(turnIds, result, route.modelLabel, controller.signal.aborted);
+    patchOwnRound({ ...ending, endedAt: Date.now(), isSeen: viewed === id });
   }
 
   function send(input: SendInput, onCreated: (id: string) => void) {
@@ -344,8 +439,12 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     { chatId, turnId, questionId }: Pick<Unsaved, "chatId" | "turnId" | "questionId">,
     result: Awaited<ReturnType<typeof runTurn>>,
     modelLabel: string,
-  ) {
-    if (!result.isSent) return setThread(chatId, { live: null, notice: NOT_STARTED });
+    isStopped: boolean,
+  ): Promise<Ending> {
+    if (!result.isSent) {
+      setThread(chatId, { live: null, notice: NOT_STARTED });
+      return { state: "failed", notice: NOT_STARTED, storeNotice: "", errorCode: null, retryLabel: "ลองใหม่" };
+    }
     const made = rowsOf(turnId, result.steps, modelLabel, result.stopReason);
     const notice = result.warnings.join(" · ");
     // An import may have cleared the thread meanwhile.
@@ -353,13 +452,17 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     if (!result.isSaved) {
       const item = { chatId, turnId, questionId, rows: made, save: result.saveAgain };
       store.set((s) => ({ unsaved: [...s.unsaved, item] }));
-      return setThread(chatId, { rows: withUnsaved(chatId, shown()), live: null, notice: NOT_SAVED });
+      setThread(chatId, { rows: withUnsaved(chatId, shown()), live: null, notice: NOT_SAVED });
+      return { ...endingOf(made, result, isStopped), storeNotice: NOT_SAVED };
     }
     try {
-      setThread(chatId, { rows: withUnsaved(chatId, await history.messages(chatId)), live: null, notice });
+      const rows = withUnsaved(chatId, await history.messages(chatId));
+      setThread(chatId, { rows, live: null, notice });
+      return endingOf(rows, result, isStopped);
     } catch (error) {
       appLog.error("messages not read", { code: String(error) });
       setThread(chatId, { rows: [...shown(), ...made], live: null, notice: NOT_READ });
+      return { ...endingOf(made, result, isStopped), storeNotice: NOT_READ };
     }
   }
 
@@ -412,7 +515,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   const reload = async () => {
     stopAll();
     emptyId = undefined;
-    store.set({ threads: {} });
+    store.set({ threads: {}, rounds: {} });
     await loadList();
     const ids = new Set(store.get().list.items.map((c) => c.id));
     store.set((s) => ({ unsaved: s.unsaved.filter((u) => ids.has(u.chatId)) }));
@@ -434,6 +537,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     setDraft,
     takeDraft,
     reload,
+    view,
   };
 }
 

@@ -41,6 +41,18 @@ export function usePopup() {
   return { isOpen, setIsOpen, close, box, trigger, onKeyDown };
 }
 
+/** For a shortcut or another page. `false`: the chat's model button is not on screen. */
+export function openModelPicker() {
+  const pick = document.getElementById("model-pick");
+  if (!pick) return false;
+  // The focus goes there so Tab and Esc work in the list.
+  pick.focus();
+  // Other menus close on a press outside them, which a scripted click is not.
+  pick.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+  pick.click();
+  return true;
+}
+
 // A chip that opens a small radio menu above it.
 export function Picker({ id, name, current, items, icon, onPick, isIconOnly }: Props) {
   const { isOpen, setIsOpen, close, box, trigger, onKeyDown } = usePopup();

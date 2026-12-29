@@ -6,6 +6,7 @@ import { liveCore } from "../app-source";
 import { appChats } from "../chat/live/chat-store";
 import { appConnections } from "../connections/connections-store";
 import { activeModel } from "../chat/live/model-choice";
+import { statusOfRound } from "../home/run-view";
 import { useStore } from "../store";
 import { chipOf, type Chip } from "./chip";
 import {
@@ -31,6 +32,8 @@ export type ShellData = {
   chatList?: { load: "loading" | "ready" | "failed"; retry: () => void };
   /** In the app the status comes from the answers that are running. */
   statusOf?: (chatId: string) => WorkStatus;
+  /** Tells the app which chat is on screen. */
+  viewChat?: (chatId: string | null) => void;
   stopAll?: () => void;
 };
 
@@ -46,7 +49,7 @@ const PREVIEW: ShellData = {
 function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
   const chats = appChats();
   const connections = appConnections();
-  const { list, threads } = useStore(chats.store);
+  const { list, rounds } = useStore(chats.store);
   const connectionState = useStore(connections.store);
   const { connectionId } = useStore(activeModel);
   const { pending } = useStore(chats.tools.store);
@@ -62,10 +65,11 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
     return () => window.removeEventListener(DATA_IMPORTED, reload);
   }, []);
 
-  const statusOf = (id: string): WorkStatus => {
-    if (pending.some((p) => p.conversationId === id)) return "awaiting_approval";
-    return threads[id]?.live ? "running" : "idle";
-  };
+  const statusOf = (id: string) =>
+    statusOfRound(
+      pending.some((p) => p.conversationId === id),
+      rounds[id],
+    );
   return {
     isLive: true,
     projects: [],
@@ -74,6 +78,7 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
     parentIds: new Set(),
     chatList: { load: list.load, retry: () => void chats.loadList() },
     statusOf,
+    viewChat: chats.view,
     stopAll: chats.stopEverything,
   };
 }

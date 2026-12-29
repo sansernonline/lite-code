@@ -6,6 +6,9 @@ import { LiveChat } from "./live/LiveChat";
 import { PreviewChat } from "./PreviewChat";
 import type { Notice } from "../status/ask-data";
 
+/** Asked of a chat from another page: ask its last question again, or show its models. */
+export type ChatIntent = "retry" | "model";
+
 export type ChatPageProps = {
   chatId: string | null;
   money: MoneySetting;
@@ -16,6 +19,8 @@ export type ChatPageProps = {
   onDecide: (id: string, outcome: PendingOutcome) => void;
   onGo: (page: string) => void;
   onOpenChat: (id: string) => void;
+  intent?: ChatIntent | null;
+  onIntentDone?: () => void;
 };
 
 export const ChatPage = (props: ChatPageProps) => (liveCore() ? <LiveChat {...props} /> : <PreviewChat {...props} />);

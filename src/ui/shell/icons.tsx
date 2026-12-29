@@ -1,6 +1,7 @@
 // Paths copied from the mockup round 23 icon set (const I, 24px grid, 17px default size).
 const PATHS = {
   plus: '<path d="M12 5v14M5 12h14"/>',
+  spark: '<path d="M12 4l1.6 4.4L18 10l-4.4 1.6L12 16l-1.6-4.4L6 10l4.4-1.6z"/>',
   srch: '<circle cx="11" cy="11" r="6.5"/><path d="M15.8 15.8 20.5 20.5"/>',
   safe: '<path d="M12 3.5 19.5 6v6c0 4.2-3 7.3-7.5 8.5C7.5 19.3 4.5 16.2 4.5 12V6z"/><path d="M9.2 12l2 2 3.6-3.8"/>',
   fold: '<path d="M3.5 7.5a2 2 0 0 1 2-2H10l2 2h6.5a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',

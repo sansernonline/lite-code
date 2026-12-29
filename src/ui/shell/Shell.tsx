@@ -5,7 +5,9 @@ import { pageLabel, type Os } from "./logic/nav";
 import { shortcutForEvent, shortcutLabel } from "./logic/shortcuts";
 import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE } from "./mock-data";
-import { ChatPage } from "../chat/ChatPage";
+import { ChatPage, type ChatIntent } from "../chat/ChatPage";
+import { openModelPicker } from "../chat/Picker";
+import { RunPage } from "../home/RunPage";
 import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
 import { FilesPage } from "../files/FilesPage";
 import { SafetyPage } from "../tools/SafetyPage";
@@ -50,7 +52,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
   // The open chat may be one the import replaced.
   const data = useShellData((ids) => setChatId((id) => (id && ids.has(id) ? id : null)));
   const statusOf = data.statusOf ?? work.statusOf;
-  const { view: viewChat } = work;
+  const viewChat = data.viewChat ?? work.view;
 
   useEffect(() => viewChat(view === "home" ? chatId : null), [viewChat, view, chatId]);
 
@@ -66,13 +68,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
       rail: () => setIsRailMini((m) => !m),
       // Only the chat has the button. The focus goes there so Tab and Esc work in the list.
       model: () => {
-        const pick = document.getElementById("model-pick");
-        if (!pick) return;
-        setOverlay("none");
-        pick.focus();
-        // Other menus close on a press outside them, which a scripted click is not.
-        pick.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-        pick.click();
+        if (openModelPicker()) setOverlay("none");
       },
       overview: () => {
         setView("home");
@@ -96,16 +92,20 @@ export function Shell({ themeController }: { themeController: ThemeController })
     setThemeState(next);
   };
   const [visit, setVisit] = useState(0);
+  // What another page asked the chat to do when it opens.
+  const [intent, setIntent] = useState<ChatIntent | null>(null);
   const go = (id: string) => {
     // A message about a press belongs to the page it was made on.
     ask.clearNotice();
     setVisit((n) => n + 1);
     setView(id);
     setOverlay("none");
+    setIntent(null);
   };
-  const openChat = (id: string) => {
+  const openChat = (id: string, next?: ChatIntent) => {
     setChatId(id || null);
     go("home");
+    setIntent(next ?? null);
   };
   const pausedTask =
     chatId && statusOf(chatId) === "paused"
@@ -186,7 +186,13 @@ export function Shell({ themeController }: { themeController: ThemeController })
                 onDecide={ask.decideOne}
                 onGo={go}
                 onOpenChat={openChat}
+                intent={intent}
+                onIntentDone={() => setIntent(null)}
               />
+            </main>
+          ) : view === "run" ? (
+            <main className="body" tabIndex={-1}>
+              <RunPage chats={allChats} statusOf={statusOf} onGo={go} onOpenChat={openChat} />
             </main>
           ) : view === "settings" ? (
             <main className="body" tabIndex={-1}>

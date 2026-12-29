@@ -2478,3 +2478,130 @@ select.inp {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Jobs page: .job .narr .err copied from mockup round 23 */
+.job {
+  position: relative;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-card);
+  box-shadow: var(--k-card-sh);
+  padding: 16px;
+}
+.job + .job {
+  margin-top: 16px;
+}
+.job::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+}
+.job.j-live::before {
+  background: var(--grad);
+}
+.job.j-wait::before {
+  background: var(--grad-warm);
+}
+.job.j-done::before {
+  background: var(--ok);
+  opacity: 0.55;
+}
+.jh {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.jh b {
+  font-family: var(--fd);
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.narr {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.jalso {
+  margin: 4px 0 0 16px;
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.narr .pulse,
+.narr .still,
+.narr .done {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+.narr .pulse {
+  background: var(--accent);
+  animation: pl 1.6s ease-in-out infinite;
+}
+.narr .still {
+  background: var(--warm);
+}
+.narr .done {
+  background: var(--ok);
+}
+@media (prefers-reduced-motion: reduce) {
+  .narr .pulse {
+    animation: none;
+  }
+}
+.jmeta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--ink-3);
+  font-family: var(--fm);
+}
+.job .row,
+.err .row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.err {
+  background: var(--c-err-wash);
+  border: 1px solid var(--c-err);
+  border-radius: var(--r-card);
+  padding: 14px 16px;
+}
+.err b {
+  display: block;
+  font-family: var(--fd);
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--c-err);
+}
+.err p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+@media (max-width: 600px) {
+  .jh {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .jh > div:first-child {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .job .row .btn {
+    min-height: 44px;
+  }
+}

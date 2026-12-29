@@ -6,6 +6,7 @@ import { useStore } from "../../store";
 import type { ChatPageProps } from "../ChatPage";
 import { ChatView } from "../ChatView";
 import { OptionsMenu } from "../OptionsMenu";
+import { openModelPicker } from "../Picker";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
@@ -20,7 +21,7 @@ let shownKey: string | undefined;
 const STILL_ANSWERING = "กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน";
 
 export function LiveChat(props: ChatPageProps) {
-  const { chatId, money, requests, textOf, askNotice, onDecide, onGo, onOpenChat } = props;
+  const { chatId, money, requests, textOf, askNotice, onDecide, onGo, onOpenChat, intent, onIntentDone } = props;
   const chats = appChats();
   const state = useStore(chats.store);
   const { pending } = useStore(chats.tools.store);
@@ -108,6 +109,18 @@ export function LiveChat(props: ChatPageProps) {
   const latest = useRef(askAgain);
   latest.current = askAgain;
   const retry = useCallback((id: string) => latest.current(id), []);
+
+  // "ลองใหม่" of the jobs page is this chat's own: it waits only while that is loading, and is
+  // otherwise done or dropped at once, never sent at some later time.
+  const isLoading =
+    threadLoad === "loading" || (!models.choice && (models.load === "loading" || models.searching.length > 0));
+  useEffect(() => {
+    if (!intent || (intent === "retry" && isLoading)) return;
+    onIntentDone?.();
+    if (intent === "model") return void openModelPicker();
+    const last = messages.at(-1);
+    if (last?.kind === "ai" && last.retryLabel) retry(last.id);
+  }, [intent, isLoading]);
 
   const change = (next: ComposerState, perm: string) => {
     setComposer(next);

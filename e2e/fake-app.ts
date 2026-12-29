@@ -7,6 +7,8 @@ type Options = {
   isHeld?: boolean;
   isListHeld?: boolean;
   fail?: Record<string, string>;
+  /** Commands that wait for `__release()`. */
+  held?: string[];
   pieces?: string[];
   /** A core with Mini Brain; left out, the core has none. */
   brain?: FakeBrain;
