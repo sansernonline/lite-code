@@ -75,3 +75,7 @@ jobs:
           dbus-run-session -- sh -c 'echo -n ci | gnome-keyring-daemon --unlock --components=secrets && cargo test --manifest-path src-tauri/Cargo.toml keychain -- --ignored'
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - name: What the page showed when a browser test failed
+        if: failure()
+        shell: bash
+        run: cat test-results/*/error-context.md 2>/dev/null | head -n 400 || true

@@ -21,4 +21,12 @@ const root = createRoot(document.getElementById("root")!);
 
 // The skeleton gets one frame before the app mounts; mounting (and the data it builds) is what keeps it on screen.
 flushSync(() => root.render(<Skeleton />));
-requestAnimationFrame(() => setTimeout(() => root.render(<Shell themeController={themeController} />)));
+let isMounted = false;
+const mount = () => {
+  if (isMounted) return;
+  isMounted = true;
+  root.render(<Shell themeController={themeController} />);
+};
+requestAnimationFrame(() => setTimeout(mount));
+// A hidden or covered window may be given no frame: the app starts all the same.
+setTimeout(mount, 500);
