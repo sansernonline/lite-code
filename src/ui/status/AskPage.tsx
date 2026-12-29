@@ -3,6 +3,7 @@ import { batchApprovable, pendingList, waitingSeconds } from "../../core/status/
 import type { PendingDecision, PendingOutcome } from "../../core/status/models";
 import { Icon } from "../shell/icons";
 import { PageHead } from "../shell/PageHead";
+import { Loading, PartlyRead, ReadError } from "../shell/PageState";
 import type { ApprovalScope } from "../../core/tools/commands";
 import { LiveActions } from "../tools/LiveActions";
 import { Args } from "../tools/Args";
@@ -16,6 +17,8 @@ import { BatchDialog } from "./BatchDialog";
 
 type Props = {
   decisions: PendingDecision[];
+  load: "loading" | "ready" | "failed";
+  onReload: () => void;
   notice: Notice[];
   textOf: (id: string) => AskText;
   onDecide: (id: string, outcome: PendingOutcome, scope?: ApprovalScope) => void;
@@ -119,7 +122,8 @@ function safeWrites(writes: PendingDecision[]) {
   return { ids: safe.map((p) => p.id), leftOut };
 }
 
-export function AskPage({ decisions, notice, textOf, onDecide, onApproveMany, onDecideMany, onGo }: Props) {
+export function AskPage(props: Props) {
+  const { decisions, load, onReload, notice, textOf, onDecide, onApproveMany, onDecideMany, onGo } = props;
   const now = useNow();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [batchMessage, setBatchMessage] = useState("");
@@ -223,7 +227,17 @@ export function AskPage({ decisions, notice, textOf, onDecide, onApproveMany, on
             </p>
           ))}
         </div>
-        {list.length === 0 ? (
+        {list.length > 0 && load === "failed" && <PartlyRead what="คำขอล่าสุด" onRetry={onReload} />}
+        {list.length === 0 && load === "loading" ? (
+          <Loading />
+        ) : list.length === 0 && load === "failed" ? (
+          <ReadError
+            title="อ่านคำขอไม่ได้"
+            text="งานที่รอคำตอบยังหยุดรออยู่ ไม่มีอะไรถูกอนุญาตเอง ลองอีกครั้ง"
+            onRetry={onReload}
+            onGo={onGo}
+          />
+        ) : list.length === 0 ? (
           <div className="note">
             <b>ไม่มีอะไรรอคุณอยู่</b> — ตอบครบแล้ว งานที่เหลือเดินต่อได้เอง จะมาเรียกอีกครั้งเมื่อต้องขออนุญาต
           </div>

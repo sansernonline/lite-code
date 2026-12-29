@@ -277,6 +277,7 @@ export function fakeCore() {
       const { comments } = openPlan(plan.id);
       plan.comments = comments.filter((c) => c.id !== a.commentId);
     },
+    usage_record_list: () => [],
     connection_list: () => connections,
     connection_add: (a) => {
       const id = `conn-${connections.length + 1}`;

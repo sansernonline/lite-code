@@ -1,4 +1,5 @@
 /** "โฟลเดอร์และสิทธิ์ไฟล์" (mockup round 23, FR-FS): what is granted, for how long, and revoking it. */
+import { failureText } from "../tools/failure-text";
 import { useEffect, useState } from "react";
 import type { GrantExpiry, GrantView } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
@@ -7,6 +8,7 @@ import { LockList } from "../tools/LockList";
 import { nameOf, visible } from "../tools/request-view";
 import { Icon } from "../shell/icons";
 import { PageHead } from "../shell/PageHead";
+import { Empty, Loading, PartlyRead, ReadError } from "../shell/PageState";
 import { useStore } from "../store";
 import { GrantDialog } from "./GrantDialog";
 import { useChatTitle } from "./use-chat-title";
@@ -78,17 +80,20 @@ function Row({ grant, hasChat, chatTitle, onRevoke, onExpiry }: RowProps) {
 
 export function FilesPage({ chatId, onGo }: { chatId: string | null; onGo: (page: string) => void }) {
   const { store, loadGrants, updateGrant, revokeGrant } = appChats().tools;
-  const { grants, pending } = useStore(store);
+  const { grants, pending, unread } = useStore(store);
   const [isGranting, setIsGranting] = useState(false);
   const [revoking, setRevoking] = useState<GrantView | null>(null);
   const [error, setError] = useState("");
   const chatTitle = useChatTitle();
-  const show = (failure: unknown) => setError(String(failure));
+  const show = (failure: unknown) => setError(failureText(failure));
   const act = (work: Promise<unknown>) => {
     setError("");
     work.catch(show);
   };
-  useEffect(() => void loadGrants(chatId ?? undefined).catch(show), [chatId]);
+  const isFailed = !!unread.grants;
+  // A failure is marked in the store, and drawn from there.
+  const reload = () => void loadGrants(chatId ?? undefined).catch(() => {});
+  useEffect(reload, [chatId]);
 
   const active = grants?.filter((g) => g.status === "active") ?? [];
   const folders = active.filter((g) => g.isDir).length;
@@ -107,17 +112,22 @@ export function FilesPage({ chatId, onGo }: { chatId: string | null; onGo: (page
             {error}
           </p>
         )}
+        {!grants && !isFailed && <Loading />}
+        {!grants && isFailed && (
+          <ReadError
+            title="อ่านรายการสิทธิ์ไม่ได้"
+            text="สิทธิ์ที่ให้ไว้ไม่ได้เปลี่ยน แค่หน้านี้อ่านรายการไม่ได้ ลองอีกครั้ง"
+            onRetry={reload}
+            onGo={onGo}
+          />
+        )}
+        {grants && isFailed && <PartlyRead what="รายการสิทธิ์ล่าสุด" onRetry={reload} />}
         {grants?.length === 0 && (
-          <div className="r14-empty">
-            <span className="ic">
-              <Icon name="safe" />
-            </span>
-            <b>ยังไม่ได้ให้สิทธิ์โฟลเดอร์ใด</b>
-            <p>ผู้ช่วยเห็นได้เฉพาะโฟลเดอร์ที่คุณให้สิทธิ์ ให้สิทธิ์โฟลเดอร์งานก่อนเริ่ม</p>
-            <button type="button" className="btn sm" onClick={() => setIsGranting(true)}>
-              ให้สิทธิ์โฟลเดอร์
-            </button>
-          </div>
+          <Empty
+            title="ยังไม่ได้ให้สิทธิ์โฟลเดอร์ใด"
+            text="ผู้ช่วยเห็นได้เฉพาะโฟลเดอร์ที่คุณให้สิทธิ์ ให้สิทธิ์โฟลเดอร์งานก่อนเริ่ม"
+            action={{ label: "ให้สิทธิ์โฟลเดอร์", onAct: () => setIsGranting(true) }}
+          />
         )}
         {!!grants?.length && (
           <>

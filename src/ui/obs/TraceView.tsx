@@ -6,14 +6,14 @@ import type { LedgerCategory } from "../../core/schema/context-item";
 import { BrainStep } from "../brain/BrainStep";
 import { liveCore } from "../app-source";
 import type { MoneySetting } from "../chat/logic/currency";
-import { usageCells } from "./format";
+import { TERMS, usageCells } from "./format";
 
 const CATEGORY: Record<LedgerCategory, string> = {
   system_preset: "คำสั่งระบบ / ชุดตั้งค่า",
   long_term_memory: "ความจำระยะยาว",
   memory_items: "รายการความจำ",
-  skill_instructions: "Skills ที่โหลด",
-  tool_schemas: "Schema เครื่องมือ",
+  skill_instructions: "ทักษะ (skill) ที่โหลด",
+  tool_schemas: "คำอธิบายเครื่องมือ (schema)",
   attachments: "ไฟล์แนบ",
   reasoning_trace: "ร่องรอยเหตุผล",
   history: "ประวัติแชต",
@@ -70,6 +70,7 @@ export function TraceView({ traces, money }: { traces: TurnTrace[]; money: Money
           </div>
         ))}
       </dl>
+      <p className="hint">{TERMS}</p>
     </>
   );
 }

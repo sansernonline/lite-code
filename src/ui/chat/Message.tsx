@@ -2,6 +2,7 @@ import { memo } from "react";
 import type { CallView } from "../../core/tools/calls";
 import { ToolCalls } from "../tools/ToolCalls";
 import { PlanCard, type PlanActions, type PlanCardView } from "./plan/PlanCard";
+import { TERMS } from "../obs/format";
 import { messageStats, type MessageStatus, type MessageUsage } from "./logic/message-stats";
 import type { MoneySetting } from "./logic/currency";
 
@@ -68,7 +69,7 @@ function MessageView({ message, money, onRetry, onGo, planActions }: Props) {
       {message.plan && planActions && <PlanCard plan={message.plan} actions={planActions} />}
       {/* While tools run and no words have come, the model's name is already above. */}
       {!(message.status === "streaming" && !message.text && message.calls?.length) && (
-        <div className="meta" aria-label="สถิติข้อความ">
+        <div className="meta" aria-label="สถิติข้อความ" title={TERMS}>
           {stats.text}
         </div>
       )}

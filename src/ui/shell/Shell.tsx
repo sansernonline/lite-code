@@ -27,6 +27,7 @@ import type { Theme, ThemeController } from "../theme/theme";
 import { KeysDialog } from "./KeysDialog";
 import { MoreMenu } from "./MoreMenu";
 import { PageHead } from "./PageHead";
+import { Empty } from "./PageState";
 import { Rail } from "./Rail";
 import { useShellData } from "./shell-data";
 
@@ -207,6 +208,8 @@ export function Shell({ themeController }: { themeController: ThemeController })
             <main className="body" tabIndex={-1}>
               <AskPage
                 decisions={ask.decisions}
+                load={ask.load}
+                onReload={ask.reload}
                 notice={ask.notice}
                 textOf={ask.textOf}
                 onDecide={ask.decideOne}
@@ -245,7 +248,14 @@ export function Shell({ themeController }: { themeController: ThemeController })
             </main>
           ) : (
             <main className="body" tabIndex={-1}>
-              <PageHead page={view} sub="หน้านี้ยังไม่เปิดในชิ้นงานนี้" onGo={go} />
+              <PageHead page={view} sub="ยังใช้ไม่ได้ในรุ่นนี้" onGo={go} />
+              <div className="col">
+                <Empty
+                  title="หน้านี้ยังใช้ไม่ได้ในรุ่นนี้"
+                  text="ระหว่างนี้สั่งงานและดูผลได้ในแชต"
+                  action={{ label: "ไปที่แชต", onAct: () => go("home") }}
+                />
+              </div>
             </main>
           )}
         </PageBoundary>

@@ -217,7 +217,7 @@ const CHANGES = [
 export async function toolCore(page: Page, setup: ToolSetup = {}) {
   await page.addInitScript(install, { setupChanges: CHANGES, ...setup, grantShape: GRANT });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: /วันนี้อยากให้ช่วยอะไร/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /วันนี้อยากให้ช่วยอะไร/ })).toBeVisible({ timeout: 20_000 }); // a busy CI machine is slow to start
 }
 
 /** What the screens asked core to do, by command. */

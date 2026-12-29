@@ -1,8 +1,10 @@
 import { TRACE_SAVED } from "../../core/obs/store";
 import { PageHead } from "../shell/PageHead";
+import { Empty, Loading, ReadError } from "../shell/PageState";
 import { spendTotals } from "./totals";
 import { fxNote, type MoneySetting } from "../chat/logic/currency";
 import { appObs } from "./app-obs";
+import { TERMS } from "./format";
 import { RequestList } from "./RequestList";
 import { useLoad, useReloadOn } from "./use-load";
 
@@ -20,22 +22,21 @@ export function HistoryPage({ money, unreadableAccount, onGo }: Props) {
     <>
       <PageHead page="hist" sub="ย้อนดูได้ว่าเกิดอะไรขึ้น และจ่ายไปเท่าไหร่" onGo={onGo} />
       <div className="col">
+        {!rows && !isFailed && <Loading />}
         {isFailed && (
-          <div className="note warm" role="alert">
-            <p>อ่านประวัติไม่ได้ — ประวัติเก็บแบบเขียนต่อท้ายและยังอยู่ครบ หน้านี้แค่อ่านไม่ได้ชั่วคราว</p>
-            <button type="button" className="btn sm" onClick={reload}>
-              ลองอีกครั้ง
-            </button>
-          </div>
+          <ReadError
+            title="อ่านประวัติไม่ได้"
+            text="ประวัติเก็บแบบเขียนต่อท้ายและยังอยู่ครบ หน้านี้แค่อ่านไม่ได้ชั่วคราว ลองอีกครั้ง"
+            onRetry={reload}
+            onGo={onGo}
+          />
         )}
         {rows?.length === 0 && (
-          <div className="card">
-            <b>ยังไม่มีประวัติ</b>
-            <p className="hint">พอเริ่มสั่งงาน ทุกงานจะถูกบันทึกไว้ที่นี่ พร้อมค่าใช้จ่าย</p>
-            <button type="button" className="btn" onClick={() => onGo("home")}>
-              ไปที่แชต
-            </button>
-          </div>
+          <Empty
+            title="ยังไม่มีประวัติ"
+            text="พอเริ่มสั่งงาน ทุกงานจะถูกบันทึกไว้ที่นี่ พร้อมค่าใช้จ่าย"
+            action={{ label: "ไปที่แชต", onAct: () => onGo("home") }}
+          />
         )}
         {rows && rows.length > 0 && (
           <>
@@ -49,6 +50,7 @@ export function HistoryPage({ money, unreadableAccount, onGo }: Props) {
               ))}
             </div>
             <p className="sect">ย้อนดูงานที่ผ่านมา</p>
+            <p className="hint">{TERMS}</p>
             <RequestList
               rows={rows.slice(0, SHOWN)}
               money={money}

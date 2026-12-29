@@ -1,4 +1,5 @@
 /** "เครื่องมือของแชตนี้" (FR-TOOL-11, mockup round 23): a switch per group and what its schemas cost. */
+import { failureText } from "./failure-text";
 import { useEffect, useState } from "react";
 import type { ToolGroup } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
@@ -25,7 +26,7 @@ export function ToolSwitches({ chatId, onGo }: { chatId: string; onGo: (page: st
   const { store, loadTools, setTool } = appChats().tools;
   const list = useStore(store).chats[chatId || "new"];
   const [error, setError] = useState("");
-  const show = (failure: unknown) => setError(String(failure));
+  const show = (failure: unknown) => setError(failureText(failure));
   useEffect(() => void loadTools(chatId || undefined).catch(show), [chatId]);
 
   const total = list?.tools.filter((g) => g.enabled).reduce((n, g) => n + g.schemaTokens, 0) ?? 0;
@@ -52,6 +53,11 @@ export function ToolSwitches({ chatId, onGo }: { chatId: string; onGo: (page: st
         </div>
       ))}
       {list && <p className="hint r14-flat">Schema ที่เปิด: {total} โทเค็น</p>}
+      {list && (
+        <p className="hint r14-flat">
+          schema = คำอธิบายเครื่องมือที่ส่งให้โมเดลทุกครั้ง · โทเค็น = หน่วยนับข้อความของโมเดล
+        </p>
+      )}
       {!chatId && <p className="hint">ส่งข้อความแรกของแชตก่อน จึงปิดเปิดเครื่องมือของแชตนี้ได้</p>}
       {error && (
         <p className="note warm" role="alert">

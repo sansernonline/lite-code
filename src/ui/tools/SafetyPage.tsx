@@ -2,6 +2,7 @@
 import type { ApprovalPolicy } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
 import { PageHead } from "../shell/PageHead";
+import { PartlyRead } from "../shell/PageState";
 import { useStore } from "../store";
 import { READS, WEB } from "./PolicyPage";
 import { SandboxBlock } from "./SandboxBlock";
@@ -38,8 +39,10 @@ const rules = (reads: Chip | null, web: Chip | null): Rule[] => {
 };
 
 export function SafetyPage({ onGo }: { onGo: (page: string) => void }) {
+  const { store, loadTools } = appChats().tools;
   // SandboxBlock below loads the list.
-  const groups = useStore(appChats().tools.store).chats.new?.tools ?? [];
+  const { chats, unread } = useStore(store);
+  const groups = chats.new?.tools ?? [];
   const functions = groups.flatMap((g) => g.functions);
   const policyOf = (key: string) => functions.find((f) => f.toolKey === key)?.policy;
 
@@ -48,6 +51,9 @@ export function SafetyPage({ onGo }: { onGo: (page: string) => void }) {
       <PageHead page="safe" sub="ดูว่า Lite Code แตะอะไรได้บ้าง — เขียนเป็นภาษาคน" onGo={onGo} />
       <div className="col">
         <p className="sect">อะไรทำได้ อะไรทำไม่ได้</p>
+        {unread.tools && (
+          <PartlyRead what="ค่าที่ตั้งไว้และสถานะกล่องจำกัดสิทธิ์" onRetry={() => void loadTools().catch(() => {})} />
+        )}
         <ul className="r14-lst" aria-label="อะไรทำได้ อะไรทำไม่ได้">
           {rules(chipOf(READS.map(policyOf)), chipOf([policyOf(WEB)])).map(([what, chip, how]) => (
             <li key={what}>

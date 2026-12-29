@@ -1,7 +1,9 @@
 /** Mockup round 23, page "การเชื่อมต่อ" (FR-CONN). Only in the app. */
 import { useState } from "react";
+import { appLog } from "../app-log";
 import type { Connection } from "../../core/providers/connections/types";
 import { PageHead } from "../shell/PageHead";
+import { Empty, Loading, ReadError } from "../shell/PageState";
 import { useStore } from "../store";
 import { ConnectionForm, FIRST_PRESET, OWN_PRESET } from "./ConnectionForm";
 import { ConnectionTable } from "./ConnectionTable";
@@ -26,7 +28,8 @@ export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
       await connections.remove(id);
       setMessage(`เอา ${name} ออกแล้ว`);
     } catch (error) {
-      setMessage(`เอา ${name} ออกไม่สำเร็จ (${String(error)}) — ลองอีกครั้ง`);
+      appLog.error("connection not removed", { code: String(error) });
+      setMessage(`เอา ${name} ออกไม่สำเร็จ — ลองอีกครั้ง`);
     }
   };
   const openForm = (presetId: string) => {
@@ -51,23 +54,21 @@ export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
         </button>
       </PageHead>
       <div className="col wide">
-        {state.load === "loading" && <p className="hint">กำลังอ่านรายการเชื่อมต่อ…</p>}
+        {state.load === "loading" && <Loading />}
         {state.load === "failed" && (
-          <div className="note warm" role="alert">
-            <p>อ่านรายการเชื่อมต่อไม่ได้ — กุญแจยังอยู่ปลอดภัยในที่เก็บรหัสของระบบ ลองอีกครั้ง</p>
-            <button type="button" className="btn sm" onClick={() => void connections.load()}>
-              ลองอีกครั้ง
-            </button>
-          </div>
+          <ReadError
+            title="อ่านรายการเชื่อมต่อไม่ได้"
+            text="กุญแจยังอยู่ปลอดภัยในที่เก็บรหัสของระบบ แค่หน้านี้อ่านรายการไม่ได้ ลองอีกครั้ง"
+            onRetry={() => void connections.load()}
+            onGo={onGo}
+          />
         )}
         {state.load === "ready" && state.items.length === 0 && (
-          <div className="card">
-            <b>ยังไม่มีการเชื่อมต่อ</b>
-            <p className="hint">เริ่มจากใส่ API key หรือใช้โมเดลในเครื่อง</p>
-            <button type="button" className="btn pri" onClick={addConnection}>
-              เริ่มตั้งค่า
-            </button>
-          </div>
+          <Empty
+            title="ยังไม่มีการเชื่อมต่อ"
+            text="เริ่มจากใส่ API key หรือใช้โมเดลในเครื่อง"
+            action={{ label: "เริ่มตั้งค่า", onAct: addConnection }}
+          />
         )}
         {state.load === "ready" && state.items.length > 0 && (
           <>

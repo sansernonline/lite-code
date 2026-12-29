@@ -38,7 +38,9 @@ test("FR-UI-06_TC-UI-006_stats_line_shows_model_tokens_speed_ttft_and_cost", asy
 
   const stats = page.getByLabel("สถิติข้อความ").first();
 
-  await expect(stats).toHaveText("Claude Sonnet 5 · 2,140 โทเค็น · 114 โทเค็น/วินาที · TTFT 0.41 วิ · ≈ ฿1.10");
+  await expect(stats).toHaveText(
+    "Claude Sonnet 5 · 2,140 โทเค็น · 114 โทเค็น/วินาที · รอคำแรก (TTFT) 0.41 วิ · ≈ ฿1.10",
+  );
 });
 
 test("FR-UI-09_TC-UI-009_the_overview_foot_follows_the_draft_and_the_model", async ({ page }) => {

@@ -1,8 +1,10 @@
 /** "กฎอนุญาตคำสั่ง": default policy per tool (TC-TOOL-008, 009, 020) and the typed exceptions. */
+import { failureText } from "./failure-text";
 import { useEffect, useState } from "react";
 import type { ApprovalPolicy } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
 import { PageHead } from "../shell/PageHead";
+import { Loading, PartlyRead } from "../shell/PageState";
 import { useStore } from "../store";
 import { CheckLayers, RiskLevels } from "./PolicyChecks";
 import { toolLabel } from "./request-view";
@@ -36,13 +38,16 @@ const Switch = ({ title, hint, isOn, onToggle }: SwitchProps) => (
 
 export function PolicyPage({ onGo }: { onGo: (page: string) => void }) {
   const { store, loadTools, setPolicy } = appChats().tools;
-  const groups = useStore(store).chats.new?.tools ?? [];
+  const { chats, unread } = useStore(store);
+  const groups = chats.new?.tools ?? [];
   const functions = groups.flatMap((g) => g.functions);
   const [error, setError] = useState("");
   const [isAdding, setIsAdding] = useState(false);
   const [isAskingWeb, setIsAskingWeb] = useState(false);
-  const show = (failure: unknown) => setError(String(failure));
-  useEffect(() => void loadTools().catch(show), []);
+  const show = (failure: unknown) => setError(failureText(failure));
+  // A failure is marked in the store, and drawn from there.
+  const reload = () => void loadTools().catch(() => {});
+  useEffect(reload, []);
   const change = (keys: string[], policy: ApprovalPolicy) => {
     setError("");
     setPolicy(keys, policy).catch(show);
@@ -62,49 +67,55 @@ export function PolicyPage({ onGo }: { onGo: (page: string) => void }) {
         <TryCommand />
         <RiskLevels />
         <p className="sect">ค่าเริ่มต้นของเครื่องมือ</p>
-        <div className="tbl-scroll">
-          <table>
-            <thead>
-              <tr>
-                <th>เครื่องมือ</th>
-                <th>การอนุมัติ</th>
-              </tr>
-            </thead>
-            <tbody>
-              {functions.map((f) => (
-                <tr key={f.toolKey}>
-                  <td>{toolLabel(f.toolKey)}</td>
-                  <td>
-                    {f.changes ? (
-                      "ถามทุกครั้ง"
-                    ) : (
-                      <select
-                        className="inp"
-                        aria-label={`การอนุมัติของ${toolLabel(f.toolKey)}`}
-                        value={f.policy === "allow_always" ? "allow_always" : "ask_every"}
-                        onChange={(e) => {
-                          const policy = e.target.value as ApprovalPolicy;
-                          if (f.toolKey === WEB && policy === "allow_always") return setIsAskingWeb(true);
-                          change([f.toolKey], policy);
-                        }}
-                      >
-                        <option value="ask_every">ถามทุกครั้ง</option>
-                        <option value="allow_always">อนุมัติอัตโนมัติ</option>
-                      </select>
-                    )}
-                  </td>
+        {unread.tools && <PartlyRead what="ค่าเริ่มต้นของเครื่องมือ" onRetry={reload} />}
+        {!chats.new && !unread.tools && <Loading />}
+        {chats.new && (
+          <div className="tbl-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>เครื่องมือ</th>
+                  <th>การอนุมัติ</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {functions.map((f) => (
+                  <tr key={f.toolKey}>
+                    <td>{toolLabel(f.toolKey)}</td>
+                    <td>
+                      {f.changes ? (
+                        "ถามทุกครั้ง"
+                      ) : (
+                        <select
+                          className="inp"
+                          aria-label={`การอนุมัติของ${toolLabel(f.toolKey)}`}
+                          value={f.policy === "allow_always" ? "allow_always" : "ask_every"}
+                          onChange={(e) => {
+                            const policy = e.target.value as ApprovalPolicy;
+                            if (f.toolKey === WEB && policy === "allow_always") return setIsAskingWeb(true);
+                            change([f.toolKey], policy);
+                          }}
+                        >
+                          <option value="ask_every">ถามทุกครั้ง</option>
+                          <option value="allow_always">อนุมัติอัตโนมัติ</option>
+                        </select>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <div className="card r14-gap">
-          <Switch
-            title="อ่านโดยไม่ถาม"
-            hint="ระดับ 1 ในโฟลเดอร์ที่ให้สิทธิ์ทำงานได้ทันที"
-            isOn={isReadFree}
-            onToggle={() => change(READS, isReadFree ? "ask_every" : "allow_always")}
-          />
+          {chats.new && (
+            <Switch
+              title="อ่านโดยไม่ถาม"
+              hint="ระดับ 1 ในโฟลเดอร์ที่ให้สิทธิ์ทำงานได้ทันที"
+              isOn={isReadFree}
+              onToggle={() => change(READS, isReadFree ? "ask_every" : "allow_always")}
+            />
+          )}
           <Switch
             title="เขียนไฟล์และรันคำสั่ง — ถามทุกครั้ง"
             hint="ปิดได้เฉพาะโดยเขียนรายการอนุญาตรายเส้นทางด้วยมือ"

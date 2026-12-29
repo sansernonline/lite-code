@@ -20,7 +20,7 @@ describe("FR-UI-06_TC-UI-006_per_message_stats_match_provider", () => {
   it("shows model, tokens, speed, TTFT and cost exactly as the provider reported", () => {
     const stats = messageStats({ modelLabel: "Claude Sonnet 5", usage, status: "complete" }, money);
 
-    expect(stats.text).toBe("Claude Sonnet 5 · 2,140 โทเค็น · 114 โทเค็น/วินาที · TTFT 0.41 วิ · ≈ ฿1.10");
+    expect(stats.text).toBe("Claude Sonnet 5 · 2,140 โทเค็น · 114 โทเค็น/วินาที · รอคำแรก (TTFT) 0.41 วิ · ≈ ฿1.10");
     expect(stats.isPartial).toBe(false);
   });
 });

@@ -111,7 +111,8 @@ export function createConnections(core: TauriCore) {
       if (isOk) void discover(id);
       return { isOk, message: isOk ? `${connection.name} ต่อได้` : `${connection.name}: ${detail}` };
     } catch (error) {
-      return { isOk: false, message: `ทดสอบไม่สำเร็จ (${String(error)}) — ลองอีกครั้ง` };
+      appLog.error("connection not tested", { code: String(error) });
+      return { isOk: false, message: "ทดสอบไม่สำเร็จ — ลองอีกครั้ง" };
     } finally {
       store.set({ testingId: null });
     }

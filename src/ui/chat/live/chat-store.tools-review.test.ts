@@ -389,4 +389,30 @@ describe("FR-TOOL-11_FR-FS-11_the_store_the_screens_use", () => {
 
     await vi.waitFor(() => expect(tools.store.get().grants).toHaveLength(1));
   });
+
+  it("FR-EASE-07 TC-EASE-009 clears the failed mark however the list is read again", async () => {
+    const fake = fakeCore();
+    const tools = createToolStore(fake.core);
+    fake.fail.grant_list = "db_failed";
+    await tools.loadGrants("c").catch(() => {});
+    expect(tools.store.get().unread.grants).toBe(true);
+    delete fake.fail.grant_list;
+
+    await tools.createGrant({ level: "read_only", expiry: "1h" });
+
+    expect(tools.store.get().unread.grants).toBe(false);
+    expect(tools.store.get().grants).toHaveLength(1);
+  });
+
+  it("FR-EASE-07 TC-EASE-009 never shows the grants of one chat as those of another", async () => {
+    const fake = fakeCore();
+    const tools = createToolStore(fake.core);
+    fake.tools.grants.push({ id: "g1", status: "active" } as never);
+    await tools.loadGrants("c");
+    fake.fail.grant_list = "db_failed";
+
+    await tools.loadGrants("d").catch(() => {});
+
+    expect(tools.store.get().grants).toBeNull();
+  });
 });

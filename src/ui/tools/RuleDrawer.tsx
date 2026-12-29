@@ -1,4 +1,5 @@
 /** "ไม่ต้องถามเส้นทางนี้อีก" (TC-TOOL-010, D156): the user types the line; core asks again in its own box. */
+import { failureText } from "./failure-text";
 import { useState, type FormEvent } from "react";
 import type { Rule } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
@@ -23,7 +24,7 @@ export function RuleDrawer({ onClose }: { onClose: () => void }) {
     appChats()
       .tools.addRule({ kind, value })
       .then(() => setValue(""))
-      .catch((failure) => setError(String(failure)));
+      .catch((failure) => setError(failureText(failure)));
   };
 
   return (

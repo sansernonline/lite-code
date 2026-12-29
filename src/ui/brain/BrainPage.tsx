@@ -4,6 +4,7 @@ import type { BrainChange, BrainConfig, BrainStatus } from "../../core/brain/bra
 import { appChats } from "../chat/live/chat-store";
 import { useLoad } from "../obs/use-load";
 import { PageHead } from "../shell/PageHead";
+import { Loading, ReadError } from "../shell/PageState";
 import { NOT_RUNNING, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
 import { BrainModel } from "./BrainModel";
 import { BrainTimes } from "./BrainTimes";
@@ -16,7 +17,7 @@ const FUNCTIONS: [string, string][] = [
   ["แยกแยะเจตนา", "ข้อความนี้เป็นงานแบบไหน"],
   ["เกลาคำถาม", "เกลาและขยายคำถาม — แสดงส่วนต่างให้ดูก่อนส่งเสมอ"],
   ["เลือกเส้นทาง", "เลือกโมเดลและทางเชื่อมให้"],
-  ["จับคู่ skill", "หา skill ที่เกี่ยวข้อง"],
+  ["จับคู่ทักษะ (skill)", "หาวิธีทำงานที่สอนไว้ซึ่งตรงกับข้อความนี้"],
   ["ประกอบบริบท", "คัดเฉพาะบริบทที่เกี่ยวข้อง"],
   ["สรุปข้อความเข้าบริบท", "ย่อสิ่งที่คุยกันไว้"],
   ["เขียนความจำ", "เขียนความจำระดับแชตให้อัตโนมัติ"],
@@ -94,14 +95,14 @@ export function BrainPage({ onGo }: { onGo: (page: string) => void }) {
       />
       <div className="col">
         {page.isFailed && (
-          <div className="note warm" role="alert">
-            <p>อ่านค่าของ Mini Brain ไม่ได้ — ระบบส่งข้อความต้นฉบับต่อให้ตามปกติ</p>
-            <button type="button" className="btn sm" onClick={page.reload}>
-              ลองอีกครั้ง
-            </button>
-          </div>
+          <ReadError
+            title="อ่านค่าของ Mini Brain ไม่ได้"
+            text="ระบบส่งข้อความต้นฉบับต่อให้ตามปกติ ลองอีกครั้ง"
+            onRetry={page.reload}
+            onGo={onGo}
+          />
         )}
-        {!page.data && !page.isFailed && <p className="hint">กำลังอ่านค่าของ Mini Brain…</p>}
+        {!page.data && !page.isFailed && <Loading />}
         {config && status && <Loaded config={config} status={status} list={api.models} onChange={change} onGo={onGo} />}
       </div>
     </>

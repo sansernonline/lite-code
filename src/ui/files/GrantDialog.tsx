@@ -1,4 +1,5 @@
 /** Level and expiry are chosen here; the folder is chosen in the box core opens (D159). */
+import { failureText } from "../tools/failure-text";
 import { useState } from "react";
 import type { GrantExpiry, GrantLevel } from "../../core/tools/commands";
 import { Dialog } from "../connections/Dialog";
@@ -24,7 +25,7 @@ export function GrantDialog({ chatId, onClose }: { chatId: string | null; onClos
       // `null`: the folder box was closed, so the choices stay.
       .then((made) => (made ? onClose() : setIsWaiting(false)))
       .catch((failure) => {
-        setError(String(failure));
+        setError(failureText(failure));
         setIsWaiting(false);
       });
   };

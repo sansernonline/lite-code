@@ -5,8 +5,8 @@ import { liveCore } from "../app-source";
 import { appChats } from "../chat/live/chat-store";
 import type { ChatIntent } from "../chat/ChatPage";
 import { Dialog } from "../connections/Dialog";
-import { Icon } from "../shell/icons";
 import { PageHead } from "../shell/PageHead";
+import { Empty, Loading, PartlyRead, ReadError } from "../shell/PageState";
 import { StatusMark } from "../status/StatusMark";
 import { useStore } from "../store";
 import { titleOf } from "../tools/RequestDetail";
@@ -98,49 +98,13 @@ function JobCard({ job, ...actions }: CardActions & { job: Job }) {
   );
 }
 
-function Empty({ onGo }: Pick<Props, "onGo">) {
-  return (
-    <div className="r14-empty">
-      <span className="ic">
-        <Icon name="spark" />
-      </span>
-      <b>ยังไม่มีงานที่ทำอยู่</b>
-      <p>งานที่สั่งไว้จะมาโผล่ที่นี่ พร้อมบอกว่าถึงตาใคร</p>
-      <button type="button" className="btn sm" onClick={() => onGo("home")}>
-        ไปที่แชต
-      </button>
-    </div>
-  );
-}
-
-const Loading = () => (
-  <div aria-busy="true">
-    {[1, 2, 3].map((n) => (
-      <div key={n} className="job">
-        <div className="skel" style={{ width: "46%" }} />
-        <div className="skel" style={{ width: "70%", marginTop: 12 }} />
-      </div>
-    ))}
-    <p className="hint">กำลังอ่านข้อมูล…</p>
-  </div>
+const NoJob = ({ onGo }: Pick<Props, "onGo">) => (
+  <Empty
+    title="ยังไม่มีงานที่ทำอยู่"
+    text="งานที่สั่งไว้จะมาโผล่ที่นี่ พร้อมบอกว่าถึงตาใคร"
+    action={{ label: "ไปที่แชต", onAct: () => onGo("home") }}
+  />
 );
-
-function ReadError({ onRetry, onGo }: Pick<Props, "onGo"> & { onRetry: () => void }) {
-  return (
-    <div className="err" role="alert">
-      <b>อ่านสถานะงานไม่ได้</b>
-      <p>งานที่กำลังทำไม่ได้หยุดไปด้วย — แค่หน้านี้อ่านสถานะล่าสุดไม่ได้ ลองอีกครั้ง หรือดูจากหน้า “ประวัติงาน”</p>
-      <div className="row">
-        <button type="button" className="btn sm" onClick={onRetry}>
-          ลองอีกครั้ง
-        </button>
-        <button type="button" className="btn sm ghost" onClick={() => onGo("home")}>
-          กลับไปหน้าแรก
-        </button>
-      </div>
-    </div>
-  );
-}
 
 const Frame = ({ onGo, children }: Pick<Props, "onGo"> & { children: ReactNode }) => (
   <>
@@ -163,8 +127,16 @@ function LiveRun({ onGo, onOpenChat }: Props) {
 
   const body = () => {
     if (!jobs.length && list.load === "loading") return <Loading />;
-    if (!jobs.length && list.load === "failed") return <ReadError onRetry={() => void chats.loadList()} onGo={onGo} />;
-    if (!jobs.length) return <Empty onGo={onGo} />;
+    if (!jobs.length && list.load === "failed")
+      return (
+        <ReadError
+          title="อ่านสถานะงานไม่ได้"
+          text="งานที่กำลังทำไม่ได้หยุดไปด้วย — แค่หน้านี้อ่านสถานะล่าสุดไม่ได้ ลองอีกครั้ง หรือดูจากหน้า “ประวัติงาน”"
+          onRetry={() => void chats.loadList()}
+          onGo={onGo}
+        />
+      );
+    if (!jobs.length) return <NoJob onGo={onGo} />;
     return jobs.map((job) => (
       <JobCard key={job.chatId} job={job} onGo={onGo} onOpenChat={onOpenChat} onStop={setStopping} />
     ));
@@ -173,12 +145,7 @@ function LiveRun({ onGo, onOpenChat }: Props) {
   return (
     <Frame onGo={onGo}>
       {jobs.length > 0 && list.load === "failed" && (
-        <div className="note warm" role="alert">
-          ส่วนหนึ่งของหน้านี้อ่านไม่ได้ตอนนี้ (รายชื่อแชต) — ส่วนที่เหลือใช้ได้ตามปกติ{" "}
-          <button type="button" className="btn sm" onClick={() => void chats.loadList()}>
-            ลองอ่านอีกครั้ง
-          </button>
-        </div>
+        <PartlyRead what="รายชื่อแชต" onRetry={() => void chats.loadList()} />
       )}
       {body()}
       {stopping && (
@@ -222,7 +189,7 @@ function PreviewRun({ chats, statusOf, onGo, onOpenChat }: Props) {
       {jobs.map((job) => (
         <JobCard key={job.chatId} job={job} onGo={onGo} onOpenChat={onOpenChat} onStop={() => {}} />
       ))}
-      {!jobs.length && <Empty onGo={onGo} />}
+      {!jobs.length && <NoJob onGo={onGo} />}
     </Frame>
   );
 }

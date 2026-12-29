@@ -17,3 +17,6 @@ export function usageCells(row: UsageRow, money: MoneySetting) {
     status: STATUS[row.status],
   };
 }
+
+/** Shown where these words are, for people who do not know them (FR-EASE-09). */
+export const TERMS = "TTFT = เวลาที่รอคำแรก · โทเค็น = หน่วยนับข้อความของโมเดล";

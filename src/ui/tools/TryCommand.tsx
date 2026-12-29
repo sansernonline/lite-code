@@ -1,4 +1,5 @@
 /** "ลองคำสั่งดูก่อน": core reads the line and says what it would do. Nothing runs. */
+import { failureText } from "./failure-text";
 import { useState, type FormEvent } from "react";
 import type { Simulation, ShellName } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
@@ -42,7 +43,7 @@ export function TryCommand() {
     appChats()
       .tools.simulate(line, shell)
       .then(setResult)
-      .catch((failure) => setError(String(failure)));
+      .catch((failure) => setError(failureText(failure)));
   };
 
   return (

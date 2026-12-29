@@ -1,4 +1,5 @@
 /** The sandbox of this machine: its state, what setting it up changes, and the two ways to do it. */
+import { failureText } from "./failure-text";
 import { useEffect, useState } from "react";
 import type { SetupInfo } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
@@ -23,11 +24,11 @@ export function SandboxBlock() {
   const [info, setInfo] = useState<SetupInfo | null>(null);
   const [isRunning, setIsRunning] = useState(false);
   const [error, setError] = useState("");
-  const show = (failure: unknown) => setError(String(failure));
+  const show = (failure: unknown) => setError(failureText(failure));
 
   useEffect(() => {
     const read = () => {
-      void loadTools().catch(show);
+      void loadTools().catch(() => {}); // the page says so
       sandboxSetupInfo().then(setInfo).catch(show);
     };
     read();

@@ -88,6 +88,8 @@ function usePreviewAsk() {
 
   return {
     decisions,
+    load: "ready" as const,
+    reload: () => {},
     notice: notice.map((text) => ({ text })),
     noticeFor: () => notice.map((text) => ({ text })),
     clearNotice: () => setNotice([]),

@@ -40,7 +40,7 @@ function usageParts(usage: MessageUsage, money: MoneySetting): string[] {
   return [
     `${mark}${number(usage.tokensIn + usage.tokensOut)} โทเค็น`,
     ...(shownSpeed === "0.0" ? [] : [`${shownSpeed} โทเค็น/วินาที`]),
-    ...(usage.ttftMs === null ? [] : [`TTFT ${(usage.ttftMs / 1000).toFixed(2)} วิ`]),
+    ...(usage.ttftMs === null ? [] : [`รอคำแรก (TTFT) ${(usage.ttftMs / 1000).toFixed(2)} วิ`]),
     cost === null ? "ไม่ทราบราคา" : `≈ ${formatMoney(cost, money)}`,
   ];
 }

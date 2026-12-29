@@ -1,4 +1,5 @@
 /** The app's requests: what core holds. A decision goes to core, and the list is read back from it. */
+import { failureText } from "../tools/failure-text";
 import { useMemo, useRef, useState } from "react";
 import type { PendingOutcome } from "../../core/status/models";
 import type { ApprovalScope } from "../../core/tools/commands";
@@ -15,7 +16,7 @@ type ChatNotice = Notice & { chatId?: string };
 
 export function useLiveAsk() {
   const chats = appChats();
-  const { pending } = useStore(chats.tools.store);
+  const { pending, pendingLoad } = useStore(chats.tools.store);
   const { list } = useStore(chats.store);
   const [notices, setNotices] = useState<ChatNotice[]>([]);
   const lastId = useRef("");
@@ -44,13 +45,16 @@ export function useLiveAsk() {
       if (!request) return;
       const { conversationId: chatId, target } = request;
       if (isRepeat && !refused.current.has(id)) {
-        const note = { chatId, text: String(error), isQuiet: true };
+        const note = { chatId, text: failureText(error), isQuiet: true };
         addNotice(note);
         setTimeout(() => setNotices((all) => all.filter((n) => n !== note)), QUIET_MS);
         return;
       }
       refused.current.add(id);
-      addNotice({ chatId, text: `${titleOf(request)} ${visible(target)} ในแชต “${chatName(chatId)}”: ${error}` });
+      addNotice({
+        chatId,
+        text: `${titleOf(request)} ${visible(target)} ในแชต “${chatName(chatId)}”: ${failureText(error)}`,
+      });
     });
   };
   const decideOne = (id: string, outcome: PendingOutcome, scope: ApprovalScope = "this_call") => {
@@ -69,6 +73,8 @@ export function useLiveAsk() {
 
   return {
     decisions,
+    load: pendingLoad,
+    reload: (): void => void chats.tools.refresh(),
     notice: notices,
     noticeFor: (chatId: string | null) => notices.filter((n) => n.chatId === chatId),
     clearNotice: () => setNotices([]),
