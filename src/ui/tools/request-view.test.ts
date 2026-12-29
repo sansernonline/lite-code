@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PendingRequest } from "../../core/tools/commands";
 import { batchApprovable, pendingSummary } from "../../core/status/pending";
-import { argEntries, decisionOf, levelOf, scopesOf, visible, toolLabel, quotedTitle } from "./request-view";
+import { argEntries, decisionOf, effectOf, levelOf, scopesOf, visible, toolLabel, quotedTitle } from "./request-view";
 
 const request = (patch: Partial<PendingRequest> = {}): PendingRequest => ({
   pendingId: "p1",
@@ -112,5 +112,42 @@ describe("14d a chat title between our quotes", () => {
     expect(shown).not.toMatch(/["“”„‟«»\u202E]/);
     expect(Array.from(shown)).toHaveLength(31);
     expect(shown.endsWith("…")).toBe(true);
+  });
+});
+
+describe("FR-EASE-06_TC-EASE-007 what allowing a request does", () => {
+  const says = (toolKey: string, target: string) => effectOf(request({ toolKey: `builtin:${toolKey}`, target }));
+
+  it.each([
+    ["C:\\work\\รายงาน.txt", "จะเขียนไฟล์ “รายงาน.txt” ในโฟลเดอร์ C:\\work ถ้า"],
+    ["/home/a/x\\y.txt", "จะเขียนไฟล์ “x\\y.txt” ในโฟลเดอร์ /home/a ถ้า"],
+    ["b.txt", "จะเขียนไฟล์ “b.txt” ถ้า"],
+    // As core sends it: a hidden character is already written out, with a backslash of its own.
+    ["C:\\work\\prod.config\\u{200B}", "จะเขียนไฟล์ “prod.config\\u{200B}” ในโฟลเดอร์ C:\\work ถ้า"],
+    ["C:\\work\\a\\u{202E}txt.exe", "จะเขียนไฟล์ “a\\u{202E}txt.exe” ในโฟลเดอร์ C:\\work ถ้า"],
+    ["C:\\work\\\\u{200B}a.txt", "จะเขียนไฟล์ “\\u{200B}a.txt” ในโฟลเดอร์ C:\\work ถ้า"],
+  ])("names the file and the folder of %s, and the copy kept first", (target, words) => {
+    expect(says("fs_write", target).startsWith(words)).toBe(true);
+    expect(says("fs_write", target)).toContain("เก็บสำเนา");
+  });
+
+  it("shows hidden characters, and a file name cannot close our quotes", () => {
+    const shown = says("fs_write", "C:\\wo\u202Erk\\a” ไม่แก้ไฟล์\u200B.txt");
+
+    expect(shown).toContain("“a' ไม่แก้ไฟล์\\u{200B}.txt” ในโฟลเดอร์ C:\\wo\\u{202E}rk ");
+  });
+
+  it.each(["shell", "code"])("does not promise a copy before %s runs", (toolKey) => {
+    expect(says(toolKey, "C:\\work")).toContain("แอปไม่ได้เก็บสำเนาไฟล์ไว้ก่อนรัน");
+  });
+
+  it.each(["fs_read", "fs_list", "fs_search"])("says %s changes no file", (toolKey) => {
+    expect(says(toolKey, "C:\\work")).toMatch(/C:\\work .*ไม่แก้ไฟล์$/);
+  });
+
+  it("promises no way back", () => {
+    const all = ["fs_write", "fs_read", "web", "shell", "code"].map((tool) => says(tool, "x")).join();
+
+    expect(all).not.toMatch(/ย้อนกลับ|กู้คืน/);
   });
 });

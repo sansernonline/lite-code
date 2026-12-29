@@ -72,6 +72,37 @@ const WHY = new Map(
 );
 export const whyOf = (request: PendingRequest) => WHY.get(nameOf(request.toolKey)) ?? "";
 
+/** What allowing it does to files or the machine, as core does it (`tools/files.rs`, `run.rs`, `web.rs`). */
+export function effectOf({ toolKey, target }: PendingRequest): string {
+  const place = visible(target);
+  switch (nameOf(toolKey)) {
+    case "fs_write":
+      return `${writeEffect(target)} ถ้ามีไฟล์นี้อยู่แล้ว เนื้อหาเดิมจะถูกเขียนทับ แต่แอปเก็บสำเนาไฟล์เดิมไว้ก่อนแก้ครั้งแรกของรอบนี้ และลบสำเนาเมื่อเปิดแอปครั้งถัดไป`;
+    case "fs_read":
+      return `จะอ่านไฟล์ ${place} แล้วส่งเนื้อหาให้โมเดลในแชตนี้ ไม่แก้ไฟล์`;
+    case "fs_list":
+      return `จะดูรายชื่อในโฟลเดอร์ ${place} แล้วส่งให้โมเดลในแชตนี้ ไม่แก้ไฟล์`;
+    case "fs_search":
+      return `จะค้นใน ${place} แล้วส่งสิ่งที่พบให้โมเดลในแชตนี้ ไม่แก้ไฟล์`;
+    case "web":
+      return `จะเปิด ${place} ที่อยู่นี้จะถูกส่งออกจากเครื่อง และเนื้อหาที่ได้จะส่งให้โมเดลในแชตนี้`;
+    case "shell":
+    case "code":
+      return `จะรัน${nameOf(toolKey) === "code" ? "โปรแกรม" : "คำสั่ง"}ด้านล่างในเครื่องนี้ ซึ่งอาจแก้หรือลบไฟล์ได้ และแอปไม่ได้เก็บสำเนาไฟล์ไว้ก่อนรัน`;
+    default:
+      return "";
+  }
+}
+
+/** Core has written hidden characters out as `\u{200B}` by now: that backslash is part of a name. */
+const LAST_SEPARATOR = /[\\/](?!u\{[0-9A-F]+\})(?!.*[\\/](?!u\{[0-9A-F]+\}))/i;
+
+function writeEffect(target: string) {
+  const cut = target.startsWith("/") ? target.lastIndexOf("/") : target.search(LAST_SEPARATOR);
+  const folder = visible(target.slice(0, Math.max(cut, 0)));
+  return `จะเขียนไฟล์ “${unquoted(target.slice(cut + 1))}”${folder && ` ในโฟลเดอร์ ${folder}`}`;
+}
+
 export function decisionOf(request: PendingRequest): PendingDecision {
   const name = nameOf(request.toolKey);
   return {
@@ -94,9 +125,10 @@ export const ALWAYS_REFUSED =
   "เครื่องมือนี้เขียนไฟล์หรือรันคำสั่ง — ระบบอนุญาตเสมอได้เฉพาะรายเส้นทางที่คุณพิมพ์เอง ดูวิธีที่ “ไม่ต้องถามเส้นทางนี้อีก”";
 
 const TITLE_CHARS = 30;
+const unquoted = (text: string) => visible(text).replace(/["“”„‟«»]/g, "'");
 
 /** A chat title put between our quotes: short, and unable to close them. */
 export function quotedTitle(title: string) {
-  const chars = Array.from(visible(title).replace(/["“”„‟«»]/g, "'"));
+  const chars = Array.from(unquoted(title));
   return chars.length > TITLE_CHARS ? `${chars.slice(0, TITLE_CHARS).join("")}…` : chars.join("");
 }

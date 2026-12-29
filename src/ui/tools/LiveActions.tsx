@@ -32,7 +32,7 @@ export function LiveActions({ request, job, spot, onDecide }: Props) {
   const scopes = isWeb ? "ครั้งเดียว · เสมอสำหรับเครื่องมือนี้" : "ครั้งเดียว · ตลอดรอบนี้ · เสมอสำหรับเครื่องมือนี้";
   const takesRule = tool === "fs_write" || tool === "shell";
 
-  const onPress = (act: () => void) => (event: React.MouseEvent) => accepts(request.pendingId, event) && act();
+  const onPress = (act: () => void) => (event: React.MouseEvent) => accepts(event) && act();
   const once = request.outside
     ? "คำขอนี้ตามหลังเนื้อหาภายนอก จึงอนุญาตได้ทีละครั้ง"
     : "ระดับนี้อนุญาตได้ทีละครั้ง — ปิดการถามไม่ได้";

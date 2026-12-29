@@ -29,6 +29,8 @@ export type Fake = ReturnType<typeof fakeCore> & { emit: (event: string, payload
 declare global {
   interface Window {
     __fake: Fake;
+    /** Requests that ran after a yes, one entry a run; a repeat core refuses adds none. */
+    __ran: string[];
   }
 }
 
@@ -124,6 +126,7 @@ function install(setup: ToolSetup & { grantShape: object }) {
     return fake;
   });
 
+  window.__ran = [];
   const invoke = async (command: string, args: any = {}) => {
     const fake = await ready;
     if (command === "command_simulate") {
@@ -140,6 +143,7 @@ function install(setup: ToolSetup & { grantShape: object }) {
       };
     }
     const answer = await fake.core.invoke(command, args);
+    if (command === "pending_decide" && args.decision === "approve") window.__ran.push(args.pendingId);
     // Only the side panel adds up the schema tokens of the list.
     if (command === "tool_list" && (window as any).isToolListBroken) {
       const list = toolList(args.conversationId);

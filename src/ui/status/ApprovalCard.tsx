@@ -2,7 +2,7 @@ import type { PendingDecision, PendingOutcome } from "../../core/status/models";
 import { waitingSeconds } from "../../core/status/pending";
 import { Icon } from "../shell/icons";
 import { ignoreRepeat, usePressGuard } from "../tools/press-guard";
-import { formatWait, RequestDetail, riskText, useNow } from "../tools/RequestDetail";
+import { formatWait, RequestDetail, RequestWhy, riskText, useNow } from "../tools/RequestDetail";
 import { MORE_BELOW, useMoreBelow } from "../tools/use-more-below";
 import { useFocusNext } from "../tools/use-focus-next";
 import type { AskText } from "./ask-data";
@@ -22,10 +22,10 @@ export function ApprovalCard({ requests, textOf, onDecide, onGo }: Props) {
   const { accepts, notReady } = usePressGuard(first?.id ?? "");
   const { boxRef, onScroll, isMore } = useMoreBelow<HTMLPreElement>();
   if (!first) return null;
-  const { title, job, request } = textOf(first.id);
+  const { title, job, say, why, request } = textOf(first.id);
   const decide = (outcome: PendingOutcome, event: { detail: number }) => {
     // Only the app's requests run something; the preview's are samples.
-    if (request && !accepts(first.id, event)) return;
+    if (request && !accepts(event)) return;
     focusNext(first.id);
     onDecide(first.id, outcome);
   };
@@ -70,7 +70,9 @@ export function ApprovalCard({ requests, textOf, onDecide, onGo }: Props) {
       </button>
       {request && (
         <div className="r14-detail">
+          <p>{say}</p>
           <RequestDetail request={request} argsBox={{ boxRef, onScroll }} />
+          <RequestWhy why={why} request={request} />
         </div>
       )}
     </div>

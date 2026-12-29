@@ -9,7 +9,7 @@ import { Args } from "../tools/Args";
 import { ignoreRepeat, usePressGuard } from "../tools/press-guard";
 import { visible } from "../tools/request-view";
 import { MORE_BELOW, useMoreBelow } from "../tools/use-more-below";
-import { formatWait, RequestDetail, RISK_LABEL, riskText, useNow } from "../tools/RequestDetail";
+import { formatWait, RequestDetail, RequestWhy, RISK_LABEL, riskText, useNow } from "../tools/RequestDetail";
 import { useFocusNext } from "../tools/use-focus-next";
 import type { AskText, Notice } from "./ask-data";
 import { BatchDialog } from "./BatchDialog";
@@ -73,10 +73,7 @@ function Request({ p, text, now, spot, onDecide }: RequestProps) {
         ) : (
           <pre className="pre">{text.body}</pre>
         )}
-        <details className="why">
-          <summary>ทำไมต้องขออนุญาต และตัดสินจากอะไร</summary>
-          <div className="wb">{text.why}</div>
-        </details>
+        <RequestWhy why={text.why} request={text.request} />
         <p className="hint">มาจากงาน: {text.job}</p>
       </div>
       <div className="af">
@@ -195,7 +192,7 @@ export function AskPage({ decisions, notice, textOf, onDecide, onApproveMany, on
   const isFirstHard = !!first && !!textOf(first.id).request && first.risk >= 3;
   const onFirst = (event: MouseEvent) => {
     if (isFirstHard) return document.querySelector<HTMLElement>(`[data-request="${first.id}"]`)?.focus();
-    if (textOf(first.id).request && !accepts(first.id, event)) return;
+    if (textOf(first.id).request && !accepts(event)) return;
     decideAndMoveOn(first.id, "allow");
   };
 

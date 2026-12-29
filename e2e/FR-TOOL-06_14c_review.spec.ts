@@ -11,7 +11,8 @@ const BUTTONS = [
 for (const [where, name] of BUTTONS)
   test(`FR-TOOL-10_a_double_click_on_the_${where}_button_decides_one_request`, async ({ page }) => {
     await askPage(page, [request("p1"), request("p2"), request("p3")]);
-    const [x, y] = await centre(page.getByRole("button", { name }).first());
+    const button = page.getByRole("button", { name }).first();
+    const [x, y] = await centre(button);
 
     await page.mouse.dblclick(x, y);
     await page.waitForTimeout(150);
@@ -20,7 +21,8 @@ for (const [where, name] of BUTTONS)
     await expect(page.getByRole("article")).toHaveCount(2);
     expect(await approved(page)).toEqual(["p1"]);
     await settle(page);
-    await page.mouse.click(x, y);
+    // The note about the double click has moved the list down.
+    await page.mouse.click(...(await centre(button)));
     await expect(page.getByRole("article")).toHaveCount(1);
   });
 
@@ -59,6 +61,7 @@ test("FR-TOOL-10_enter_on_a_card_whose_request_was_cancelled_approves_nothing", 
   await settle(page);
 
   expect(await approved(page)).toEqual([]);
+  expect(await asked(page, "pending_decide")).toEqual([]);
 });
 
 test("FR-EXEC-04_the_header_button_shows_a_hard_request_instead_of_approving_it", async ({ page }) => {
@@ -100,6 +103,7 @@ test("FR-FS-14_the_write_batch_takes_only_the_safe_writes_listed_when_it_opened"
 
   await expect(page.getByRole("article")).toHaveCount(3);
   expect(await approved(page)).toEqual(["p1", "p5"]);
+  expect(await asked(page, "pending_decide")).toHaveLength(2);
 });
 
 test("FR-STAT-08_a_batch_box_closes_when_its_requests_are_gone_and_the_page_stays", async ({ page }) => {

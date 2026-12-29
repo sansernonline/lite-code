@@ -4,8 +4,7 @@ import type { PendingOutcome } from "../../core/status/models";
 import type { ApprovalScope } from "../../core/tools/commands";
 import { appChats } from "../chat/live/chat-store";
 import { useStore } from "../store";
-import { markSent } from "../tools/press-guard";
-import { decisionOf, quotedTitle, visible, whyOf } from "../tools/request-view";
+import { decisionOf, effectOf, quotedTitle, visible, whyOf } from "../tools/request-view";
 import { titleOf } from "../tools/RequestDetail";
 import type { AskText, Notice } from "./ask-data";
 
@@ -30,7 +29,7 @@ export function useLiveAsk() {
   const textOf = (id: string): AskText => {
     const request = pending.find((p) => p.pendingId === id)!;
     const job = chatName(request.conversationId);
-    return { title: titleOf(request), agent: "โมเดลในแชต", job, say: "", why: whyOf(request), request };
+    return { title: titleOf(request), agent: "โมเดลในแชต", job, say: effectOf(request), why: whyOf(request), request };
   };
 
   const addNotice = (next: ChatNotice) => setNotices((all) => [...all.filter((n) => n.text !== next.text), next]);
@@ -58,6 +57,10 @@ export function useLiveAsk() {
     if (lastId.current !== id) setNotices([]);
     lastId.current = id;
     send(id, outcome, scope);
+    // The card has often left before the second click of a double click, so that click is heard
+    // wherever it lands and counts for this request only (TC-EASE-024).
+    const onNextClick = (event: MouseEvent) => event.detail === 2 && send(id, outcome, scope);
+    window.addEventListener("click", onNextClick, { once: true, capture: true });
   };
   const decideMany = (ids: string[], outcome: PendingOutcome) => {
     setNotices([]);

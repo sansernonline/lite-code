@@ -1,7 +1,7 @@
 /** How the tool screen specs reach a page with requests waiting. */
 import { expect, type Locator, type Page } from "@playwright/test";
 import { input, rail, send, thread } from "./fake-app";
-import { asked, settle, toolCore } from "./tool-core";
+import { settle, toolCore } from "./tool-core";
 
 export const openAsk = (page: Page) =>
   rail(page)
@@ -27,8 +27,8 @@ export const request = (pendingId: string, extra: Record<string, unknown> = {}) 
   waitingSince: Number(pendingId.replace(/\D/g, "")) || 1,
   ...extra,
 });
-export const approved = async (page: Page) =>
-  (await asked(page, "pending_decide")).filter((a) => a.decision === "approve").map((a) => a.pendingId);
+/** What was approved and ran, one entry a run. */
+export const approved = (page: Page) => page.evaluate(() => window.__ran);
 export const cancel = (page: Page, id: string) =>
   page.evaluate((pendingId) => {
     const { tools, emit } = window.__fake;
@@ -39,6 +39,7 @@ export const cancel = (page: Page, id: string) =>
     emit("pending:resolved", { pendingId, resolution: "cancelled" });
   }, id);
 export const centre = async (button: Locator) => {
+  await button.scrollIntoViewIfNeeded();
   const box = (await button.boundingBox())!;
   return [box.x + box.width / 2, box.y + box.height / 2] as const;
 };

@@ -49,5 +49,34 @@ export function RequestDetail({ request, argsBox }: Props) {
   );
 }
 
+/** Why it asks and what judged it; `request` only in the app. */
+export function RequestWhy({ why, request }: { why: string; request?: PendingRequest }) {
+  return (
+    <details className="why">
+      <summary>ทำไมต้องขออนุญาต และตัดสินจากอะไร</summary>
+      <div className="wb">
+        <p>{why}</p>
+        {request && (
+          <dl className="r14-facts">
+            <dt>ที่ประเมินได้</dt>
+            <dd>
+              {levelText(request)} · ก่อนขอ แชตนี้
+              {request.outside ? "อ่านเนื้อหาภายนอกแล้ว" : "ยังไม่ได้อ่านเนื้อหาภายนอก"}
+            </dd>
+            <dt>ใครตัดสิน</dt>
+            <dd>กฎที่คุณตั้งไว้ ตัดสินแบบตายตัว — ไม่ใช่โมเดล</dd>
+          </dl>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function levelText(request: PendingRequest) {
+  if (request.risk === null) return "ที่อยู่เว็บไม่มีการวัดระดับ จึงแสดงเป็นความเสี่ยงปานกลาง";
+  const level = levelOf(request);
+  return `ความเสี่ยงระดับ ${level} จาก 4 (${RISK_LABEL[level]})`;
+}
+
 export const riskText = (request: PendingRequest) => `ความเสี่ยง ${RISK_LABEL[levelOf(request)]}`;
 export const titleOf = (request: PendingRequest) => visible(`ขอ${toolLabel(request.toolKey)}`);
