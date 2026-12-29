@@ -126,6 +126,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
         view={view}
         chatId={chatId}
         decisions={ask.decisions}
+        decisionsLoad={ask.load}
         statusOf={statusOf}
         data={data}
         onGo={go}

@@ -19,6 +19,8 @@ import type { TauriCore } from "../../../core/providers/connections/tauri-client
 import { appLog } from "../../app-log";
 import { createStore } from "../../store";
 
+const CHANGED_NOT_READ = "เปลี่ยนแล้ว แต่อ่านค่าล่าสุดไม่ได้ — เปิดแชตนี้ใหม่เพื่อดูค่าปัจจุบัน";
+
 export interface ToolsState {
   /** Every open request, the longest waiting first. */
   pending: PendingRequest[];
@@ -46,13 +48,15 @@ export function createToolStore(core: TauriCore) {
     unread: {},
   });
 
-  async function marked(what: keyof ToolsState["unread"], read: () => Promise<void>) {
+  /** `isCurrent`: `false` once the answer is no longer about what is on screen; how it went is dropped then. */
+  async function marked(what: keyof ToolsState["unread"], read: () => Promise<void>, isCurrent = () => true) {
     const mark = (isUnread: boolean) => store.set((s) => ({ unread: { ...s.unread, [what]: isUnread } }));
     try {
       await read();
-      mark(false);
+      if (isCurrent()) mark(false);
     } catch (error) {
       appLog.error("list not read", { what, code: String(error) });
+      if (!isCurrent()) return;
       mark(true);
       throw error;
     }
@@ -74,24 +78,44 @@ export function createToolStore(core: TauriCore) {
   }
   const loadRules = () => marked("rules", async () => store.set({ rules: (await tools.rules()) ?? [] }));
   let grantsOf: string | undefined;
+  let grantReads = 0;
   /** The grants of another chat leave the screen at once, and a late answer about them is dropped. */
   const loadGrants = (chatId?: string) => {
     if (chatId !== grantsOf) store.set((s) => ({ grants: null, unread: { ...s.unread, grants: false } }));
     grantsOf = chatId;
-    return marked("grants", async () => {
+    const read = ++grantReads;
+    const isCurrent = () => read === grantReads;
+    const readGrants = async () => {
       const grants = (await tools.grants(chatId)) ?? [];
-      if (chatId === grantsOf) store.set({ grants });
-    });
+      if (isCurrent()) store.set({ grants });
+    };
+    return marked("grants", readGrants, isCurrent);
   };
   const reloadGrants = () => loadGrants(grantsOf);
 
-  /** A refused or failed command still leaves the screen with what core holds. */
-  const thenReload = async <T>(work: Promise<T>, reload: () => Promise<void>) => {
+  /**
+   * A refused or failed command still leaves the screen with what core holds. When only the reading
+   * fails the change was made, so it is not called failed: the list's own mark says it could not be
+   * read, or `notRead` does for a list without one.
+   */
+  const thenReload = async <T>(work: Promise<T>, reload: () => Promise<void>, notRead?: string) => {
+    const reread = () =>
+      reload().then(
+        () => true,
+        (error) => {
+          appLog.error("not read after a change", { code: String(error) });
+          return false;
+        },
+      );
+    let done: T;
     try {
-      return await work;
-    } finally {
-      await reload();
+      done = await work;
+    } catch (error) {
+      await reread();
+      throw error;
     }
+    if (!(await reread()) && notRead) throw notRead;
+    return done;
   };
 
   void core.listen?.("pending:created", () => void refresh());
@@ -127,7 +151,7 @@ export function createToolStore(core: TauriCore) {
         await Promise.all(Object.keys(store.get().chats).map((id) => loadTools(id === "new" ? undefined : id)));
       }),
     setTool: (chatId: string, toolKey: string, enabled: boolean) =>
-      thenReload(tools.setThreadTool(chatId, toolKey, enabled), () => loadTools(chatId)),
+      thenReload(tools.setThreadTool(chatId, toolKey, enabled), () => loadTools(chatId), CHANGED_NOT_READ),
     loadRules,
     simulate: tools.simulate,
     sandboxSetupInfo: tools.sandboxSetupInfo,

@@ -153,6 +153,24 @@ test("FR-EASE-04_16e_a_comment_that_cannot_be_kept_stays_in_its_box", async ({ p
   await expect(drawer(page).getByRole("textbox")).toHaveValue("สำคัญ");
 });
 
+test("FR-EASE-04_16e_a_comment_entered_twice_in_a_row_is_kept_once", async ({ page }) => {
+  await planned(page);
+  await read(page);
+  await drawer(page).getByRole("button", { name: "แสดงความเห็นต่อเป้าหมาย" }).click();
+  await page.keyboard.type("ขอสั้นกว่านี้");
+
+  await drawer(page)
+    .locator("form")
+    .evaluate((form: HTMLFormElement) => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+
+  await expect(drawer(page).getByRole("region", { name: "ความเห็นของคุณ" })).toContainText("ความเห็นของคุณ (1)");
+  await expect(drawer(page).locator("form")).toHaveCount(0);
+  await expect(drawer(page).getByRole("region", { name: "ความเห็นของคุณ" })).toContainText("ความเห็นของคุณ (1)");
+});
+
 test("FR-EASE-04_16e_sending_no_comment_says_how_to_make_one", async ({ page }) => {
   await planned(page);
   await read(page);

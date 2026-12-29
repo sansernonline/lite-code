@@ -305,6 +305,17 @@ describe("FR-EASE-04_16e_comments_make_the_next_revision", () => {
 
     expect(await chats.addPlanComment("chat-1", latest().id, "ก", "ข")).toBe(false);
   });
+
+  it("does not call a comment lost, or a deleted one kept, when only the plans cannot be read again", async () => {
+    const { fake, chats, latest } = await planned();
+    fake.fail.plan_get = "db_failed";
+
+    expect(await chats.addPlanComment("chat-1", latest().id, "ก", "ข")).toBe(true);
+    expect(latest().comments).toMatchObject([{ quote: "ก", text: "ข", sentAt: null }]);
+
+    expect(await chats.deletePlanComment("chat-1", latest().comments[0].id)).toBe(true);
+    expect(latest().comments).toEqual([]);
+  });
 });
 
 describe("FR-EASE-04_16e_going_on_with_the_plan", () => {
@@ -436,6 +447,18 @@ describe("FR-EASE-04_16e_going_on_with_the_plan", () => {
     expect(fake.named("plan_approve")).toHaveLength(2);
     expect(system(2)).toContain("approved");
     expect(cards()).toHaveLength(1);
+  });
+
+  it("says what is in the way when the round is asked again after a comment was added", async () => {
+    const { fake, chats, approve, retry, latest } = await planned();
+    fake.provider.script = [{ status: 500 }];
+    await approve();
+    await chats.addPlanComment("chat-1", latest().id, "ก", "ห้ามแตะไฟล์ ข");
+
+    await retry();
+
+    expect(fake.named("plan_approve")).toHaveLength(1);
+    expect(chats.store.get().notices["chat-1"]).toContain("ลบความเห็น");
   });
 });
 

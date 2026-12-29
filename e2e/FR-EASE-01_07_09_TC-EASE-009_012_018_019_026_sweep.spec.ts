@@ -336,3 +336,18 @@ for (const width of [1440, 1024]) {
     }
   });
 }
+
+test("FR-EASE-07_TC-EASE-009_the_side_bar_does_not_count_requests_it_could_not_read", async ({ page }) => {
+  await toolCore(page);
+  const inbox = rail(page).getByRole("button", { name: /^รออนุมัติ/ });
+  await expect(inbox).toHaveText("รออนุมัติ0");
+
+  await breakRead(page, "pending_list");
+  await openAsk(page);
+  await page.evaluate(() => window.__fake.emit("pending:created", {}));
+  await expect(inbox).toHaveText("รออนุมัติอ่านไม่ได้");
+
+  await mend(page, "pending_list");
+  await main(page).getByRole("button", { name: "ลองอีกครั้ง" }).click();
+  await expect(inbox).toHaveText("รออนุมัติ0");
+});

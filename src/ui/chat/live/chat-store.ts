@@ -1,6 +1,6 @@
 /** The app's chats: what is stored, and what is arriving right now. */
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
-import type { Conversation, PlanDoc, StoredMessage } from "../../../core/chat/history";
+import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
 import { readPlan } from "../../../core/plan/plan";
@@ -87,6 +87,8 @@ export type Job =
   | { kind: "approve"; planId: string }
   /** The work of an approved plan broke off and goes on. */
   | { kind: "continue"; planId: string };
+/** What a round is sent as, or why it cannot be. */
+type Terms = { text: string; isResume?: boolean; job?: Job; refusal?: string };
 /** A plan to go on with, and the model to do it. */
 export interface PlanInput {
   chatId: string;
@@ -426,7 +428,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   }
 
   /** A round asked again is what it was: the core says so, whatever the message box is set to. */
-  async function termsOf({ chatId, text, job, isRetry, isResume }: SendInput) {
+  async function termsOf({ chatId, text, job, isRetry, isResume }: SendInput): Promise<Terms> {
     const asked = { text, isResume, job };
     if (!isRetry || !chatId) return asked;
     const { rows } = store.get().threads[chatId];
@@ -437,6 +439,8 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
       return { text: textOf(question), isResume: false, job: { kind: "plan" } satisfies Job };
     const approved = plans.find((plan) => plan.runQuestionId === question?.id);
     if (!approved) return { ...asked, job: undefined };
+    // The core would refuse it: the plan is a draft again, with comments it does not follow.
+    if (!isResume && approved.comments.length) return { ...asked, refusal: UNSETTLED };
     return { ...asked, job: { kind: isResume ? "continue" : "approve", planId: approved.id } satisfies Job };
   }
 
@@ -463,7 +467,11 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
         setNotice(key, STOPPED);
         return null;
       }
-      const terms = await termsOf(input);
+      const { refusal, ...terms } = await termsOf(input);
+      if (refusal) {
+        setNotice(key, refusal);
+        return null;
+      }
       const turn = await beginTurn(id, terms.text, terms.job);
       if (!chatId) emptyIds.delete(key);
       return { id, ...terms, ...turn };
@@ -613,21 +621,37 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     await send({ chatId, text, job: { kind: "approve", planId }, ...model }, () => {});
   }
 
-  /** `false` when the core did not take the change. */
-  async function changeComments(chatId: string, change: () => Promise<unknown>) {
+  /** `false` when the core did not take the change, which answers what the comments of a plan are after it. */
+  async function changeComments(
+    chatId: string,
+    change: () => Promise<(comments: PlanComment[], planId: string) => PlanComment[]>,
+  ) {
+    let after: Awaited<ReturnType<typeof change>>;
     try {
-      await change();
-      setThread(chatId, { plans: withUnbegun(await history.plans(chatId)) });
-      return true;
+      after = await change();
     } catch (error) {
       appLog.error("plan comment not kept", { code: String(error) });
       return false;
     }
+    try {
+      setThread(chatId, { plans: withUnbegun(await history.plans(chatId)) });
+    } catch (error) {
+      appLog.error("plans not read", { code: String(error) });
+      const plans = store.get().threads[chatId]?.plans ?? [];
+      setThread(chatId, { plans: plans.map((plan) => ({ ...plan, comments: after(plan.comments, plan.id) })) });
+    }
+    return true;
   }
   const addPlanComment = (chatId: string, planId: string, quote: string, text: string) =>
-    changeComments(chatId, () => history.addPlanComment(planId, quote, text));
+    changeComments(chatId, async () => {
+      const added = await history.addPlanComment(planId, quote, text);
+      return (comments, id) => (id === planId ? [...comments, added] : comments);
+    });
   const deletePlanComment = (chatId: string, commentId: string) =>
-    changeComments(chatId, () => history.deletePlanComment(commentId));
+    changeComments(chatId, async () => {
+      await history.deletePlanComment(commentId);
+      return (comments) => comments.filter((comment) => comment.id !== commentId);
+    });
 
   /** The database is the record of what happened; what could not be saved stays on screen. */
   async function settle(

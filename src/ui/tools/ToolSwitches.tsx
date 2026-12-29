@@ -48,7 +48,7 @@ export function ToolSwitches({ chatId, onGo }: { chatId: string; onGo: (page: st
             aria-checked={group.enabled}
             aria-label={GROUP[group.toolKey] ?? group.toolKey}
             disabled={!chatId}
-            onClick={() => setTool(chatId, group.toolKey, !group.enabled).catch(show)}
+            onClick={() => setTool(chatId, group.toolKey, !group.enabled).then(() => setError(""), show)}
           />
         </div>
       ))}

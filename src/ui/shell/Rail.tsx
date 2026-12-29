@@ -16,6 +16,8 @@ type Props = {
   view: string;
   chatId: string | null;
   decisions: PendingDecision[];
+  /** How the last reading of `decisions` went: a count is shown only of what was read. */
+  decisionsLoad: "loading" | "ready" | "failed";
   statusOf: (chatId: string) => WorkStatus;
   data: ShellData;
   onGo: (id: string) => void;
@@ -82,7 +84,19 @@ function Row({ chat, status, approvals, isCurrent, isParent, onOpen, onPin }: Ro
   );
 }
 
-export function Rail({ os, view, chatId, decisions, statusOf, data, onGo, onOpenChat, onMore, onToggleRail }: Props) {
+export function Rail({
+  os,
+  view,
+  chatId,
+  decisions,
+  decisionsLoad,
+  statusOf,
+  data,
+  onGo,
+  onOpenChat,
+  onMore,
+  onToggleRail,
+}: Props) {
   const [pinnedIds, setPinnedIds] = useState(() => new Set(data.others.filter((c) => c.pinned).map((c) => c.id)));
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({ billing: true, mig: true, docs: false });
   const [isShowingAll, setIsShowingAll] = useState(false);
@@ -147,7 +161,9 @@ export function Rail({ os, view, chatId, decisions, statusOf, data, onGo, onOpen
       </div>
       <button type="button" className="ag-inbox" title="คำขอที่รออนุมัติจากทุกงาน" onClick={() => onGo("ask")}>
         <Icon name="safe" />
-        รออนุมัติ<span className="n">{pendingSummary(decisions).count}</span>
+        รออนุมัติ
+        {decisionsLoad === "ready" && <span className="n">{pendingSummary(decisions).count}</span>}
+        {decisionsLoad === "failed" && <span className="n">อ่านไม่ได้</span>}
       </button>
       <div className="ag-scroll">
         {pinned.length > 0 && (

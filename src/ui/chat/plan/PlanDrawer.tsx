@@ -118,6 +118,8 @@ export function PlanDrawer({ doc, isUntouched, onClose, onAdd, onDelete, onRevis
   const [target, setTarget] = useState<Target | null>(null);
   const [error, setError] = useState("");
   const text = useRef<HTMLDivElement>(null);
+  /** A second Enter before the first is kept would add the comment twice. */
+  const isAdding = useRef(false);
   if (!plan) return null;
 
   const isOpen = doc.isLatest && doc.status === "draft";
@@ -127,7 +129,14 @@ export function PlanDrawer({ doc, isUntouched, onClose, onAdd, onDelete, onRevis
     setError("");
     text.current?.focus();
   };
-  const add = async (words: string) => ((await onAdd(target!.quote, words)) ? settle() : setError(NOT_KEPT));
+  const add = async (words: string) => {
+    if (isAdding.current) return;
+    isAdding.current = true;
+    const isKept = await onAdd(target!.quote, words);
+    isAdding.current = false;
+    if (isKept) settle();
+    else setError(NOT_KEPT);
+  };
   const remove = async (id: string) => ((await onDelete(id)) ? settle() : setError(NOT_DELETED));
   const go = (step: () => string | null) => setError(step() ?? "");
 
