@@ -4,7 +4,7 @@ import type { BrainChange, BrainConfig, BrainStatus } from "../../core/brain/bra
 import { appChats } from "../chat/live/chat-store";
 import { useLoad } from "../obs/use-load";
 import { PageHead } from "../shell/PageHead";
-import { NOT_RUNNING, NOTICE_KEY, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
+import { NOT_RUNNING, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
 import { BrainModel } from "./BrainModel";
 import { BrainTimes } from "./BrainTimes";
 
@@ -114,6 +114,8 @@ function Loaded({ config, status, list, onChange, onGo }: LoadedProps) {
   const { enabled } = config;
   const [switchError, setSwitchError] = useState("");
   const reason = status.last?.reason;
+  const { paused } = status;
+  const isTrouble = !!reason && !paused && reason !== "cancelled" && reason !== "too_slow";
   const toggle = () => {
     setSwitchError("");
     onChange({ enabled: !enabled }).catch(() =>
@@ -127,7 +129,17 @@ function Loaded({ config, status, list, onChange, onGo }: LoadedProps) {
           {NOTICE_KEY}
         </p>
       )}
-      {reason && reason !== "cancelled" && !status.isKeyUnreadable && (
+      {paused && (
+        <div className="note" role="status">
+          <p>{PAUSED}</p>
+          <div className="hint">
+            ตอบทัน {paused.inTimeCount} จาก {paused.count} ครั้งล่าสุด · ค่ากลางของเวลาที่วัดได้{" "}
+            {paused.medianMs.toLocaleString("en-US")} มิลลิวินาที · เวลารอที่ตั้งไว้{" "}
+            {config.timeoutMs.toLocaleString("en-US")} มิลลิวินาที · ครั้งที่ตอบไม่ทันนับอย่างน้อยเท่าเวลารอ
+          </div>
+        </div>
+      )}
+      {isTrouble && !status.isKeyUnreadable && (
         <p className="note warm" role="alert">
           {LAST_RUN}: {REASONS[reason]} — ส่งข้อความเดิมให้แล้ว
         </p>

@@ -30,6 +30,8 @@ export type FakeBrain = {
   isChoiceHeld?: boolean;
   /** Connections from a file that nobody confirmed here. */
   unconfirmed?: string[];
+  /** The app does not wait for Mini Brain. */
+  paused?: { medianMs: number; inTimeCount: number; count: number };
 };
 
 /** A Rust core in the page. Its data is in localStorage, so a reload is a reopened app. */
@@ -159,10 +161,11 @@ export async function fakeCore(page: Page, options: Options = {}) {
               if (a.directSend || !state.config.enabled || state.chats[conversationId] === false)
                 return { state: "off", isNoticeDue: false, isKeyUnreadable: false, decision: null };
               const reason = brain.reason ?? null;
-              const isSent = !["no_connection", "no_model"].includes(reason ?? "");
+              const isFound = !["no_connection", "no_model"].includes(reason ?? "");
+              const isSent = isFound && reason !== "too_slow";
               const decision = {
                 turnId: a.turnId,
-                model: isSent ? (state.config.model ?? "ministral-3:3b") : null,
+                model: isFound ? (state.config.model ?? "ministral-3:3b") : null,
                 isOnDevice: isSent,
                 intent: reason ? null : "code_edit",
                 intentConfidence: null,
@@ -192,6 +195,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 p95Ms: times.length ? Math.max(...(times as number[])) : null,
                 sampleCount: times.length,
                 isKeyUnreadable: !!brain.isKeyUnreadable,
+                paused: brain.paused ?? null,
               };
             }
             default:

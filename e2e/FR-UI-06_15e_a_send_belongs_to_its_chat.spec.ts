@@ -56,3 +56,49 @@ test("FR-UI-06_15e_a_new_chat_opens_when_the_user_came_back_to_it", async ({ pag
 
   await expect(thread(page)).toContainText("ข้อความที่สอง");
 });
+
+test("FR-UI-06_15f_why_a_message_was_not_sent_is_not_hidden_by_an_older_line", async ({ page }) => {
+  await fakeCore(page);
+  await addOllama(page);
+  await go(page, "แชตใหม่");
+  await configure(page, { fail: { message_save: "db_failed" } });
+  await input(page).fill("แชตแรก");
+  await send(page).click();
+  await expect(page.getByText("จึงยังไม่ได้ส่งให้โมเดล")).toBeVisible();
+  await configure(page, { fail: {}, remote: ["llama3"] });
+
+  await input(page).fill("ข้อความที่สอง");
+  await send(page).click();
+
+  await expect(page.getByText(REFUSED)).toBeVisible();
+});
+
+/** A message of a new chat waits for the runtime, and more is typed meanwhile. */
+async function typeWhileChecking(page: Page) {
+  await leaveWhileChecking(page);
+  await go(page, "แชตใหม่");
+  await input(page).fill("พิมพ์ต่อระหว่างรอ");
+}
+
+test("FR-UI-06_15f_text_typed_while_a_new_chat_is_checked_goes_with_it", async ({ page }) => {
+  await typeWhileChecking(page);
+
+  await release(page);
+
+  await expect(thread(page)).toContainText("ข้อความที่สอง");
+  await expect(input(page)).toHaveValue("พิมพ์ต่อระหว่างรอ");
+  await go(page, "แชตใหม่");
+  await expect(input(page)).toHaveValue("");
+});
+
+test("FR-UI-06_15f_text_typed_in_a_new_chat_that_was_left_stays_there", async ({ page }) => {
+  await typeWhileChecking(page);
+  await go(page, "แชตแรก");
+
+  await release(page);
+
+  await expect(rail(page).getByRole("button", { name: "ข้อความที่สอง" })).toBeVisible();
+  await expect(input(page)).toHaveValue("");
+  await go(page, "แชตใหม่");
+  await expect(input(page)).toHaveValue("พิมพ์ต่อระหว่างรอ");
+});

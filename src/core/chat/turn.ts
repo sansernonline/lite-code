@@ -132,8 +132,9 @@ async function askBrain(input: TurnInput, { brain, log }: TurnDeps): Promise<Bra
   try {
     const outcome = await Promise.race([brain.run(turnId, isDirect), stopped]);
     const cause = outcome?.decision?.reason;
-    // A stop is what the user asked for, not an error.
-    if (outcome?.state === "skipped" && cause !== "cancelled") log.error("mini brain skipped", { cause });
+    // A stop is what the user asked for, and not waiting is what the app chose.
+    const isExpected = cause === "cancelled" || cause === "too_slow";
+    if (outcome?.state === "skipped" && !isExpected) log.error("mini brain skipped", { cause });
     return outcome;
   } catch (error) {
     log.error("mini brain not run", { code: String(error) });

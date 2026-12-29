@@ -1,5 +1,6 @@
 //! What the Mini Brain page reads: what really happened, and which models may be chosen.
 use super::endpoint::{is_key_unreadable, Call};
+use super::pace::Paused;
 use super::{db_failed, locked, settings, Brain, DecisionView};
 use crate::keychain::SecretStore;
 use crate::providers::{is_on_this_machine, Place, LIST_LIMIT};
@@ -21,10 +22,22 @@ pub struct Status {
     pub sample_count: usize,
     /// The chosen connection has a key that the keychain cannot give.
     pub is_key_unreadable: bool,
+    /// `None` while the send waits.
+    pub paused: Option<Paused>,
 }
 
-pub fn status(store: &Mutex<Store>, secrets: &dyn SecretStore) -> Result<Status, String> {
-    let chosen = settings(store)?.connection_id;
+pub fn status(
+    store: &Mutex<Store>,
+    secrets: &dyn SecretStore,
+    brain: &Brain,
+) -> Result<Status, String> {
+    let config = settings(store)?;
+    let paused = {
+        let mut pace = locked(&brain.pace);
+        pace.follow(&config);
+        pace.paused()
+    };
+    let chosen = config.connection_id;
     let is_key_unreadable = chosen.is_some_and(|id| is_key_unreadable(store, secrets, &id));
     let (last, mut times) = {
         let store = locked(store);
@@ -39,6 +52,7 @@ pub fn status(store: &Mutex<Store>, secrets: &dyn SecretStore) -> Result<Status,
         p95_ms: p95_ms.copied(),
         sample_count: times.len(),
         is_key_unreadable,
+        paused,
     })
 }
 

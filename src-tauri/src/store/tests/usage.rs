@@ -1,5 +1,5 @@
 use super::super::migrations::{migrate, MIGRATIONS};
-use super::super::{ContextPart, MaskCount, NewUsage, TraceInput};
+use super::super::{BrainDecision, ContextPart, MaskCount, NewUsage, TraceInput};
 use super::*;
 
 pub fn usage(conversation_id: &str, model: &str) -> NewUsage {
@@ -279,13 +279,24 @@ fn fr_obs_01_a_figure_no_screen_can_show_exactly_is_refused() {
 #[test]
 fn fr_brain_08_brain_times_are_the_newest_calls_that_reached_the_model() {
     let (_dir, store) = open("braintimes");
+    let conv = new_conversation(&store, "brain");
     let call = |kind: &str, total_ms: i64, error_code: Option<&str>| {
+        let user = store.append_message(&user_says(&conv, "{}")).unwrap();
+        let turn_id = store.begin_turn(&conv, &user).unwrap();
+        let made = BrainDecision {
+            turn_id: turn_id.clone(),
+            fallback: "none".into(),
+            prompt_versions_json: "{}".into(),
+            ..BrainDecision::default()
+        };
+        store.save_brain_decision(&made, None).unwrap();
         store
             .add_usage(&NewUsage {
                 kind: kind.into(),
+                turn_id: Some(turn_id),
                 total_ms: Some(total_ms),
                 error_code: error_code.map(String::from),
-                ..usage("c1", "m")
+                ..usage(&conv, "m")
             })
             .unwrap();
     };

@@ -13,6 +13,8 @@ pub enum Reason {
     OffSchema,
     Abstain,
     Timeout,
+    /// Not asked: this computer has been slower than the wait time (D179).
+    TooSlow,
     Cancelled,
 }
 
@@ -29,6 +31,7 @@ impl Reason {
             Self::OffSchema => "off_schema",
             Self::Abstain => "abstain",
             Self::Timeout => "timeout",
+            Self::TooSlow => "too_slow",
             Self::Cancelled => "cancelled",
         }
     }
@@ -36,9 +39,17 @@ impl Reason {
     /// DATA-DICTIONARY enum `brain_fallback`, which is coarser.
     pub fn fallback(self) -> &'static str {
         match self {
-            Self::Timeout => "timeout",
+            Self::Timeout | Self::TooSlow => "timeout",
             Self::OffSchema | Self::Abstain => "schema_invalid",
             _ => "error",
         }
+    }
+
+    /// The model answered, though not with something to use.
+    pub fn is_answer(self) -> bool {
+        matches!(
+            self,
+            Self::TooLarge | Self::BadBody | Self::OffSchema | Self::Abstain
+        )
     }
 }

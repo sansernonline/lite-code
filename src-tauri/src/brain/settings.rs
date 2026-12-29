@@ -20,6 +20,10 @@ const DEFAULT_TIMEOUT_MS: u64 = 800;
 const IDLE_MIN: RangeInclusive<i64> = 1..=240;
 const DEFAULT_IDLE_MIN: u64 = 5;
 pub const MAX_MODEL_CHARS: usize = 200;
+/// Of the wait time, for what follows the deadline: a late timer and storing the decision took 70 ms
+/// at p95 and 114 ms at most (10,000 characters, debug build, `time_of_each_part_after_the_deadline`,
+/// 2026-12-29).
+const SAVE_TIME: Duration = Duration::from_millis(100);
 /// How long a runtime's word that a model runs here is kept (security finding 66).
 pub const REMOTE_CHECK_FOR: Duration = Duration::from_secs(60);
 /// The longest a keep-alive call may hang.
@@ -36,6 +40,15 @@ pub struct Settings {
     /// With `model`; `None` takes the first local connection and its Ministral.
     pub connection_id: Option<String>,
     pub model: Option<String>,
+}
+
+impl Settings {
+    /// How long the step may ask, so that all of it ends within the wait time.
+    pub(super) fn step_limit(&self) -> Duration {
+        let wait = Duration::from_millis(self.timeout_ms);
+        // Of the shortest waits half is still for the model.
+        wait - SAVE_TIME.min(wait / 2)
+    }
 }
 
 /// What is left out stays as it is. An empty `connectionId` returns to the default.
@@ -144,7 +157,9 @@ pub async fn choose(
     }
     let saved = set_settings(store, change)?;
     brain.forget();
+    locked(&brain.pace).follow(&saved);
     if !saved.enabled {
+        locked(&brain.pace).start_fresh();
         // The screen drops its notice, so an outage that goes on is told again after "on".
         *locked(&brain.health) = Health::default();
     }

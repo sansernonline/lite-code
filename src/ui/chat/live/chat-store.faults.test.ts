@@ -208,6 +208,20 @@ describe("FR-DATA-02_13b_an_import_while_answering", () => {
     chats.resume();
   });
 
+  it("15f_keeps_why_a_message_was_not_sent_and_takes_away_only_that_an_import_is_running", async () => {
+    const { fake, chats, send } = setup();
+    fake.fail.turn_begin = "db_failed";
+    await send(null, "q");
+    const why = chats.store.get().notices.new;
+
+    await chats.pause();
+    await send("chat-1", "อีกข้อ");
+    chats.resume();
+
+    expect(why).toContain("ยังไม่ได้ส่ง");
+    expect(chats.store.get().notices).toEqual({ new: why });
+  });
+
   it("forgets what belonged to the data it replaced", async () => {
     const { fake, chats, send } = setup();
     fake.fail.turn_begin = "db_failed";

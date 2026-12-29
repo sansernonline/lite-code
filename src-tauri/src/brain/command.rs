@@ -56,7 +56,11 @@ pub fn brain_thread_set(
     conversation_id: String,
     enabled: Option<bool>,
     store: Database,
+    brain: State<Brain>,
 ) -> Result<(), String> {
+    if enabled == Some(false) {
+        brain.stop_measuring();
+    }
     super::locked(&store)
         .save_chat_brain_enabled(&conversation_id, enabled)
         .map_err(|e| e.code().into())
@@ -70,22 +74,27 @@ pub async fn brain_run(
 ) -> Result<Outcome, String> {
     let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
     let secrets = app_secret_store();
-    let (outcome, hold) = super::run(&store, &secrets, &brain, &turn_id, direct_send).await?;
-    if let Some(hold) = hold {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move { hold.send(&app.state::<Brain>()).await });
-    }
+    let (outcome, after) = super::run(&store, &secrets, &brain, &turn_id, direct_send).await?;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+        after.run(&store, &app_secret_store(), &brain).await;
+    });
     Ok(outcome)
 }
 
+/// Without a turn: everything Mini Brain is asking, as before an import.
 #[tauri::command]
-pub fn brain_cancel(turn_id: String, brain: State<Brain>) {
-    brain.cancel(&turn_id);
+pub fn brain_cancel(turn_id: Option<String>, brain: State<Brain>) {
+    match turn_id {
+        Some(turn_id) => brain.cancel(&turn_id),
+        None => brain.cancel_all(),
+    }
 }
 
 #[tauri::command(async)]
-pub fn brain_status(store: Database) -> Result<Status, String> {
-    super::status(&store, &app_secret_store())
+pub fn brain_status(store: Database, brain: State<Brain>) -> Result<Status, String> {
+    super::status(&store, &app_secret_store(), &brain)
 }
 
 #[tauri::command]

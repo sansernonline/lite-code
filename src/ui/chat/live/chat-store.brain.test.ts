@@ -248,9 +248,12 @@ describe("NFR-REL-05_the_notice_follows_the_rule_of_the_core", () => {
     return chats.brain.store.get().notice;
   };
 
-  it.each(["too_large", "bad_body", "off_schema", "abstain", "no_connection"])("%s_ends_the_outage", async (reason) => {
-    expect(await after(reason)).toBeNull();
-  });
+  it.each(["too_large", "bad_body", "off_schema", "abstain", "no_connection", "too_slow"])(
+    "%s_ends_the_outage",
+    async (reason) => {
+      expect(await after(reason)).toBeNull();
+    },
+  );
 
   it.each(["cancelled", "not_local", "timeout", "no_model", "unreachable", "http_status"])(
     "%s_does_not_end_the_outage",
@@ -261,6 +264,27 @@ describe("NFR-REL-05_the_notice_follows_the_rule_of_the_core", () => {
 
   it("an_unreadable_key_does_not_end_the_outage", async () => {
     expect(await after("no_connection", true)).toBe("down");
+  });
+});
+
+describe("FR-BRAIN-08_15f_a_computer_too_slow_for_mini_brain", () => {
+  it("is not logged as an error at every message", async () => {
+    const { fake, send } = setup();
+    const error = vi.spyOn(appLog, "error");
+    fake.brain.outcome = { state: "skipped", isNoticeDue: false, decision: { reason: "too_slow" } };
+
+    await send("q");
+
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+
+  it("ends what is being measured before an import", async () => {
+    const { fake, chats } = setup();
+
+    await chats.pause();
+
+    expect(fake.named("brain_cancel")).toEqual([{}]);
   });
 });
 

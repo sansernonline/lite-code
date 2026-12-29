@@ -9,6 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod after;
+mod pause;
+
 const GOOD: &str = r#"{"intent":"code_edit"}"#;
 const V1: &str = r#"{"schema_version":"1","abstain":false,"intent":"code_edit","confidence":0.9,"needs_files":true,"needs_web":false,"ambiguous":false}"#;
 const ID: &str = "0198a000-0000-7000-8000-000000000001";
@@ -26,6 +29,8 @@ struct Fake {
     tags: Option<Value>,
     chat_delay: Duration,
     hold_delay: Duration,
+    /// What LM Studio says of each model.
+    is_loaded: bool,
     usage: Value,
 }
 
@@ -38,6 +43,7 @@ impl Default for Fake {
             tags: None,
             chat_delay: Duration::ZERO,
             hold_delay: Duration::ZERO,
+            is_loaded: false,
             usage: json!({ "prompt_tokens": 120, "completion_tokens": 40 }),
         }
     }
@@ -71,7 +77,11 @@ impl Fake {
             return ("200 OK", json!({ "models": entries }).to_string());
         }
         if request.starts_with("GET /api/v1/models ") {
-            let entry = |key: &&str| json!({ "key": key, "loaded_instances": [] });
+            let loaded = |key: &str| match self.is_loaded {
+                true => json!([{ "id": key }]),
+                false => json!([]),
+            };
+            let entry = |key: &&str| json!({ "key": key, "loaded_instances": loaded(key) });
             let models: Vec<Value> = self.models.iter().map(entry).collect();
             return ("200 OK", json!({ "models": models }).to_string());
         }
@@ -221,6 +231,11 @@ impl Rig {
     }
 
     fn run_turn(&self, turn_id: &str, is_direct: bool) -> (Outcome, Option<Hold>) {
+        let (outcome, after) = self.run_all(turn_id, is_direct);
+        (outcome, after.hold)
+    }
+
+    fn run_all(&self, turn_id: &str, is_direct: bool) -> (Outcome, After) {
         let run = run(&self.store, &self.secrets, &self.brain, turn_id, is_direct);
         tauri::async_runtime::block_on(run).unwrap()
     }
@@ -861,6 +876,104 @@ fn fr_brain_09_15e_a_timeout_from_before_the_model_was_unloaded_does_not_count()
 }
 
 #[test]
+fn fr_brain_09_15f_a_runtime_that_hangs_is_told_however_far_apart_the_turns_are() {
+    let is_hung = Arc::new(AtomicBool::new(true));
+    let server = hanging("GET /api/tags ", is_hung);
+    let rig = Rig::new("brain-hung-list", &server.url);
+    rig.set(json!({ "timeoutMs": 300, "idleUnloadMin": 2 }))
+        .unwrap();
+    let first = rig.ask("hi").is_notice_due;
+    let long_ago = tokio::time::Instant::now().checked_sub(Duration::from_secs(300));
+    rig.brain.health.lock().unwrap().timed_out_at = long_ago;
+
+    let second = rig.ask("hi");
+
+    assert_eq!(decision(&second).fallback, "timeout");
+    assert_eq!((first, second.is_notice_due), (false, true));
+}
+
+#[test]
+fn nfr_perf_06_15f_time_is_left_for_storing_the_decision() {
+    let rig = Rig::bare("brain-save-time");
+
+    let limits = [800, 100].map(|ms| {
+        let config = rig.set(json!({ "timeoutMs": ms })).unwrap();
+        config.step_limit().as_millis()
+    });
+
+    assert_eq!(limits, [700, 50]);
+}
+
+/// A call as `run` records it.
+fn usage(rig: &Rig, turn_id: &str, tokens_in: i64) -> NewUsage {
+    NewUsage {
+        kind: "brain".into(),
+        conversation_id: Some(rig.conversation.clone()),
+        turn_id: Some(turn_id.into()),
+        message_id: None,
+        route_id: None,
+        route_label: "r".into(),
+        model_label: "m".into(),
+        tokens_in: Some(tokens_in),
+        tokens_out: Some(0),
+        estimated: true,
+        price_in_micros: Some(0),
+        price_out_micros: Some(0),
+        ttft_ms: None,
+        total_ms: Some(1),
+        status: "ok".into(),
+        error_code: None,
+    }
+}
+
+#[test]
+fn nfr_perf_06_15f_the_decision_and_its_call_are_one_commit() {
+    let rig = Rig::bare("brain-commit");
+    let turn = rig.turn("hi");
+    let save = |fallback: &str, tokens_in| {
+        let made = BrainDecision {
+            turn_id: turn.clone(),
+            fallback: fallback.into(),
+            prompt_versions_json: "{}".into(),
+            ..BrainDecision::default()
+        };
+        let store = rig.store.lock().unwrap();
+        store.save_brain_decision(&made, Some(&usage(&rig, &turn, tokens_in)))
+    };
+
+    let refused = save("no such word", 1).is_err();
+    let after_refusal = rig.brain_usage().len();
+    // The figures alone do not stop the turn.
+    let kept = save("none", -1).is_ok();
+
+    assert_eq!((refused, after_refusal, kept), (true, 0, true));
+    assert!(view(&rig.store, &turn).unwrap().is_some());
+}
+
+#[test]
+fn nfr_perf_06_15f_the_whole_step_ends_within_the_wait_time() {
+    let server = Fake {
+        chat_delay: Duration::from_millis(1000),
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("brain-within", &server.url);
+    rig.set(json!({ "timeoutMs": 400 })).unwrap();
+
+    // The shortest of three: a busy computer can hold one up.
+    let took = [(); 3].map(|_| {
+        let turn = rig.turn("hi");
+        let started = Instant::now();
+        rig.run_turn(&turn, false);
+        assert_eq!(rig.reason(&turn).as_deref(), Some("timeout"));
+        started.elapsed()
+    });
+
+    let shortest = took.into_iter().min().unwrap();
+    assert!(shortest <= Duration::from_millis(400), "{took:?}");
+}
+
+#[test]
 fn fr_brain_08_15e_the_model_is_checked_again_only_after_two_timeouts_in_a_row() {
     let server = Fake {
         chat_delay: Duration::from_millis(2000),
@@ -1030,11 +1143,13 @@ fn nfr_perf_08_one_keep_alive_at_a_time() {
     let (first, second) = (holds.next().unwrap(), holds.next().unwrap());
 
     std::thread::scope(|scope| {
-        scope.spawn(|| tauri::async_runtime::block_on(first.send(&rig.brain)));
+        scope.spawn(|| {
+            tauri::async_runtime::block_on(first.send(&rig.store, &rig.secrets, &rig.brain))
+        });
         while asked(&server, "POST /api/generate ") == 0 {
             std::thread::sleep(Duration::from_millis(10));
         }
-        tauri::async_runtime::block_on(second.send(&rig.brain));
+        tauri::async_runtime::block_on(second.send(&rig.store, &rig.secrets, &rig.brain));
     });
 
     assert_eq!(asked(&server, "POST /api/generate "), 1);
@@ -1127,7 +1242,11 @@ fn nfr_perf_08_ollama_is_told_how_long_to_keep_the_model() {
         .unwrap();
 
     let (_, hold) = rig.run_turn(&rig.turn("hi"), false);
-    tauri::async_runtime::block_on(hold.expect("ollama").send(&rig.brain));
+    tauri::async_runtime::block_on(hold.expect("ollama").send(
+        &rig.store,
+        &rig.secrets,
+        &rig.brain,
+    ));
 
     let sent = server.requests().pop().unwrap();
     assert!(sent.starts_with("POST /api/generate "), "{sent}");
@@ -1464,7 +1583,11 @@ fn fr_brain_09_an_unreadable_key_of_the_chosen_connection_is_told_once() {
     let told = [ask("one"), ask("two")].map(|o| (o.is_key_unreadable, o.is_notice_due));
 
     assert_eq!(told, [(true, true), (true, false)]);
-    assert!(status(&rig.store, &Locked).unwrap().is_key_unreadable);
+    assert!(
+        status(&rig.store, &Locked, &rig.brain)
+            .unwrap()
+            .is_key_unreadable
+    );
     assert!(server.requests().is_empty());
 }
 
@@ -1472,7 +1595,7 @@ fn fr_brain_09_an_unreadable_key_of_the_chosen_connection_is_told_once() {
 fn fr_brain_10_the_status_is_made_of_stored_decisions() {
     let server = Fake::default().serve();
     let rig = Rig::new("brain-status", &server.url);
-    let empty = status(&rig.store, &rig.secrets).unwrap();
+    let empty = status(&rig.store, &rig.secrets, &rig.brain).unwrap();
     for text in ["one", "two"] {
         let turn = rig.turn(text);
         rig.run_turn(&turn, false);
@@ -1500,7 +1623,7 @@ fn fr_brain_10_the_status_is_made_of_stored_decisions() {
             .unwrap();
     }
 
-    let made = status(&rig.store, &rig.secrets).unwrap();
+    let made = status(&rig.store, &rig.secrets, &rig.brain).unwrap();
 
     assert_eq!((empty.sample_count, empty.p95_ms), (0, None));
     assert_eq!(made.sample_count, 2);
@@ -1645,8 +1768,8 @@ fn keep_decision(rig: &Rig, duration_ms: i64, reason: Option<&str>, is_sent: boo
         ..Asked::default()
     };
     let store = rig.store.lock().unwrap();
-    record_usage(&store, &rig.conversation, &asked, &made);
-    store.save_brain_decision(&made).unwrap();
+    let usage = usage_of(&rig.conversation, &asked, &made);
+    store.save_brain_decision(&made, usage.as_ref()).unwrap();
 }
 
 #[test]
@@ -1664,7 +1787,7 @@ fn fr_brain_08_p95_is_the_nearest_rank_of_the_calls_that_reached_the_model() {
         keep_decision(&rig, 9_999, Some(reason), is_sent);
     }
 
-    let made = status(&rig.store, &rig.secrets).unwrap();
+    let made = status(&rig.store, &rig.secrets, &rig.brain).unwrap();
 
     assert_eq!((made.p95_ms, made.sample_count), (Some(190), 20));
     // The newest one is shown although it was never sent.
@@ -1722,30 +1845,39 @@ fn nfr_perf_06_tc_nfr_046_tc_nfr_029_a_hundred_long_messages_with_a_real_model()
         .take(10_000)
         .collect();
 
-    let steps: Vec<(Duration, String)> = (0..100)
+    let steps: Vec<(Duration, String, i64)> = (0..100)
         .map(|at| {
             let id = if at % 10 == 9 { OTHER } else { ID };
             rig.set(json!({ "connectionId": id, "model": model }))
                 .unwrap();
+            // Every step is asked for, also where the app would stop waiting (D179).
+            rig.brain.pace.lock().unwrap().start_fresh();
             let turn = rig.turn(&message);
             let started = Instant::now();
             let (outcome, hold) = rig.run_turn(&turn, false);
             let took = started.elapsed();
             // As the app does after the step: it also loads a model that was not in memory yet.
             if let Some(hold) = hold {
-                tauri::async_runtime::block_on(hold.send(&rig.brain));
+                tauri::async_runtime::block_on(hold.send(&rig.store, &rig.secrets, &rig.brain));
             }
             let made = decision(&outcome);
             let end = made.reason.clone().or(made.intent.clone());
-            (took, end.unwrap())
+            (took, end.unwrap(), made.duration_ms)
         })
         .collect();
 
-    let mut times: Vec<Duration> = steps.iter().map(|(took, _)| *took).collect();
+    // The rest of a slow step is what follows its deadline: storing the decision.
+    let mut slowest: Vec<_> = steps.iter().enumerate().collect();
+    slowest.sort_by_key(|(_, (took, ..))| std::cmp::Reverse(*took));
+    for (at, (took, end, asked_ms)) in &slowest[..5] {
+        println!("step {at}: {took:?}, {asked_ms} ms before storing, {end}");
+    }
+
+    let mut times: Vec<Duration> = steps.iter().map(|(took, ..)| *took).collect();
     times.sort();
     let skipped = steps
         .iter()
-        .filter(|(_, end)| !INTENTS.contains(&end.as_str()));
+        .filter(|(_, end, _)| !INTENTS.contains(&end.as_str()));
     println!(
         "{model}: median {:?}, p95 {:?}, longest {:?}, skipped {} of 100",
         times[49],
@@ -1754,11 +1886,12 @@ fn nfr_perf_06_tc_nfr_046_tc_nfr_029_a_hundred_long_messages_with_a_real_model()
         skipped.count()
     );
     let mut ends = std::collections::BTreeMap::new();
-    for (_, end) in &steps {
+    for (_, end, _) in &steps {
         *ends.entry(end.as_str()).or_insert(0) += 1;
     }
     println!("{ends:?}");
+    assert!(times[94] <= wait);
     assert!(times[99] <= wait + Duration::from_millis(100));
     let marked = steps.iter().skip(9).step_by(10);
-    assert_eq!(marked.filter(|(_, end)| end == "off_schema").count(), 10);
+    assert_eq!(marked.filter(|(_, end, _)| end == "off_schema").count(), 10);
 }

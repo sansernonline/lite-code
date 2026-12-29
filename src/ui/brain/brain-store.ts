@@ -28,8 +28,15 @@ const NOT_KEPT = "บันทึกตัวเลือก Mini Brain ไม�
 const NOT_ADOPTED =
   "ปิด Mini Brain ของแชตนี้ไม่สำเร็จ — ข้อความนี้ส่งดิบให้แล้ว ถ้าไม่ต้องการใช้กับข้อความถัดไป เลือก “ปิดแชตนี้” อีกครั้ง";
 
-/** The runtime answered, or there is none to be in trouble: as `Health` in src-tauri/src/brain/mod.rs. */
-const ENDS_OUTAGE: (BrainReason | null)[] = ["no_connection", "too_large", "bad_body", "off_schema", "abstain"];
+/** The runtime answered, there is none to be in trouble, or it is only slow: as `Health` in src-tauri/src/brain/mod.rs. */
+const ENDS_OUTAGE: (BrainReason | null)[] = [
+  "no_connection",
+  "too_large",
+  "bad_body",
+  "off_schema",
+  "abstain",
+  "too_slow",
+];
 
 export function createBrainStore(core: TauriCore) {
   const api = tauriBrain(core.invoke);
@@ -134,5 +141,9 @@ export function createBrainStore(core: TauriCore) {
     },
   });
 
-  return { api, store, load, saveConfig, choose, adopt, takeRaw, stepOf };
+  /** Also what is measured beside a send. */
+  const stopAll = () =>
+    api.cancelAll().catch((error) => appLog.error("mini brain not cancelled", { code: String(error) }));
+
+  return { api, store, load, saveConfig, choose, adopt, takeRaw, stepOf, stopAll };
 }

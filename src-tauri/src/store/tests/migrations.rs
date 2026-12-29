@@ -200,3 +200,56 @@ fn d151_s28_a_chat_that_already_holds_tool_results_is_marked_by_the_migration() 
         .unwrap();
     assert_eq!(marked, "tooled");
 }
+
+#[test]
+fn fr_brain_08_15f_the_reason_too_slow_is_added_and_every_decision_is_kept() {
+    let dir = TempDir::new("too-slow");
+    let mut conn = keyed_connection(&dir);
+    conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+    migrate(&mut conn, &dir.db(), &MIGRATIONS[..19], 0).unwrap();
+    conn.execute_batch(
+        "INSERT INTO workspaces (id, name, created_at, updated_at) VALUES ('w1', 'w', 0, 0);
+         INSERT INTO conversations (id, workspace_id, title, created_at, updated_at)
+         VALUES ('c1', 'w1', 't', 0, 0);
+         INSERT INTO messages (id, conversation_id, role, origin, content_json, created_at)
+         VALUES ('m1', 'c1', 'user', 'user', '[]', 0), ('m2', 'c1', 'user', 'user', '[]', 0),
+                ('m3', 'c1', 'user', 'user', '[]', 0);
+         INSERT INTO turns (id, conversation_id, user_message_id, started_at)
+         VALUES ('t1', 'c1', 'm1', 0), ('t2', 'c1', 'm2', 0), ('t3', 'c1', 'm3', 0);
+         INSERT INTO brain_decisions VALUES
+           ('t1', 'question', 0.5, 'o', 'r', 'edited', 'e', '{\"a\":1}', '[2]', '[3]', 2, 41, 0,
+            'timeout', 1, 7, 'timeout', 'conn', 'ministral-3:3b', 1, '{\"intent\":\"v2\"}');
+         INSERT INTO brain_decisions (turn_id, original_text, prompt_versions_json)
+         VALUES ('t2', 'plain', '{}');",
+    )
+    .unwrap();
+    let rows = |conn: &rusqlite::Connection| -> Vec<String> {
+        let mut stmt = conn
+            .prepare("SELECT * FROM brain_decisions ORDER BY turn_id")
+            .unwrap();
+        let names: Vec<String> = stmt.column_names().map(String::from).collect();
+        let found = stmt.query_map([], |r| {
+            let cell = |(at, name)| format!("{name}={:?}", r.get_ref(at).unwrap());
+            Ok(names.iter().enumerate().map(cell).collect::<String>())
+        });
+        found.unwrap().map(|r| r.unwrap()).collect()
+    };
+    let before = rows(&conn);
+
+    migrate(&mut conn, &dir.db(), MIGRATIONS, 0).unwrap();
+
+    assert_eq!((before.len(), rows(&conn)), (2, before));
+    let add = |reason: &str| {
+        conn.execute(
+            "INSERT INTO brain_decisions (turn_id, original_text, fallback, reason, prompt_versions_json)
+             VALUES ('t3', 'q', 'timeout', ?1, '{}')",
+            [reason],
+        )
+        .is_ok()
+    };
+    assert_eq!([add("whatever"), add("too_slow")], [false, true]);
+    // Still goes with its turn.
+    conn.execute("DELETE FROM turns WHERE id = 't1'", [])
+        .unwrap();
+    assert_eq!(rows(&conn).len(), 2);
+}

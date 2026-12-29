@@ -1,6 +1,6 @@
 //! What Mini Brain keeps: its settings and one decision per turn (FR-BRAIN-02, 07, 10).
 use super::chat::text_of;
-use super::{now_ms, Result, Store, StoreError};
+use super::{now_ms, NewUsage, Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, OptionalExtension, Row};
 use serde_json::{json, Value};
@@ -119,7 +119,11 @@ impl Store {
         Ok(())
     }
 
-    pub fn save_brain_decision(&self, d: &BrainDecision) -> Result<()> {
+    /// With the record of the call it took, in one commit: the send waits for this.
+    pub fn save_brain_decision(&self, d: &BrainDecision, usage: Option<&NewUsage>) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        // The figures are for the screens: a record that cannot be written does not stop the turn.
+        let _ = usage.map(|usage| self.add_usage(usage));
         self.conn.execute(
             "INSERT INTO brain_decisions (turn_id, intent, intent_confidence, original_text, \
              duration_ms, schema_valid, fallback, connection_id, model, prompt_versions_json, reason, \
@@ -139,6 +143,7 @@ impl Store {
                 d.is_on_device,
             ],
         )?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -158,11 +163,14 @@ impl Store {
         Ok(self.conn.query_row(sql, [], read_decision).optional()?)
     }
 
-    /// Of the calls that reached the model and were not stopped by the user, newest first.
+    /// Of the calls that a send waited for, that reached the model and that the user did not stop, newest
+    /// first. An import may take the decision away, and with it what the call was for.
     pub fn brain_times(&self, limit: u32) -> Result<Vec<i64>> {
         let mut stmt = self.conn.prepare(
             "SELECT total_ms FROM usage_records WHERE kind = 'brain' AND total_ms IS NOT NULL \
              AND ifnull(error_code, '') NOT IN ('cancelled', 'unreachable') \
+             AND EXISTS (SELECT 1 FROM brain_decisions d \
+             WHERE d.turn_id = usage_records.turn_id AND d.reason IS NOT 'too_slow') \
              ORDER BY created_at DESC, rowid DESC LIMIT ?1",
         )?;
         let times = stmt.query_map([limit], |r| r.get(0))?;

@@ -165,6 +165,14 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   const setDraft = (key: string, text: string) =>
     store.set((s) => ({ drafts: { ...s.drafts, [key]: text }, notices: { ...s.notices, [key]: "" } }));
 
+  /** The user is taken along to the chat just created, and so is what was typed since. */
+  const takeDraft = (id: string) => {
+    const typed = store.get().drafts.new;
+    if (!typed) return;
+    setDraft(id, typed);
+    setDraft("new", "");
+  };
+
   async function loadList() {
     try {
       store.set({ list: { load: "ready", items: await history.list() } });
@@ -390,11 +398,13 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     isPaused = true;
     stopAll();
     await Promise.allSettled([...sends]);
+    await brain.stopAll();
     for (const id of new Set(store.get().unsaved.map((u) => u.chatId))) await saveAgain(id);
   };
   const resume = () => {
     isPaused = false;
-    store.set({ notices: {} });
+    const isKept = ([, notice]: [string, string]) => notice !== IMPORTING;
+    store.set((s) => ({ notices: Object.fromEntries(Object.entries(s.notices).filter(isKept)) }));
   };
   /** After an import: everything on screen may be stale. Returns the chats that are there now. */
   const reload = async () => {
@@ -420,6 +430,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     pause,
     resume,
     setDraft,
+    takeDraft,
     reload,
   };
 }

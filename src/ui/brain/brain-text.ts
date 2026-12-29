@@ -6,6 +6,10 @@ export const NOTICE_DOWN =
 export const NOTICE_KEY =
   "อ่านกุญแจของการเชื่อมต่อที่เลือกไว้ให้ Mini Brain ไม่ได้ — ส่งข้อความโดยตรงให้แล้ว ตรวจการเชื่อมต่อนั้น หรือเลือกโมเดลอื่นที่หน้า “Mini Brain”";
 export const SKIPPED = "สมองเล็กข้ามรอบนี้ — ส่งข้อความเดิมให้แล้ว ไม่มีอะไรถูกแก้";
+export const PAUSED =
+  "เครื่องนี้ตอบช้ากว่าเวลารอที่ตั้งไว้ ตอนนี้จึงส่งข้อความทันทีโดยไม่รอ Mini Brain แอปจะลองวัดใหม่เป็นระยะ";
+/** The turn is stored before it is measured, so nothing says which ones were. */
+export const NOT_WAITED = "ไม่ได้รอผล — บางข้อความใช้วัดเวลากับตัวรันในเครื่องนี้";
 export const NOT_RUNNING = "ยังไม่ทำงาน";
 
 const INTENTS: Record<string, string> = {
@@ -32,6 +36,7 @@ export const REASONS: Record<BrainReason, string> = {
   off_schema: "คำตอบของโมเดลผิดรูปแบบ",
   abstain: "โมเดลไม่แน่ใจ จึงไม่ตอบ",
   timeout: "ไม่ตอบทันเวลาที่ตั้งไว้",
+  too_slow: "เครื่องนี้ตอบช้ากว่าเวลารอ จึงไม่รอ Mini Brain",
   cancelled: "คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่ง",
 };
 

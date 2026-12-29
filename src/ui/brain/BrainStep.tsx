@@ -1,7 +1,7 @@
 /** The Mini Brain step of one turn's trace (FR-BRAIN-10). A turn that was off or raw has none. */
 import type { BrainDecision, BrainNotRun } from "../../core/brain/brain";
 import { useLoad } from "../obs/use-load";
-import { intentText, modelText, NOT_RUNNING, REASONS, SENT_HERE, SKIPPED, wasSentHere } from "./brain-text";
+import { intentText, modelText, NOT_RUNNING, NOT_WAITED, REASONS, SENT_HERE, SKIPPED, wasSentHere } from "./brain-text";
 
 const NOT_RUN: Record<BrainNotRun, string> = {
   rewrite: "ข้อความที่ปรับ",
@@ -18,11 +18,12 @@ function intentLines({ reason, intent }: BrainDecision) {
 
 function facts(d: BrainDecision): [string, string[]][] {
   const where = wasSentHere(d) ? [SENT_HERE] : [];
+  const notSent = d.reason === "too_slow" ? NOT_WAITED : "ไม่ได้ส่งให้โมเดล";
   return [
     ["โมเดล", [modelText(d), ...where]],
     ["เจตนา", intentLines(d)],
     ["เวลาที่ใช้", [`${d.durationMs.toLocaleString("en-US")} มิลลิวินาที`]],
-    ["รุ่นของคำสั่ง", [d.promptVersions.intent ?? "ไม่ได้ส่งให้โมเดล"]],
+    ["รุ่นของคำสั่ง", [d.promptVersions.intent ?? notSent]],
     ...d.notRun.map((name): [string, string[]] => [NOT_RUN[name], [NOT_RUNNING]]),
   ];
 }

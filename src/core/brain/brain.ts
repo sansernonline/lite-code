@@ -13,6 +13,7 @@ export type BrainReason =
   | "off_schema"
   | "abstain"
   | "timeout"
+  | "too_slow"
   | "cancelled";
 
 /** Functions that do not run yet. */
@@ -66,6 +67,8 @@ export interface BrainStatus {
   p95Ms: number | null;
   sampleCount: number;
   isKeyUnreadable: boolean;
+  /** Of the last counted steps, while this computer is too slow to wait for; `null` when the app waits. */
+  paused: { medianMs: number; inTimeCount: number; count: number } | null;
 }
 
 /** A model of a connection on this machine, and where its runtime says that it runs. */
@@ -80,6 +83,8 @@ export function tauriBrain(invoke: Invoke) {
     run: (turnId: string, directSend: boolean) =>
       invoke("brain_run", { turnId, directSend }) as Promise<BrainOutcome | null>,
     cancel: async (turnId: string) => void (await invoke("brain_cancel", { turnId })),
+    /** Everything Mini Brain is asking or measuring. */
+    cancelAll: async () => void (await invoke("brain_cancel", {})),
     decision: (turnId: string) => invoke("brain_decision_get", { turnId }) as Promise<BrainDecision | null>,
     config: (conversationId?: string) => invoke("brain_config_get", { conversationId }) as Promise<BrainConfig>,
     setConfig: (change: BrainChange) => invoke("brain_config_set", { change }) as Promise<BrainConfig>,

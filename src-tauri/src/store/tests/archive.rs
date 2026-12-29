@@ -832,6 +832,31 @@ fn fr_brain_10_a_decision_made_on_this_machine_says_so_after_export_and_import()
 }
 
 #[test]
+fn fr_brain_10_15f_a_decision_that_was_not_waited_for_travels() {
+    let (a, _) = export_with_decision("brain-too-slow", &[]);
+    a.store
+        .conn()
+        .execute(
+            "UPDATE brain_decisions SET intent = NULL, reason = 'too_slow', fallback = 'timeout'",
+            [],
+        )
+        .unwrap();
+    let file = a.dir.0.join("too-slow.jsonl");
+    a.store.export_archive(&file).unwrap();
+    let b = app("brain-too-slow-b");
+
+    b.store
+        .import_archive(&file, ImportMode::Merge, &[])
+        .unwrap();
+
+    let made = b.store.newest_brain_decision().unwrap().unwrap();
+    assert_eq!(
+        (made.reason.as_deref(), made.fallback.as_str()),
+        (Some("too_slow"), "timeout")
+    );
+}
+
+#[test]
 fn fr_brain_10_no_decision_is_added_to_a_turn_that_was_already_here() {
     let (a, file) = export_with_decision("brain-here", &[]);
     a.store

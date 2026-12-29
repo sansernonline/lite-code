@@ -91,7 +91,9 @@ export function LiveChat(props: ChatPageProps) {
     models.remember(chatId);
     void chats.send({ chatId, text, route: models.choice.route, isResume }, (id) => {
       models.remember(id);
-      if (shownKey === key) onOpenChat(id);
+      if (shownKey !== key) return;
+      chats.takeDraft(id);
+      onOpenChat(id);
     });
   };
 
@@ -168,7 +170,7 @@ export function LiveChat(props: ChatPageProps) {
         onModel: models.pick,
         permId,
         onPerm: (perm) => change(composer, perm),
-        notice: notice || thread?.notice || state.notices[key] || "",
+        notice: notice || state.notices[key] || thread?.notice || "",
         onSend: () => send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
         isPreview: false,
