@@ -8,14 +8,14 @@ import { useLoad } from "../obs/use-load";
 import { useStore } from "../store";
 import { isDefaultModel } from "./brain-found";
 
-const CLOUD_REFUSED = "เลือกไม่ได้: สมองเล็กต้องรันในเครื่องเท่านั้น — เลือกโมเดลที่มีป้าย “ในเครื่อง”";
-const UNCHECKED =
-  "เลือกไม่ได้: ตรวจไม่ได้ว่าโมเดลนี้รันในเครื่อง — เปิดตัวรันโมเดล (Ollama หรือ LM Studio) แล้วลองใหม่";
+const CLOUD_REFUSED =
+  "เลือกไม่ได้: สมองเล็กต้องรันในเครื่องเท่านั้น — เลือกโมเดลที่มีป้าย “ในเครื่อง” หรือ “ส่งให้ตัวรันในเครื่องนี้”";
+const UNCHECKED = "เลือกไม่ได้: ตรวจไม่ได้ว่าโมเดลนี้รันในเครื่อง — เปิดหรืออัปเดต Ollama หรือ LM Studio แล้วลองใหม่";
 const NO_DEFAULT =
   "ไม่พบ Ministral-3-3B ในตัวรัน (Ollama หรือ LM Studio) ที่ต่อไว้ Mini Brain จึงยังไม่ทำงาน — เลือกโมเดลในเครื่องจากรายการนี้ หรือติดตั้ง Ministral-3-3B";
 const ONLY_UNCONFIRMED =
   "พบ Ministral-3-3B เฉพาะในการเชื่อมต่อที่นำเข้ามาและยังไม่ได้ยืนยัน Mini Brain จึงยังไม่ทำงาน — เลือกโมเดลจากรายการนี้ หรือทดสอบการเชื่อมต่อนั้นที่หน้า “การเชื่อมต่อ (API key)”";
-const PLACES_NOT_READ = "อ่านไม่ได้ว่าโมเดลรันที่ไหน — เปิดตัวรันโมเดล (Ollama หรือ LM Studio) แล้วลองอีกครั้ง";
+const PLACES_NOT_READ = "ยืนยันไม่ได้ว่าโมเดลรันในเครื่อง — เปิดหรืออัปเดต Ollama หรือ LM Studio แล้วลองอีกครั้ง";
 const PLACE_TEXT: Record<ModelPlace, string> = {
   here: "ในเครื่อง",
   runtime: "ส่งให้ตัวรันในเครื่องนี้",

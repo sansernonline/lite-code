@@ -22,12 +22,9 @@ const isLocal = (c: ModelChoice) => c.route.dataRoute === "on_device";
 
 /**
  * `undefined` when nobody knows: older records hold 0 for models that Ollama ran on its servers, and an
- * unknown price may be of a model of a local connection that could not be confirmed.
+ * unknown price may be of a local connection that could not be confirmed, also one removed since.
  */
-export function isWrittenHere(costUsdMicros: number | null | undefined, hasLocalConnection = true) {
-  const isElsewhere = costUsdMicros === null ? !hasLocalConnection : !!costUsdMicros;
-  return isElsewhere ? false : undefined;
-}
+export const isWrittenHere = (costUsdMicros: number | null | undefined) => (costUsdMicros ? false : undefined);
 
 /** The first model only when nothing is known; `missing` names the one that is not there. */
 export function chooseModel(choices: readonly ModelChoice[], { own, picked, lastLabel, isLastLocal }: Known) {

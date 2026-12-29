@@ -134,12 +134,12 @@ describe("FR-UI-06_13b_retry_and_stop", () => {
     const { fake, chats, send } = setup();
     fake.fail.turn_begin = "db_failed";
     await send(null, "q");
-    expect(chats.store.get().notice).not.toContain("ช่องพิมพ์");
+    expect(chats.store.get().notices.new).not.toContain("ช่องพิมพ์");
 
     chats.setDraft("new", "q");
     await send(null, "q");
 
-    expect(chats.store.get().notice).toContain("ช่องพิมพ์");
+    expect(chats.store.get().notices.new).toContain("ช่องพิมพ์");
   });
 
   it("asks to continue again after a continuation failed, never with the literal sentence", async () => {
@@ -204,7 +204,7 @@ describe("FR-DATA-02_13b_an_import_while_answering", () => {
     expect(fake.messages["chat-1"][1]).toMatchObject({ status: "partial" });
     await send("chat-1", "อีกข้อ");
     expect(fake.named("turn_begin")).toHaveLength(1);
-    expect(chats.store.get().notice).toContain("นำเข้า");
+    expect(chats.store.get().notices["chat-1"]).toContain("นำเข้า");
     chats.resume();
   });
 

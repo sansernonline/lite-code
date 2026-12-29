@@ -1,11 +1,12 @@
 //! PR-BRAIN-INTENT-001: the request body and the strict check of what comes back (FR-BRAIN-04).
 use super::Reason;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 
-pub const PROMPT_ID: &str = "PR-BRAIN-INTENT-001 v1";
-const PROMPT: &str = include_str!("../../../prompts/brain/intent/PR-BRAIN-INTENT-001/v1.md");
-const SCHEMA: &str = include_str!("../../../prompts/schemas/brain-intent.schema.json");
+pub const PROMPT_ID: &str = "PR-BRAIN-INTENT-001 v2";
+const PROMPT: &str = include_str!("../../../prompts/brain/intent/PR-BRAIN-INTENT-001/v2.md");
+const SCHEMA: &str = include_str!("../../../prompts/schemas/brain-intent-v2.schema.json");
 pub const INTENTS: [&str; 9] = [
     "question",
     "code_edit",
@@ -17,22 +18,38 @@ pub const INTENTS: [&str; 9] = [
     "chit_chat",
     "other",
 ];
-const MAX_MESSAGE_CHARS: usize = 12_000;
+/// The model cannot tell.
+const UNSURE: &str = "unsure";
+const START_CHARS: usize = 200;
+const END_CHARS: usize = 100;
 const MAX_ANSWER_BYTES: usize = 4096;
-const MAX_ANSWER_TOKENS: u32 = 120;
+/// Twice what the longest name takes (6-8 measured), for runtimes that add spaces.
+const MAX_ANSWER_TOKENS: u32 = 16;
 
 // Unknown, missing and repeated fields are all refused: nothing about risk or permission gets in.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-#[allow(dead_code)]
 struct Answer {
-    schema_version: String,
-    abstain: bool,
     intent: String,
-    confidence: f64,
-    needs_files: bool,
-    needs_web: bool,
-    ambiguous: bool,
+}
+
+/// PR-COMMON-ENVELOPE-001 (NFR-SEC-09): the user's words in `trusted`, anything from outside in
+/// `untrusted`. The fields go in this order: the runtime reuses the start that is always the same.
+#[derive(Serialize)]
+struct Envelope<'a> {
+    untrusted: [(); 0],
+    trusted: Trusted<'a>,
+}
+
+#[derive(Serialize)]
+struct Trusted<'a> {
+    system_facts: Facts,
+    user_message: Cow<'a, str>,
+}
+
+#[derive(Serialize)]
+struct Facts {
+    mode: &'static str,
 }
 
 /// The prompt without its front matter.
@@ -40,15 +57,27 @@ fn system_text() -> &'static str {
     PROMPT.splitn(3, "---").nth(2).unwrap_or(PROMPT).trim()
 }
 
-/// PR-COMMON-ENVELOPE-001 (NFR-SEC-09): the user's words in `trusted`, anything from outside in
-/// `untrusted`. This function sends nothing from outside.
+/// Of a long message the start and the end: on a processor alone, 600 characters take 10 s (D177).
+fn excerpt(message: &str) -> Cow<'_, str> {
+    let start = message.char_indices().nth(START_CHARS);
+    let end = message.char_indices().rev().nth(END_CHARS - 1);
+    match (start, end) {
+        (Some((start, _)), Some((end, _))) if start < end => {
+            format!("{} … {}", &message[..start], &message[end..]).into()
+        }
+        _ => message.into(),
+    }
+}
+
 fn envelope(user_message: &str) -> String {
-    let user_message: String = user_message.chars().take(MAX_MESSAGE_CHARS).collect();
-    json!({
-        "trusted": { "user_message": user_message, "system_facts": { "mode": "chat" } },
-        "untrusted": [],
-    })
-    .to_string()
+    let envelope = Envelope {
+        untrusted: [],
+        trusted: Trusted {
+            system_facts: Facts { mode: "chat" },
+            user_message: excerpt(user_message),
+        },
+    };
+    serde_json::to_string(&envelope).unwrap_or_default()
 }
 
 pub fn request(model: &str, user_message: &str) -> Value {
@@ -69,19 +98,16 @@ pub fn request(model: &str, user_message: &str) -> Value {
     })
 }
 
-/// The intent and how sure the model is.
-pub fn parse(content: &str) -> Result<(&'static str, f64), Reason> {
+pub fn parse(content: &str) -> Result<&'static str, Reason> {
     let content = content.trim();
     // An object only: serde would also read a struct from an array.
     if content.len() > MAX_ANSWER_BYTES || !content.starts_with('{') {
         return Err(Reason::OffSchema);
     }
     let answer: Answer = serde_json::from_str(content).map_err(|_| Reason::OffSchema)?;
-    let intent = INTENTS.into_iter().find(|known| *known == answer.intent);
-    let is_sound = answer.schema_version == "1" && (0.0..=1.0).contains(&answer.confidence);
-    match intent.filter(|_| is_sound) {
-        Some(_) if answer.abstain => Err(Reason::Abstain),
-        Some(intent) => Ok((intent, answer.confidence)),
-        None => Err(Reason::OffSchema),
+    if answer.intent == UNSURE {
+        return Err(Reason::Abstain);
     }
+    let known = INTENTS.into_iter().find(|known| *known == answer.intent);
+    known.ok_or(Reason::OffSchema)
 }

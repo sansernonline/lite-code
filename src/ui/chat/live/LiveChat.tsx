@@ -8,10 +8,13 @@ import { ChatView } from "../ChatView";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
-import { appChats, retryOf } from "./chat-store";
+import { appChats, keyOf, retryOf } from "./chat-store";
 import { liveMeter } from "./live-meter";
 import { liveMessage, threadView } from "./thread-view";
 import { useModels } from "./use-models";
+
+/** The chat on screen, which outlives the page: it is mounted again for every chat. */
+let shownKey: string | undefined;
 
 const STILL_ANSWERING = "กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน";
 
@@ -25,7 +28,7 @@ export function LiveChat(props: ChatPageProps) {
   const [notice, setNotice] = useState("");
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  const key = chatId ?? "new";
+  const key = keyOf(chatId);
   const draft = state.drafts[key] ?? "";
   const thread = chatId ? state.threads[chatId] : undefined;
   const threadLoad = chatId ? (thread?.load ?? "loading") : "ready";
@@ -63,6 +66,11 @@ export function LiveChat(props: ChatPageProps) {
 
   const noModel = models.missingNote ?? "ยังไม่มีโมเดลให้ส่ง — เพิ่มการเชื่อมต่อก่อน";
 
+  useEffect(() => {
+    shownKey = key;
+    return () => void (shownKey = undefined);
+  }, [key]);
+
   // The first send of a chat mounts the page again; typing goes on where it was.
   useEffect(() => {
     if (live) inputRef.current?.focus();
@@ -83,7 +91,7 @@ export function LiveChat(props: ChatPageProps) {
     models.remember(chatId);
     void chats.send({ chatId, text, route: models.choice.route, isResume }, (id) => {
       models.remember(id);
-      onOpenChat(id);
+      if (shownKey === key) onOpenChat(id);
     });
   };
 
@@ -160,7 +168,7 @@ export function LiveChat(props: ChatPageProps) {
         onModel: models.pick,
         permId,
         onPerm: (perm) => change(composer, perm),
-        notice: notice || thread?.notice || state.notice,
+        notice: notice || thread?.notice || state.notices[key] || "",
         onSend: () => send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
         isPreview: false,

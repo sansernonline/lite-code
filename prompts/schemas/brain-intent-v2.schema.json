@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intent"],
+  "properties": {
+    "intent": {
+      "type": "string",
+      "enum": [
+        "question",
+        "code_edit",
+        "file_task",
+        "web_research",
+        "data_analysis",
+        "writing",
+        "planning",
+        "chit_chat",
+        "other",
+        "unsure"
+      ]
+    }
+  }
+}

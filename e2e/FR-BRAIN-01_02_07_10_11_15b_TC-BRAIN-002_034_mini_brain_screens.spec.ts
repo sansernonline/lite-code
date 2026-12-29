@@ -5,7 +5,8 @@ const NOTICE =
   "สมองเล็กในเครื่องเริ่มไม่ได้ — ส่งข้อความโดยตรงให้แล้ว ตรวจว่าติดตั้งโมเดลในเครื่องแล้วที่หน้า “Mini Brain”";
 const SKIPPED = "สมองเล็กข้ามรอบนี้ — ส่งข้อความเดิมให้แล้ว ไม่มีอะไรถูกแก้";
 const KEY_NOTICE = "อ่านกุญแจของการเชื่อมต่อที่เลือกไว้ให้ Mini Brain ไม่ได้";
-const CLOUD_REFUSED = "เลือกไม่ได้: สมองเล็กต้องรันในเครื่องเท่านั้น — เลือกโมเดลที่มีป้าย “ในเครื่อง”";
+const CLOUD_REFUSED =
+  "เลือกไม่ได้: สมองเล็กต้องรันในเครื่องเท่านั้น — เลือกโมเดลที่มีป้าย “ในเครื่อง” หรือ “ส่งให้ตัวรันในเครื่องนี้”";
 
 async function open(page: Page, brain: FakeBrain = {}, models = ["llama3", "ministral-3:3b"]) {
   await fakeCore(page, { brain, models });
@@ -59,7 +60,7 @@ test("FR-BRAIN-02_TC-BRAIN-002_023_each_turn_has_one_mini_brain_step", async ({ 
     "ส่งให้ตัวรันในเครื่องนี้",
     "แก้โค้ด",
     "41 มิลลิวินาที",
-    "PR-BRAIN-INTENT-001 v1",
+    "PR-BRAIN-INTENT-001 v2",
   ])
     await expect(step(page)).toContainText(text);
   await expect(step(page)).not.toContainText(SKIPPED);

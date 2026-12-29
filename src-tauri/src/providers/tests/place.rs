@@ -1,11 +1,12 @@
-use super::{answer, request, Server};
+use super::{answer, request, wait_for, Server};
 use crate::providers::commands::relay_allowed;
 use crate::providers::local_only::{chat_is_local_only, model_places, Origin};
 use crate::providers::{Place, Providers, Request};
 use crate::store::tests::{MemoryStore, TempDir};
 use crate::store::{ConnectionRow, Store};
 use serde_json::{json, Value};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use tauri::ipc::InvokeResponseBody;
 
 const LOCAL: &str = "0198a000-0000-7000-8000-000000000001";
@@ -267,6 +268,32 @@ fn fr_conn_06_15d_75_nothing_goes_to_a_model_that_moved_since_the_user_was_told(
     assert_eq!(chats(&server), 0);
     assert_eq!(send(LOCAL, "mine", Some(Place::Elsewhere)), ANSWERED);
     assert_eq!(send(LOCAL, "llama3", Some(Place::Here)), ANSWERED);
+}
+
+#[test]
+fn fr_exec_16_15e_a_stop_while_the_place_is_asked_sends_nothing() {
+    let is_released = Arc::new(AtomicBool::new(false));
+    let released = is_released.clone();
+    let server = Server::route(move |asked, stream| {
+        if asked.starts_with("GET /api/tags ") {
+            wait_for(|| released.load(Ordering::SeqCst));
+        }
+        let tags = json!({ "models": [{ "name": "llama3", "model": "llama3" }] });
+        answer("200 OK", "", &tags.to_string())(stream);
+    });
+    let rig = Rig::new("place-stopped", &server.url, "ollama");
+
+    let sent = std::thread::scope(|scope| {
+        let body = r#"{"model":"llama3"}"#;
+        let sending = scope.spawn(|| rig.send(LOCAL, body, Some(&rig.turn), Some(Place::Here)));
+        wait_for(|| !server.requests().is_empty());
+        rig.providers.cancel("1");
+        is_released.store(true, Ordering::SeqCst);
+        sending.join().unwrap()
+    });
+
+    assert_eq!(sent, r#"{"kind":"cancelled","type":"error"}"#);
+    assert_eq!(chats(&server), 0);
 }
 
 #[test]

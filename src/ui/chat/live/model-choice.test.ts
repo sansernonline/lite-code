@@ -127,8 +127,14 @@ describe("FR-CONN-06_15d_a_model_that_ollama_runs_on_its_servers_in_a_chat", () 
 describe("FR-CTX-15_15d_77_a_chat_that_came_without_its_model", () => {
   const openai = modelChoices([cloud], { c: runsElsewhere("gpt-5") });
 
-  it("goes on with the only model of that name when no local connection could have written it", () => {
-    const isLastLocal = isWrittenHere(null, false);
+  it("15e_84_asks_when_the_price_is_unknown_the_local_connection_may_have_been_removed", () => {
+    const isLastLocal = isWrittenHere(null);
+
+    expect(chooseModel(openai, { lastLabel: "gpt-5", isLastLocal })).toEqual({ choice: undefined, missing: "gpt-5" });
+  });
+
+  it("goes on with the only model of that name when the answer had a price", () => {
+    const isLastLocal = isWrittenHere(12);
 
     expect(chooseModel(openai, { lastLabel: "gpt-5", isLastLocal }).choice?.route.model).toBe("gpt-5");
   });
@@ -140,12 +146,8 @@ describe("FR-CTX-15_15d_77_a_chat_that_came_without_its_model", () => {
     expect(chooseModel(two, { lastLabel: "gpt-5", isLastLocal: false }).choice).toBeUndefined();
   });
 
-  it.each([
-    [0, false, undefined],
-    [null, true, undefined],
-    [undefined, false, undefined],
-  ])("does not guess from a cost of %s (a local connection: %s)", (cost, hasLocal, isHere) => {
-    expect(isWrittenHere(cost, hasLocal)).toBe(isHere);
+  it.each([0, null, undefined])("does not guess from a cost of %s", (cost) => {
+    expect(isWrittenHere(cost)).toBeUndefined();
   });
 
   it("asks to confirm a model that is there and only says unavailable of one that is not", () => {

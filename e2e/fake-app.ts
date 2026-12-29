@@ -62,6 +62,8 @@ export async function fakeCore(page: Page, options: Options = {}) {
         fail: {} as Record<string, string>,
         /** Commands that never answer. */
         silent: [] as string[],
+        /** Commands that wait for `__release()`. */
+        held: [] as string[],
         pieces: ["สวัสดีจากโมเดลจริง"],
         models: ["llama3"],
         remote: [] as string[],
@@ -84,6 +86,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
         if (!commandArgs[command] || unknown.length) throw new Error(`${command}: unknown ${unknown.join(", ")}`);
         if (config.fail[command]) throw config.fail[command];
         if (config.silent.includes(command)) return new Promise(() => {});
+        if (config.held.includes(command)) await new Promise((done) => Object.assign(window, { __release: done }));
         const db = load();
         const save = () => localStorage.setItem("fake.db", JSON.stringify(db));
         const row = (id: string, role: string, extra: object) => ({
@@ -162,12 +165,12 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 model: isSent ? (state.config.model ?? "ministral-3:3b") : null,
                 isOnDevice: isSent,
                 intent: reason ? null : "code_edit",
-                intentConfidence: reason ? null : 0.9,
+                intentConfidence: null,
                 fallback: reason ? "error" : "none",
                 reason,
                 isSchemaValid: reason !== "off_schema",
                 durationMs: 41,
-                promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v1" : null },
+                promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v2" : null },
                 notRun: ["rewrite", "route", "skill", "context", "risk"],
               };
               const isTrouble =

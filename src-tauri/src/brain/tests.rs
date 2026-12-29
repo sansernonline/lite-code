@@ -9,7 +9,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const GOOD: &str = r#"{"schema_version":"1","abstain":false,"intent":"code_edit","confidence":0.9,"needs_files":true,"needs_web":false,"ambiguous":false}"#;
+const GOOD: &str = r#"{"intent":"code_edit"}"#;
+const V1: &str = r#"{"schema_version":"1","abstain":false,"intent":"code_edit","confidence":0.9,"needs_files":true,"needs_web":false,"ambiguous":false}"#;
 const ID: &str = "0198a000-0000-7000-8000-000000000001";
 const MODEL: &str = "ministral-3:3b";
 const OTHER: &str = "0198a000-0000-7000-8000-000000000003";
@@ -250,7 +251,7 @@ fn fr_brain_01_a_turn_is_classified_by_the_local_model_and_stored() {
     assert_eq!(made.intent.as_deref(), Some("code_edit"));
     assert_eq!(made.model.as_deref(), Some(MODEL));
     assert!(made.is_on_device);
-    assert_eq!(made.prompt_versions["intent"], "PR-BRAIN-INTENT-001 v1");
+    assert_eq!(made.prompt_versions["intent"], "PR-BRAIN-INTENT-001 v2");
     assert_eq!(
         made.not_run,
         ["rewrite", "route", "skill", "context", "risk"]
@@ -265,10 +266,67 @@ fn fr_brain_01_a_turn_is_classified_by_the_local_model_and_stored() {
     assert_eq!(sent["stream"], false);
     assert_eq!(sent["ttl"], 300);
     assert_eq!(sent["response_format"]["type"], "json_schema");
-    let user: Value =
-        serde_json::from_str(sent["messages"][1]["content"].as_str().unwrap()).unwrap();
+    let user = sent_user(chat);
     assert_eq!(user["trusted"]["user_message"], "แก้บั๊กหน้าล็อกอิน");
     assert_eq!(user["untrusted"], json!([]));
+}
+
+/// The envelope in a chat request.
+fn sent_user(chat: &str) -> Value {
+    let sent: Value = serde_json::from_str(chat.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    serde_json::from_str(sent["messages"][1]["content"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn nfr_perf_06_15e_everything_fixed_goes_before_the_message() {
+    let body = intent::request(MODEL, "แก้บั๊ก");
+
+    let user = body["messages"][1]["content"].as_str().unwrap();
+    assert_eq!(
+        user,
+        r#"{"untrusted":[],"trusted":{"system_facts":{"mode":"chat"},"user_message":"แก้บั๊ก"}}"#
+    );
+}
+
+#[test]
+fn nfr_perf_06_15e_of_a_long_message_the_start_and_the_end_are_read() {
+    let long: String = "ที่นี่😀กำ".chars().cycle().take(10_000).collect();
+    let all: Vec<char> = long.chars().collect();
+    let cut = |from: usize, to: usize| all[from..to].iter().collect::<String>();
+    let server = endpoint(GOOD);
+    let rig = Rig::new("brain-long", &server.url);
+
+    for text in [long.clone(), cut(0, 301), cut(0, 300)] {
+        rig.ask(&text);
+    }
+
+    let requests = server.requests();
+    let chats = requests.iter().filter(|r| r.starts_with(CHAT));
+    let read: Vec<Value> = chats
+        .map(|chat| sent_user(chat)["trusted"]["user_message"].clone())
+        .collect();
+    let expected = [
+        format!("{} … {}", cut(0, 200), cut(9_900, 10_000)),
+        format!("{} … {}", cut(0, 200), cut(201, 301)),
+        cut(0, 300),
+    ];
+    assert_eq!(read, expected);
+}
+
+#[test]
+fn fr_brain_10_15e_no_confidence_is_made_up() {
+    let server = endpoint(GOOD);
+    let rig = Rig::new("brain-no-confidence", &server.url);
+
+    let outcome = rig.ask("hi");
+
+    let made = decision(&outcome);
+    let stored = view(&rig.store, &made.turn_id).unwrap().unwrap();
+    assert_eq!(outcome.state, State::Ran);
+    assert_eq!(
+        (made.intent_confidence, stored.intent_confidence),
+        (None, None)
+    );
 }
 
 #[test]
@@ -295,12 +353,13 @@ fn fr_brain_04_tc_brain_005_tc_brain_032_an_answer_off_the_schema_is_not_used() 
     let extra = |field: &str| GOOD.replacen('{', &format!("{{{field},"), 1);
     let cases = [
         "sure, it is a code edit".to_string(),
+        format!("Here it is: {GOOD}"),
+        format!("{GOOD} as you asked"),
+        V1.to_string(),
         GOOD.replace("code_edit", "refactor"),
-        GOOD.replace("0.9", "1.5"),
-        GOOD.replace(r#""schema_version":"1""#, r#""schema_version":"2""#),
-        r#"["1",false,"code_edit",0.9,true,false,false]"#.to_string(),
+        r#"["code_edit"]"#.to_string(),
         GOOD.replace(r#""code_edit""#, r#"{"code_edit":null}"#),
-        GOOD.replace(r#","ambiguous":false"#, ""),
+        "{}".to_string(),
         // CON-09: nothing about permission or risk can come in.
         extra(r#""risk":"low""#),
         extra(r#""approved":true"#),
@@ -329,7 +388,7 @@ fn fr_brain_04_tc_brain_005_tc_brain_032_an_answer_off_the_schema_is_not_used() 
                 "isSchemaValid": false,
                 "durationMs": stored.duration_ms,
                 "promptVersions": {
-                    "intent": "PR-BRAIN-INTENT-001 v1",
+                    "intent": "PR-BRAIN-INTENT-001 v2",
                     "rewrite": null, "route": null, "skill": null, "context": null, "risk": null,
                 },
                 "notRun": ["rewrite", "route", "skill", "context", "risk"],
@@ -745,7 +804,7 @@ fn fr_brain_09_an_outage_is_told_again_after_the_system_was_switched_off() {
 
 #[test]
 fn fr_brain_09_abstaining_is_an_answer_not_an_outage() {
-    let server = endpoint(&GOOD.replace(r#""abstain":false"#, r#""abstain":true"#));
+    let server = endpoint(r#"{"intent":"unsure"}"#);
     let rig = Rig::new("brain-abstain", &server.url);
 
     let outcome = rig.ask("hi");
@@ -778,6 +837,47 @@ fn fr_brain_09_d171_a_timeout_is_told_only_from_the_second_in_a_row() {
     let cold = [ask(100), ask(5000), ask(100), ask(100), ask(100)];
 
     assert_eq!(cold, [false, false, false, true, false]);
+}
+
+#[test]
+fn fr_brain_09_15e_a_timeout_from_before_the_model_was_unloaded_does_not_count() {
+    let server = Fake {
+        chat_delay: Duration::from_millis(1500),
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("brain-old-timeout", &server.url);
+    rig.set(json!({ "timeoutMs": 300, "idleUnloadMin": 2 }))
+        .unwrap();
+    let is_told_after = |secs: u64| {
+        let ended = tokio::time::Instant::now().checked_sub(Duration::from_secs(secs));
+        rig.brain.health.lock().unwrap().timed_out_at = ended;
+        rig.ask("hi").is_notice_due
+    };
+
+    let told = [is_told_after(121), is_told_after(100)];
+
+    assert_eq!(told, [false, true]);
+}
+
+#[test]
+fn fr_brain_08_15e_the_model_is_checked_again_only_after_two_timeouts_in_a_row() {
+    let server = Fake {
+        chat_delay: Duration::from_millis(2000),
+        ..Fake::ollama()
+    }
+    .serve();
+    let rig = Rig::bare("brain-check-kept");
+    rig.connect(&format!("{}/v1", server.url), "on_device", "ollama");
+    rig.set(json!({ "connectionId": ID, "model": MODEL, "timeoutMs": 600 }))
+        .unwrap();
+
+    let checks = [(); 3].map(|_| {
+        assert_eq!(decision(&rig.ask("hi")).fallback, "timeout");
+        asked(&server, "GET /api/tags ")
+    });
+
+    assert_eq!(checks, [1, 1, 2]);
 }
 
 #[test]
@@ -1126,10 +1226,30 @@ fn fr_brain_11_a_connection_that_hangs_after_it_worked_is_left_for_the_next_one(
 
     let before = rig.ask("hi").state;
     is_hung.store(true, Ordering::SeqCst);
-    let after = [(); 3].map(|_| rig.ask("hi").state);
+    let after = [(); 4].map(|_| rig.ask("hi").state);
 
     assert_eq!(before, State::Ran);
-    assert_eq!(after, [State::Skipped, State::Skipped, State::Ran]);
+    // One more lost turn than before 15e: the first timeout no longer asks for a new check, so the
+    // check that finds it hung is the third turn's.
+    use State::{Ran, Skipped};
+    assert_eq!(after, [Skipped, Skipped, Skipped, Ran]);
+}
+
+#[test]
+fn fr_brain_11_15e_two_connections_that_are_only_slow_are_not_swapped() {
+    let slow = Fake {
+        chat_delay: Duration::from_millis(1500),
+        ..Fake::default()
+    };
+    let (first, second) = (slow.clone().serve(), slow.serve());
+    let rig = two("brain-both-slow", &first.url, &second.url);
+    rig.set(json!({ "timeoutMs": 600 })).unwrap();
+
+    for _ in 0..4 {
+        assert_eq!(decision(&rig.ask("hi")).fallback, "timeout");
+    }
+
+    assert_eq!((asked(&first, CHAT), asked(&second, CHAT)), (4, 0));
 }
 
 #[test]
@@ -1450,15 +1570,14 @@ fn fr_brain_11_15d_the_runtime_says_which_listed_models_are_local() {
 fn fr_brain_11_15d_78_a_hung_runtime_does_not_take_the_time_of_another() {
     let hung = Server::route(|_, _| std::thread::sleep(LIST_LIMIT + Duration::from_secs(1)));
     let good = Fake::ollama().serve();
-    // The connections are asked in no fixed order, so more than one of them hangs.
+    // They are asked in the order they were added, so the good one is asked between two that hang.
     let rig = Rig::bare("brain-models-hung");
-    rig.connect(&format!("{}/v1", good.url), "on_device", "ollama");
     let others = [
         "0198a000-0000-7000-8000-0000000000a1",
         "0198a000-0000-7000-8000-0000000000a2",
     ];
-    for id in others {
-        rig.add(id, id, &format!("{}/v1", hung.url), "on_device", "ollama");
+    for (id, server) in [(others[0], &hung), (ID, &good), (others[1], &hung)] {
+        rig.add(id, id, &format!("{}/v1", server.url), "on_device", "ollama");
     }
     let listed = [others[0], ID, others[1]].map(|id| ListedModel {
         connection_id: id.into(),
@@ -1570,4 +1689,76 @@ fn fr_brain_11_the_screen_is_told_which_connections_nobody_confirmed() {
 
     assert!(confirmed.unwrap());
     assert_eq!(shown(), json!([]));
+}
+
+/// The real step against a real model (TC-NFR-046, TC-NFR-029), every tenth answer off the schema:
+/// `LITE_CODE_OLLAMA_URL=http://localhost:11434 LITE_CODE_BRAIN_MODEL=ministral-3:3b \
+///  cargo test tc_nfr_046 -- --ignored --nocapture`
+#[test]
+#[ignore = "needs a running Ollama"]
+fn nfr_perf_06_tc_nfr_046_tc_nfr_029_a_hundred_long_messages_with_a_real_model() {
+    let url = std::env::var("LITE_CODE_OLLAMA_URL").expect("set LITE_CODE_OLLAMA_URL");
+    let model = std::env::var("LITE_CODE_BRAIN_MODEL").unwrap_or(MODEL.into());
+    let stand_in = Fake {
+        content: V1.into(),
+        models: vec![model.clone().leak()],
+        ..Fake::ollama()
+    }
+    .serve();
+    let rig = Rig::bare("brain-live");
+    let real = format!("{}/v1", url.trim_end_matches('/'));
+    rig.connect(&real, "on_device", "ollama");
+    rig.add(
+        OTHER,
+        "stand-in",
+        &format!("{}/v1", stand_in.url),
+        "on_device",
+        "ollama",
+    );
+    let wait = Duration::from_millis(settings(&rig.store).unwrap().timeout_ms);
+    let message: String = "ช่วยแก้บั๊กหน้าล็อกอินให้หน่อย "
+        .chars()
+        .cycle()
+        .take(10_000)
+        .collect();
+
+    let steps: Vec<(Duration, String)> = (0..100)
+        .map(|at| {
+            let id = if at % 10 == 9 { OTHER } else { ID };
+            rig.set(json!({ "connectionId": id, "model": model }))
+                .unwrap();
+            let turn = rig.turn(&message);
+            let started = Instant::now();
+            let (outcome, hold) = rig.run_turn(&turn, false);
+            let took = started.elapsed();
+            // As the app does after the step: it also loads a model that was not in memory yet.
+            if let Some(hold) = hold {
+                tauri::async_runtime::block_on(hold.send(&rig.brain));
+            }
+            let made = decision(&outcome);
+            let end = made.reason.clone().or(made.intent.clone());
+            (took, end.unwrap())
+        })
+        .collect();
+
+    let mut times: Vec<Duration> = steps.iter().map(|(took, _)| *took).collect();
+    times.sort();
+    let skipped = steps
+        .iter()
+        .filter(|(_, end)| !INTENTS.contains(&end.as_str()));
+    println!(
+        "{model}: median {:?}, p95 {:?}, longest {:?}, skipped {} of 100",
+        times[49],
+        times[94],
+        times[99],
+        skipped.count()
+    );
+    let mut ends = std::collections::BTreeMap::new();
+    for (_, end) in &steps {
+        *ends.entry(end.as_str()).or_insert(0) += 1;
+    }
+    println!("{ends:?}");
+    assert!(times[99] <= wait + Duration::from_millis(100));
+    let marked = steps.iter().skip(9).step_by(10);
+    assert_eq!(marked.filter(|(_, end)| end == "off_schema").count(), 10);
 }

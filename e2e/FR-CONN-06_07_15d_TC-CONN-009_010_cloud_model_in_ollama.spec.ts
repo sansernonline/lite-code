@@ -97,7 +97,7 @@ test("FR-BRAIN-11_15d_78_a_runtime_that_stopped_after_its_list_was_read_can_be_a
   await start(page, { models: ["llama3"], brain: {} });
   await configure(page, { unplaced: ["llama3"] });
   await openBrain(page);
-  await expect(page.getByText("อ่านไม่ได้ว่าโมเดลรันที่ไหน")).toBeVisible();
+  await expect(page.getByText("ยืนยันไม่ได้ว่าโมเดลรันในเครื่อง — เปิดหรืออัปเดต Ollama หรือ LM Studio")).toBeVisible();
   await configure(page, { unplaced: [] });
 
   await page.getByRole("button", { name: "ลองอีกครั้ง" }).click();
@@ -131,6 +131,23 @@ test("FR-CTX-15_15d_77_a_chat_without_its_model_asks_to_confirm_it", async ({ pa
   await rail(page).getByRole("button", { name: "แชตเก่า" }).click();
 
   await expect(page.getByText(`แชตนี้เคยใช้ ${CLOUD} — เลือกอีกครั้งที่ปุ่มโมเดลเพื่อยืนยันปลายทาง`)).toBeVisible();
+});
+
+test("FR-CTX-15_15e_84_a_chat_does_not_move_to_the_cloud_after_its_local_connection_is_gone", async ({ page }) => {
+  await start(page, { models: ["qwen"], unplaced: ["qwen"] });
+  await ask(page, "qwen", "แชตเก่า");
+  await expect(thread(page)).toContainText("ไม่ทราบราคา");
+  await page.evaluate(() => {
+    ["ui.model", "ui.chatModels"].forEach((key) => localStorage.removeItem(key));
+    const db = JSON.parse(localStorage.getItem("fake.db")!);
+    db.connections[0].dataRoute = "third_party";
+    localStorage.setItem("fake.db", JSON.stringify(db));
+  });
+  await page.reload();
+
+  await rail(page).getByRole("button", { name: "แชตเก่า" }).click();
+
+  await expect(page.getByText("แชตนี้เคยใช้ qwen — เลือกอีกครั้งที่ปุ่มโมเดลเพื่อยืนยันปลายทาง")).toBeVisible();
 });
 
 test("FR-CONN-06_15d_76_a_model_of_lm_studio_is_said_to_be_handed_to_the_runtime", async ({ page }) => {

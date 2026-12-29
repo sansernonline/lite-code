@@ -5,7 +5,7 @@ import { runTurn, type ChatRoute } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
 import { tauriObs } from "../../../core/obs/store";
 import { tauriClient, type TauriCore } from "../../../core/providers/connections/tauri-client";
-import { askPlaces } from "../../../core/providers/connections/place";
+import { askPlaces, isLocalPlace } from "../../../core/providers/connections/place";
 import { placeLabel } from "../../../core/providers/connections/view";
 import { gateRoute } from "../../../core/providers/registry/local-only";
 import { callsOf, type CallView } from "../../../core/tools/calls";
@@ -42,10 +42,10 @@ export interface ChatsState {
   unsaved: Unsaved[];
   list: { load: "loading" | "ready" | "failed"; items: Conversation[] };
   threads: Record<string, Thread>;
-  /** Unsent text by chat id (`new` for the one not created yet). */
+  /** Unsent text, by `keyOf` the chat. */
   drafts: Record<string, string>;
-  /** Why the last send did not happen. */
-  notice: string;
+  /** Why the last send of a chat did not happen, by `keyOf` the chat. */
+  notices: Record<string, string>;
 }
 
 export interface SendInput {
@@ -63,8 +63,14 @@ const NOT_SENT_TYPED = `${NOT_SENT} ข้อความยังอยู่�
 const NOT_STARTED = "บันทึกลงเครื่องไม่สำเร็จ จึงยังไม่ได้ส่งให้โมเดล — ลองใหม่";
 const PLACE_UNKNOWN =
   "ยืนยันไม่ได้แล้วว่าโมเดลนี้รันในเครื่อง จึงยังไม่ได้ส่ง — ตรวจว่าตัวรันโมเดลเปิดอยู่ แล้วลองอีกครั้ง";
+const PLACE_LOST =
+  "ยืนยันไม่ได้ว่าตอนนี้โมเดลนี้รันที่ไหน จึงยังไม่ได้ส่ง — ตรวจว่าตัวรันโมเดลเปิดอยู่ แล้วลองอีกครั้ง";
 const placeMoved = (label: string) =>
   `โมเดลนี้ไม่ได้รันที่เดิมแล้ว ตอนนี้: ${label} จึงยังไม่ได้ส่ง — ส่งอีกครั้งถ้ายอมรับ หรือเลือกโมเดลอื่น`;
+const placeFound = (label: string) =>
+  `ตอนนี้ทราบแล้วว่าโมเดลนี้รันที่: ${label} ข้อความยังไม่ได้ส่ง — ส่งอีกครั้งถ้ายอมรับ หรือเลือกโมเดลอื่น`;
+const STOPPED = "หยุดแล้ว ข้อความนี้ยังไม่ได้ส่ง";
+const CHECKING_OTHER = "กำลังตรวจโมเดลของอีกข้อความ ข้อความนี้จึงยังไม่ได้ส่ง — รอสักครู่แล้วส่งอีกครั้ง";
 const LOCAL_ONLY_NOT_READ = "อ่านไม่ได้ว่าแชตนี้ให้ใช้เฉพาะโมเดลในเครื่องหรือไม่ จึงยังไม่ได้ส่ง — ลองอีกครั้ง";
 const NOT_READ = "บันทึกคำตอบแล้ว แต่อ่านจากเครื่องกลับมาไม่ได้ — เปิดแชตนี้อีกครั้ง";
 const IMPORTING = "กำลังนำเข้าข้อมูล — รอให้เสร็จก่อนส่ง";
@@ -76,6 +82,8 @@ const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้�
 const TITLE_CHARS = 80;
 const EMPTY: Thread = { load: "ready", rows: [], live: null, notice: "" };
 
+/** `new` for the chat not created yet. */
+export const keyOf = (chatId: string | null) => chatId ?? "new";
 const titleOf = (text: string) => [...text.split("\n")[0]].slice(0, TITLE_CHARS).join("");
 const row = (patch: Pick<StoredMessage, "id" | "role" | "contentJson"> & Partial<StoredMessage>): StoredMessage => ({
   origin: patch.role === "user" ? "user" : "model",
@@ -128,7 +136,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     list: { load: "loading", items: [] },
     threads: {},
     drafts: {},
-    notice: "",
+    notices: {},
     unsaved: [],
   });
   const history = tauriHistory(core.invoke);
@@ -144,7 +152,8 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   };
   const running = new Map<string, AbortController>();
   const sends = new Set<Promise<void>>();
-  let isStarting = false;
+  /** The message whose model is being asked about, until its question is stored. */
+  let starting: { input: SendInput; controller: AbortController } | undefined;
   let isPaused = false;
   const saving = new Map<string, Promise<void>>();
   /** A chat created for a message that then could not be stored; the next try uses it. */
@@ -152,8 +161,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
 
   const setThread = (id: string, patch: Partial<Thread>) =>
     store.set((s) => ({ threads: { ...s.threads, [id]: { ...(s.threads[id] ?? EMPTY), ...patch } } }));
+  const setNotice = (key: string, notice: string) => store.set((s) => ({ notices: { ...s.notices, [key]: notice } }));
   const setDraft = (key: string, text: string) =>
-    store.set((s) => ({ drafts: { ...s.drafts, [key]: text }, notice: "" }));
+    store.set((s) => ({ drafts: { ...s.drafts, [key]: text }, notices: { ...s.notices, [key]: "" } }));
 
   async function loadList() {
     try {
@@ -197,7 +207,9 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const [now] = await askPlaces(core.invoke, connection, [model], appLog);
     if (now === place) return null;
     reread(connection.id);
-    return now === "unknown" ? PLACE_UNKNOWN : placeMoved(placeLabel(connection, now));
+    if (now === "unknown") return isLocalPlace(place) ? PLACE_UNKNOWN : PLACE_LOST;
+    const say = place === "unknown" ? placeFound : placeMoved;
+    return say(placeLabel(connection, now));
   }
 
   /** FR-CONN-07: why this model may not be sent to from this chat; `null` when it may. */
@@ -214,31 +226,48 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   }
 
   /** Stores the question first; `null` when nothing may be sent. */
-  async function begin({ chatId, text }: SendInput) {
+  async function begin({ chatId, text }: SendInput, signal: AbortSignal) {
     try {
       const id = chatId ?? (emptyId ??= await history.create(titleOf(text)));
+      if (signal.aborted) {
+        setNotice(keyOf(chatId), STOPPED);
+        return null;
+      }
       const turn = await history.beginTurn(id, [{ type: "text", text }]);
       if (!chatId) emptyId = undefined;
       return { id, ...turn };
     } catch (error) {
       appLog.error("message not stored", { code: String(error) });
-      const isTyped = store.get().drafts[chatId ?? "new"]?.trim() === text;
-      store.set({ notice: isTyped ? NOT_SENT_TYPED : NOT_SENT });
+      const isTyped = store.get().drafts[keyOf(chatId)]?.trim() === text;
+      setNotice(keyOf(chatId), isTyped ? NOT_SENT_TYPED : NOT_SENT);
       return null;
     }
+  }
+
+  /** `null` when nothing may be sent, which the user is told. */
+  async function start(input: SendInput, { signal }: AbortController) {
+    // A runtime that hangs keeps the check waiting for seconds; a stop does not wait for it.
+    const stopped = new Promise<string>((done) => signal.addEventListener("abort", () => done(STOPPED)));
+    const notice = await Promise.race([refusalOf(input), stopped]);
+    // Also takes away the refusal of the try before.
+    setNotice(keyOf(input.chatId), notice ?? "");
+    return notice ? null : begin(input, signal);
   }
 
   async function deliver(input: SendInput, onCreated: (id: string) => void) {
     const { chatId, route, isResume, isDirect } = input;
     const before = chatId ? store.get().threads[chatId] : EMPTY;
-    if (isStarting || before?.load !== "ready" || before.live) return;
-    isStarting = true;
+    if (before?.load !== "ready" || before.live) return;
+    if (starting) {
+      const isSecondPress = starting.input.chatId === chatId && starting.input.text === input.text;
+      if (!isSecondPress) setNotice(keyOf(chatId), CHECKING_OTHER);
+      return;
+    }
+    const controller = new AbortController();
+    starting = { input, controller };
     const text = isResume ? RESUME_TEXT : input.text.trim();
-    const refusal = await refusalOf(input);
-    // Also takes away the refusal of the try before.
-    store.set({ notice: refusal ?? "" });
-    const turn = refusal ? null : await begin({ ...input, text });
-    isStarting = false;
+    const turn = await start({ ...input, text }, controller);
+    starting = undefined;
     if (!turn) return;
 
     const { id, turnId, messageId } = turn;
@@ -246,14 +275,12 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const at = isResume ? cutAt(before.rows) : -1;
     const cut = before.rows[at];
     const earlier = cut ? before.rows.slice(0, at) : before.rows;
-    const controller = new AbortController();
     running.set(id, controller);
-    if (isPaused) controller.abort();
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
-    const isRaw = !isResume && brain.takeRaw(chatId ?? "new");
+    const isRaw = !isResume && brain.takeRaw(keyOf(chatId));
     setThread(id, { load: "ready", rows: [...before.rows, question], live, notice: "" });
     // Whatever was typed while the question was being stored stays.
-    const key = chatId ?? "new";
+    const key = keyOf(chatId);
     if (!isResume && store.get().drafts[key]?.trim() === text) setDraft(key, "");
     if (!chatId) onCreated(id);
     void loadList();
@@ -294,7 +321,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
 
   function send(input: SendInput, onCreated: (id: string) => void) {
     if (isPaused) {
-      store.set({ notice: IMPORTING });
+      setNotice(keyOf(input.chatId), IMPORTING);
       return Promise.resolve();
     }
     const sending = deliver(input, onCreated);
@@ -346,7 +373,10 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
     const startedAt = store.get().threads[id]?.live?.startedAt ?? 0;
     if (now - startedAt >= STOP_GUARD_MS) running.get(id)?.abort();
   };
-  const stopAll = () => running.forEach((controller) => controller.abort());
+  const stopAll = () => {
+    starting?.controller.abort();
+    running.forEach((controller) => controller.abort());
+  };
   /** "หยุดทุกงาน": the core stops what it holds too, and writes it to the audit log. */
   const stopEverything = () => {
     stopAll();
@@ -364,7 +394,7 @@ export function createChats(core: TauriCore, reread: (connectionId: string) => v
   };
   const resume = () => {
     isPaused = false;
-    store.set({ notice: "" });
+    store.set({ notices: {} });
   };
   /** After an import: everything on screen may be stale. Returns the chats that are there now. */
   const reload = async () => {

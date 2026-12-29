@@ -5,7 +5,7 @@ use crate::keychain::SecretStore;
 use crate::providers::{is_on_this_machine, Place, LIST_LIMIT};
 use crate::store::Store;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
@@ -66,12 +66,11 @@ pub async fn local_models(
     models: Vec<ListedModel>,
 ) -> Result<Vec<Model>, String> {
     let rows = locked(store).connections().map_err(db_failed)?;
-    let mut here: HashSet<String> = rows
+    let here = rows
         .into_iter()
         .filter(is_on_this_machine)
         .map(|row| row.id)
-        .collect();
-    here.retain(|id| models.iter().any(|m| m.connection_id == *id));
+        .filter(|id| models.iter().any(|m| m.connection_id == *id));
     let mut listings = HashMap::new();
     for id in here {
         // A runtime that hangs takes only its own time (78).

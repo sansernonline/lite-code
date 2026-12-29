@@ -19,12 +19,11 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
   const answered = [...(rows ?? [])].reverse().find((m) => m.role === "assistant" && m.modelLabel);
   const own = chatId ? memory.of(chatId) : undefined;
   const picked = memory.last();
-  const hasLocalConnection = state.items.some((c) => c.dataRoute === "on_device");
   const known = {
     own,
     picked,
     lastLabel: answered?.modelLabel ?? undefined,
-    isLastLocal: isWrittenHere(answered?.usage?.costUsdMicros, hasLocalConnection),
+    isLastLocal: isWrittenHere(answered?.usage?.costUsdMicros),
   };
   const { choice, missing } = chooseModel(choices, known);
   const connectionId = choice?.route.connection.id ?? (own ?? picked)?.id.split("\n")[0];

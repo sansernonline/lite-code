@@ -65,7 +65,7 @@ describe("FR-CTX-15_13b_the_chat_is_stored_as_it_happens", () => {
 
     expect(fake.named("provider_request")).toHaveLength(0);
     expect(chats.store.get().drafts.new).toBe("สำคัญ");
-    expect(chats.store.get().notice).toContain("ยังไม่ได้ส่ง");
+    expect(chats.store.get().notices.new).toContain("ยังไม่ได้ส่ง");
   });
 
   it("keeps the part that arrived when the stream breaks, and offers to continue it", async () => {

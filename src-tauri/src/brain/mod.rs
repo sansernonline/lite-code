@@ -44,6 +44,16 @@ struct Health {
 }
 
 impl Health {
+    /// The runtime has unloaded the model since, so this turn waits for a load of its own (D171).
+    fn forget_old_timeout(&mut self, started: Instant, idle: Duration) {
+        self.timed_out_at = self.timed_out_at.filter(|ended| started < *ended + idle);
+    }
+
+    /// D171: of a turn that began after another had timed out.
+    fn is_second_timeout(&self, started: Instant, reason: Option<Reason>) -> bool {
+        reason == Some(Reason::Timeout) && self.timed_out_at.is_some_and(|ended| started >= ended)
+    }
+
     /// `true` when this is the turn to tell the user: the first of an outage. `started` is when the
     /// turn began.
     fn after(&mut self, started: Instant, reason: Option<Reason>, is_key_unreadable: bool) -> bool {
@@ -58,7 +68,7 @@ impl Health {
             // D171: one timeout is a model still loading, and turns that ran beside it waited for
             // the same load.
             Some(Reason::Timeout) => {
-                let is_second = self.timed_out_at.is_some_and(|ended| started >= ended);
+                let is_second = self.is_second_timeout(started, reason);
                 if self.timed_out_at.is_none() || is_second {
                     self.timed_out_at = Some(Instant::now());
                 }
@@ -353,8 +363,9 @@ pub async fn run(
     let found = found.ok();
     let decision = BrainDecision {
         turn_id: turn_id.into(),
-        intent: found.map(|(intent, _)| intent.to_string()),
-        intent_confidence: found.map(|(_, confidence)| confidence),
+        intent: found.map(String::from),
+        // The prompt does not ask for one.
+        intent_confidence: None,
         original_text: turn.text,
         duration_ms: started.elapsed().as_millis() as i64,
         is_schema_valid: reason != Some(Reason::OffSchema),
@@ -372,7 +383,16 @@ pub async fn run(
     let chosen = config.connection_id.as_deref();
     let is_key_unreadable = reason == Some(Reason::NoConnection)
         && chosen.is_some_and(|id| is_key_unreadable(store, secrets, id));
-    let is_notice_due = locked(&brain.health).after(started, reason, is_key_unreadable);
+    let (is_second_timeout, is_notice_due) = {
+        let mut health = locked(&brain.health);
+        health.forget_old_timeout(started, Duration::from_secs(config.idle_unload_min * 60));
+        let is_second = health.is_second_timeout(started, reason);
+        (is_second, health.after(started, reason, is_key_unreadable))
+    };
+    // One timeout is a model still loading: the next turn does not pay for the check again.
+    if is_second_timeout {
+        locked(&brain.checked).clear();
+    }
     let saved = {
         let store = locked(store);
         record_usage(&store, &turn.conversation_id, &asked, &decision);
@@ -395,7 +415,7 @@ async fn ask(
     text: &str,
     call: &Call<'_>,
     asked: &mut Asked,
-) -> Result<(&'static str, f64), Reason> {
+) -> Result<&'static str, Reason> {
     let found = match pick(brain, store, secrets, config, call).await {
         Ok(found) => asked.pick.insert(found),
         Err((reason, refused)) => {
@@ -416,12 +436,9 @@ async fn ask(
     let sent = call
         .json(target, "/chat/completions", Some(&body), MAX_ANSWER_BODY)
         .await;
-    match sent {
+    if let Err(Reason::Unreachable | Reason::HttpStatus) = sent {
         // The next turn looks again.
-        Err(Reason::Unreachable | Reason::HttpStatus) => brain.forget(),
-        // A model still loading, or a runtime that is gone: the next turn's check tells.
-        Err(Reason::Timeout) => locked(&brain.checked).clear(),
-        _ => {}
+        brain.forget();
     }
     let response = asked.response.insert(sent?);
     let content = response["choices"][0]["message"]["content"].as_str();
