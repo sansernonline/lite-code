@@ -10,3 +10,7 @@
   fixed Thai headings, which `src/core/plan/plan.ts` reads; an answer without them is shown as an ordinary one.
 - 2026-12-29 · PR-PLAN-RUN-001 v1 (draft): the round after "ดำเนินการต่อ". The plan itself goes along as the
   model's own message, never in this text. Both are sent as the system text and are not stored in the chat.
+- 2026-12-30 · PR-MEM-SESSION-001 v1 (draft), from docs/PROMPT-LIBRARY.md 3.7, cut down for a small model: it
+  only points at words of the user's message, as `goal`, `constraint`, `open_task` or `decision`. Code checks
+  that the words are there, leaves out what is sensitive and finds the file paths itself. No operations on
+  existing items: a new goal takes the place of Mini Brain's last one, and finished work stays until deleted.

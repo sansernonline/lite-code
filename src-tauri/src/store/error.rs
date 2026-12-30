@@ -21,6 +21,11 @@ pub enum StoreError {
     KeyMismatch,
     AppendOnly,
     InvalidRecord,
+    /// The item changed, or went, since it was read.
+    MemoryConflict,
+    /// Keys live in the OS keychain only.
+    MemoryKey,
+    MemoryFull,
     /// The file to import is not a whole, well-formed archive.
     InvalidArchive,
     ArchiveVersion,
@@ -41,6 +46,9 @@ impl StoreError {
             Self::KeyMismatch => "db_key_mismatch",
             Self::AppendOnly => "raw_log_append_only",
             Self::InvalidRecord => "invalid_record",
+            Self::MemoryConflict => "memory_conflict",
+            Self::MemoryKey => "memory_key",
+            Self::MemoryFull => "memory_full",
             Self::InvalidArchive => "invalid_archive",
             Self::ArchiveVersion => "archive_version",
             Self::ArchiveTooLarge(Limit::File) => "archive_too_large",

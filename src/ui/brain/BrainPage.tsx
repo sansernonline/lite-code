@@ -23,6 +23,7 @@ const FUNCTIONS: [string, string][] = [
   ["เขียนความจำ", "เขียนความจำระดับแชตให้อัตโนมัติ"],
   ["ประเมินความเสี่ยง (แนะนำเท่านั้น)", "ยกระดับได้ ลดไม่ได้"],
 ];
+const RUNNING = [FUNCTIONS[0][0], "เขียนความจำ"];
 const RULES: [string, string][] = [
   ["ห้ามเติมข้อเท็จจริงที่คุณไม่ได้ระบุ", "จัดโครงสร้าง ชี้จุดกำกวม และดึงบริบทที่มีอยู่จริงเท่านั้น"],
   ["แสดงส่วนต่างก่อนส่งเสมอ", "คุณเห็นสิ่งที่ถูกแก้และปฏิเสธได้"],
@@ -178,8 +179,10 @@ function Loaded({ config, status, list, onChange, onGo }: LoadedProps) {
         <div className="adv-in">
           <Stats status={status} timeoutMs={config.timeoutMs} />
           <p className="sect">หน้าที่ของ Mini Brain</p>
-          <p className="hint brainhint">ตอนนี้ทำงานเฉพาะการแยกแยะเจตนา — ถ้าล้มเหลวจะส่งข้อความต้นฉบับต่อทันที</p>
-          <List rows={FUNCTIONS} chip={(i) => (i === 0 ? "ทำงาน" : NOT_RUNNING)} />
+          <p className="hint brainhint">
+            ตอนนี้ทำงานเฉพาะการแยกแยะเจตนาและการเขียนความจำ — ถ้าล้มเหลวจะส่งข้อความต้นฉบับต่อทันที
+          </p>
+          <List rows={FUNCTIONS} chip={(i) => (RUNNING.includes(FUNCTIONS[i][0]) ? "ทำงาน" : NOT_RUNNING)} />
           <p className="sect">กติกาที่บังคับกับ Mini Brain</p>
           <List rows={RULES} />
         </div>

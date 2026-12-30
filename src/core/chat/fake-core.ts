@@ -2,6 +2,7 @@
 import type { TauriCore } from "../providers/connections/tauri-client";
 import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
 import type { Compaction } from "../context/compaction/plan";
+import type { MemoryItem, TurnMemory } from "../memory/memory";
 import type { PlanDoc, StoredMessage } from "./history";
 
 export interface FakeProvider {
@@ -113,6 +114,17 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   params_save: ["conversationId", "paramsJson"],
   data_export_all: [],
   data_import_archive: ["mode"],
+  memory_list: ["conversationId"],
+  memory_create: ["conversationId", "item"],
+  memory_update: ["id", "revision", "category", "text"],
+  memory_delete: ["id"],
+  memory_clear_project: ["conversationId"],
+  memory_import: ["conversationId"],
+  memory_text_open: ["conversationId"],
+  memory_text_read: [],
+  memory_text_close: [],
+  memory_for_turn: ["turnId", "isTyped"],
+  memory_write: ["turnId"],
   emergency_stop: [],
   sandbox_setup_info: [],
   sandbox_setup: [],
@@ -165,6 +177,13 @@ export function fakeCore() {
   };
   /** What `brain_run` and `brain_config_get` answer; `null` as a core without Mini Brain. */
   const brain: { outcome: unknown; config: unknown } = { outcome: null, config: null };
+  /** One chat's own items are `session`; every chat sees the others. `edited`: what an outside edit brought. */
+  const memory: {
+    items: (MemoryItem & { conversationId?: string })[];
+    imported: { added: number; skipped: number } | null;
+    edited: { changed: number; refused: number } | null;
+    refusal: TurnMemory["refusal"];
+  } = { items: [], imported: null, edited: null, refusal: null };
   const connections: Record<string, unknown>[] = [];
   const conversations: { id: string; title: string; updatedAt: number }[] = [];
   const messages: Record<string, StoredMessage[]> = {};
@@ -291,7 +310,29 @@ export function fakeCore() {
     return started;
   }
 
+  const memoriesOf = (chat: string | null) =>
+    memory.items.filter((m) => m.tier !== "session" || m.conversationId === chat);
   const handlers: Record<string, (args: Args) => unknown> = {
+    memory_list: (a) => structuredClone(memoriesOf(a.conversationId)),
+    memory_create: (a) => {
+      const id = `m${memory.items.length + 1}`;
+      const item = { ...a.item, id, author: "user", lastUsedAt: null, revision: 1, conversationId: a.conversationId };
+      memory.items.push(item);
+      return structuredClone(item);
+    },
+    memory_update: ({ id, revision, category, text }) => {
+      const item = memory.items.find((m) => m.id === id);
+      if (item?.revision !== revision) throw "memory_conflict";
+      return structuredClone(Object.assign(item!, { category, text, author: "user", revision: revision + 1 }));
+    },
+    memory_delete: (a) => void (memory.items = memory.items.filter((m) => m.id !== a.id)),
+    memory_clear_project: () => void (memory.items = memory.items.filter((m) => m.tier !== "project")),
+    memory_import: () => memory.imported,
+    memory_text_read: () => memory.edited,
+    memory_for_turn: (a) => ({
+      items: structuredClone(memoriesOf(turns[a.turnId].conversationId)),
+      refusal: memory.refusal,
+    }),
     plan_get: (a) => {
       const { shown } = pathOf(a.conversationId);
       return structuredClone(
@@ -558,6 +599,7 @@ export function fakeCore() {
     calls,
     named,
     brain,
+    memory,
     provider,
     connections,
     conversations,

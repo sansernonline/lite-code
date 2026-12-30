@@ -10,6 +10,7 @@ mod branches;
 mod chat;
 mod compactions;
 mod encryption;
+mod memory;
 mod migrations;
 mod network;
 mod params;

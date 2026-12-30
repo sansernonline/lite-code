@@ -31,7 +31,11 @@ fn seed(store: &Store) {
                FROM turns WHERE id = '{turn}';
              UPDATE turns SET compaction_id = 'cc1' WHERE id = '{turn}';
              INSERT INTO plan_docs (id, conversation_id, turn_id, created_at) VALUES ('p1', '{conv}', '{turn}', 1);
-             INSERT INTO plan_comments (id, plan_doc_id, rev, quote, text) VALUES ('k1', 'p1', 1, 'ก', 'ข');"
+             INSERT INTO plan_comments (id, plan_doc_id, rev, quote, text) VALUES ('k1', 'p1', 1, 'ก', 'ข');
+             UPDATE turns SET memory_read_at = started_at;
+             INSERT INTO memory_items (id, tier, conversation_id, category, content_text, author,
+                 token_estimate, is_from_file, created_at, updated_at)
+               VALUES ('0198a000-0000-7000-8000-0000000000a1', 'session', '{conv}', 'goal', 'เป้าหมาย', 'mini_brain', 5, 1, 1, 1);"
         ))
         .unwrap();
     store
@@ -120,7 +124,7 @@ fn app(name: &str) -> App {
 }
 
 /// Imports what the file holds, agreeing to every connection in it.
-fn import(store: &Store, path: &Path, mode: ImportMode) -> Result<super::super::ImportReport> {
+pub fn import(store: &Store, path: &Path, mode: ImportMode) -> Result<super::super::ImportReport> {
     let connections = store.archive_connections(path)?;
     Ok(store.import_archive(path, mode, &connections)?.0)
 }

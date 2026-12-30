@@ -25,6 +25,7 @@ pub fn open_app_data(app: &tauri::App) {
     if lock.is_some() {
         // Their index lived in the memory of the last run.
         let _ = std::fs::remove_dir_all(&checkpoints);
+        crate::memory::command::clear_at_start(&dir);
     }
     let tools = Toolbox::new(platform_backend(), checkpoints);
     let screen = app.handle().clone();

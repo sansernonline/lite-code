@@ -6,6 +6,7 @@ mod dialog;
 mod file_dialog;
 pub mod fs;
 pub mod keychain;
+mod memory;
 mod obs;
 pub mod policy;
 pub mod proc;
@@ -24,6 +25,7 @@ pub fn run() {
         .manage(proc::Runner::new(proc::RateLimits::default()))
         .manage(providers::Providers::default())
         .manage(brain::Brain::default())
+        .manage(memory::command::OpenFile::default())
         .setup(|app| {
             startup::open_app_data(app);
             Ok(())
@@ -56,6 +58,17 @@ pub fn run() {
             brain::command::brain_decision_get,
             brain::command::brain_status,
             brain::command::brain_models,
+            memory::command::memory_list,
+            memory::command::memory_create,
+            memory::command::memory_update,
+            memory::command::memory_delete,
+            memory::command::memory_clear_project,
+            memory::command::memory_for_turn,
+            memory::command::memory_write,
+            memory::command::memory_import,
+            memory::command::memory_text_open,
+            memory::command::memory_text_read,
+            memory::command::memory_text_close,
             policy::command::command_simulate,
             proc::command::emergency_stop,
             proc::command::resume_all,

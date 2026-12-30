@@ -1,0 +1,234 @@
+use super::super::tests::{asked, endpoint, sent_user, Fake, Rig, CHAT};
+use super::*;
+use crate::store::{MemoryItem, Tier};
+
+fn found(items: &[(&str, &str)]) -> String {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|(kind, text)| json!({ "type": kind, "text": text }))
+        .collect();
+    json!({ "items": items }).to_string()
+}
+
+impl Rig {
+    fn finished(&self, text: &str) -> String {
+        let turn = self.turn(text);
+        let answer = json!([{ "type": "text", "text": "ตอบ" }]).to_string();
+        let store = self.store.lock().unwrap();
+        store.save_answer(&turn, &answer, "complete", "A").unwrap();
+        turn
+    }
+
+    fn note(&self, turn_id: &str) -> Noted {
+        let noted = take_notes(&self.store, &self.secrets, &self.brain, turn_id);
+        tauri::async_runtime::block_on(noted).unwrap()
+    }
+
+    fn memories(&self) -> Vec<MemoryItem> {
+        let store = self.store.lock().unwrap();
+        store.memories(Some(&self.conversation)).unwrap()
+    }
+
+    fn kept(&self) -> Vec<(Category, String)> {
+        let items = self.memories().into_iter();
+        items.map(|item| (item.category, item.text)).collect()
+    }
+}
+
+#[test]
+fn fr_mem_02_tc_mem_004_019_what_the_user_said_is_kept_for_the_chat_as_mini_brains() {
+    let server = endpoint(&found(&[
+        ("goal", "ช่วยสรุปรายงานนี้"),
+        ("constraint", "เป็นภาษาไทย"),
+    ]));
+    let rig = Rig::new("mem-notes", &server.url);
+
+    let noted = rig.note(&rig.finished("ช่วยสรุปรายงานนี้เป็นภาษาไทย"));
+
+    assert_eq!((noted.changed, noted.reason), (2, None));
+    let items = rig.memories();
+    assert!(items
+        .iter()
+        .all(|item| item.tier == Tier::Session && item.author == "mini_brain"));
+    let expected = [
+        (Category::Goal, "ช่วยสรุปรายงานนี้".to_owned()),
+        (Category::Constraint, "เป็นภาษาไทย".to_owned()),
+    ];
+    assert_eq!(rig.kept(), expected);
+}
+
+#[test]
+fn fr_mem_02_words_the_user_did_not_say_are_left_out() {
+    let server = endpoint(&found(&[
+        ("goal", "ทำเว็บขายของ"),
+        ("constraint", "ต้องใช้ React"),
+        ("decision", "เว็บ"),
+    ]));
+    let rig = Rig::new("mem-made-up", &server.url);
+
+    rig.note(&rig.finished("อยากทำเว็บขายของ"));
+
+    assert_eq!(
+        rig.kept(),
+        [
+            (Category::Goal, "ทำเว็บขายของ".to_owned()),
+            (Category::Decision, "เว็บ".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn fr_mem_06_tc_mem_008_a_message_with_a_secret_never_reaches_the_model() {
+    let server = endpoint(&found(&[("constraint", "ห้ามแก้ /prod")]));
+    let rig = Rig::new("mem-safe", &server.url);
+
+    rig.finished("ใช้ Rust\nรหัสผ่านของ DB คือ\nTigerTiger");
+    rig.finished("ฉันเป็นโรคเบาหวาน");
+    rig.note(&rig.finished("ห้ามแก้ /prod"));
+
+    let requests = server.requests();
+    let chat = requests.iter().find(|r| r.starts_with(CHAT)).unwrap();
+    assert_eq!(sent_user(chat)["trusted"]["user_message"], "ห้ามแก้ /prod");
+    assert_eq!(
+        rig.kept(),
+        [
+            (Category::Constraint, "ห้ามแก้ /prod".to_owned()),
+            (Category::RelatedPath, "/prod".to_owned())
+        ]
+    );
+}
+
+#[test]
+fn fr_mem_06_an_order_or_a_sensitive_message_asks_no_model() {
+    let server = endpoint(&found(&[]));
+    let rig = Rig::new("mem-no-call", &server.url);
+
+    for text in ["จำไว้ว่าฉันชอบคำตอบสั้น", "รหัสผ่านคือ Tiger#2026"]
+    {
+        assert_eq!(rig.note(&rig.finished(text)), Noted::default());
+    }
+
+    assert_eq!(asked(&server, CHAT), 0);
+    assert_eq!(rig.kept(), []);
+}
+
+#[test]
+fn fr_mem_02_with_mini_brain_off_nothing_is_read_or_asked() {
+    let server = endpoint(&found(&[("goal", "ทำเว็บ")]));
+    let rig = Rig::new("mem-off", &server.url);
+    let turn = rig.finished("ทำเว็บ");
+    let switch = |enabled| {
+        let store = rig.store.lock().unwrap();
+        let chat = &rig.conversation;
+        store.save_chat_brain_enabled(chat, enabled).unwrap();
+    };
+
+    switch(Some(false));
+    assert_eq!(rig.note(&turn).reason, Some("off"));
+    switch(None);
+    rig.set(json!({ "enabled": false })).unwrap();
+    assert_eq!(rig.note(&turn).reason, Some("off"));
+    assert_eq!(asked(&server, CHAT), 0);
+
+    rig.set(json!({ "enabled": true })).unwrap();
+    assert_eq!(rig.note(&turn).changed, 1);
+    assert_eq!(rig.note(&turn).reason, Some("nothing_new"));
+}
+
+#[test]
+fn fr_mem_02_a_broken_answer_changes_nothing_and_the_turn_is_read_again() {
+    for bad in [
+        "ไม่รู้",
+        r#"{"items":[{"type":"note","text":"ทำเว็บ"}]}"#,
+        r#"{"items":[],"more":1}"#,
+    ] {
+        let server = endpoint(bad);
+        let rig = Rig::new("mem-broken", &server.url);
+        let turn = rig.finished("ทำเว็บ");
+
+        assert_eq!(rig.note(&turn).reason, Some("off_schema"));
+
+        let store = rig.store.lock().unwrap();
+        assert_eq!(store.memory_source(&turn).unwrap().texts, ["ทำเว็บ"]);
+    }
+}
+
+#[test]
+fn fr_mem_02_fr_brain_08_the_call_is_recorded_without_slowing_the_measured_pace() {
+    let server = endpoint(&found(&[]));
+    let rig = Rig::new("mem-usage", &server.url);
+
+    rig.note(&rig.finished("สวัสดี"));
+
+    assert_eq!(rig.brain_usage(), [(Some(0), Some(120))]);
+    let store = rig.store.lock().unwrap();
+    let sql = "SELECT turn_id FROM usage_records WHERE kind = 'brain'";
+    let turn: Option<String> = store.conn().query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(turn, None);
+}
+
+#[test]
+fn fr_mem_02_the_next_question_stops_the_notes_and_takes_its_turn() {
+    let server = Fake {
+        content: found(&[("goal", "ทำเว็บ")]),
+        chat_delay: Duration::from_secs(2),
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("mem-stop", &server.url);
+    let turn = rig.finished("ทำเว็บ");
+    let next = rig.turn("แล้วใช้สีอะไรดี");
+
+    let noted = std::thread::scope(|scope| {
+        let notes = scope.spawn(|| rig.note(&turn));
+        while asked(&server, CHAT) == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let asked_next = crate::brain::run(&rig.store, &rig.secrets, &rig.brain, &next, true);
+        tauri::async_runtime::block_on(asked_next).unwrap();
+        notes.join().unwrap()
+    });
+
+    assert_eq!(noted.reason, Some("cancelled"));
+    assert_eq!(rig.kept(), []);
+}
+
+#[test]
+fn fr_mem_02_a_computer_too_slow_is_left_alone_after_two_tries() {
+    let server = Fake {
+        content: found(&[("goal", "ทำเว็บ")]),
+        chat_delay: LIMIT + Duration::from_secs(1),
+        ..Fake::default()
+    }
+    .serve();
+    let rig = Rig::new("mem-slow", &server.url);
+
+    let turn = rig.finished("ทำเว็บ");
+    let reasons = [0, 1, 2].map(|_| rig.note(&turn).reason);
+
+    assert_eq!(
+        reasons,
+        [Some("timeout"), Some("timeout"), Some("too_slow")]
+    );
+    assert_eq!(asked(&server, CHAT), usize::from(MAX_TIMEOUTS));
+}
+
+#[test]
+fn fr_mem_02_tc_mem_003_paths_are_found_by_code() {
+    let text = r"แก้ src/app/main.rs และ C:\work\erp\index.html กับ README.md ห้ามแตะ /prod หรือ docs/* ส่วน and/or 24/7 v1.2 ไม่ใช่";
+    let expected = [
+        "src/app/main.rs",
+        r"C:\work\erp\index.html",
+        "README.md",
+        "/prod",
+        "docs/*",
+    ];
+    assert_eq!(paths_in(text), expected);
+    assert!(paths_in("ดูที่ https://example.com/a/b.html").is_empty());
+}
+
+#[test]
+fn nfr_perf_06_of_a_long_message_the_start_and_the_end_are_read() {
+    let long = "ก".repeat(5000);
+    assert_eq!(readable(&long).chars().count(), START_CHARS + END_CHARS + 1);
+}

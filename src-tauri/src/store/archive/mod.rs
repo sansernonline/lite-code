@@ -30,6 +30,7 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "context_compactions",
     "turns",
     "context_items",
+    "memory_items",
     "drafts",
     "context_ledger_entries",
     "redaction_events",
@@ -83,7 +84,7 @@ fn columns(conn: &rusqlite::Connection, table: &str) -> super::Result<Vec<Column
         })
     })?;
     let mut columns: Vec<Column> = rows.collect::<rusqlite::Result<_>>()?;
-    // Core's own mark: a file can neither set nor clear it.
-    columns.retain(|c| c.name != "has_outside_content");
+    // Core's own marks: a file can neither set nor clear them.
+    columns.retain(|c| !matches!(c.name.as_str(), "has_outside_content" | "is_from_file"));
     Ok(columns)
 }

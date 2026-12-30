@@ -5,7 +5,9 @@ use super::read::{read_archive, values};
 use super::rows::{exists, free_name, insert};
 use super::{columns, Column, ARCHIVE_TABLES, MAX_CONNECTIONS};
 use crate::brain::{is_local_model, INTENTS, MAX_MODEL_CHARS};
-use crate::store::chat::{check_imported, end_interrupted, Interrupted};
+use crate::memory::is_key;
+use crate::store::chat::{check_id, check_imported, end_interrupted, Interrupted};
+use crate::store::memory::clean;
 use crate::store::usage::is_bounded;
 use crate::store::{ConnectionRow, Limit, Result, Store, StoreError, IMPORTED};
 use rusqlite::types::Value as Sql;
@@ -103,6 +105,7 @@ impl Importer<'_> {
                 return Err(StoreError::InvalidArchive);
             }
             "messages" => check_message(columns, &values)?,
+            "memory_items" => check_memory(columns, &values)?,
             "turns" => self.drop_missing_compaction(columns, &mut values)?,
             "brain_decisions" => {
                 check_decision(columns, &values)?;
@@ -263,6 +266,21 @@ fn check_message(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
     )
 }
 
+/// As one written here: a line that can be kept, without a key, under an id of ours.
+fn check_memory(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
+    let text = text_of(columns, values, "content_text").unwrap_or("");
+    let is_sound = text_of(columns, values, "id").is_some_and(|id| check_id(id).is_ok())
+        && clean(text).is_ok_and(|line| line == text)
+        && !is_key(text);
+    is_sound.then_some(()).ok_or(StoreError::InvalidArchive)
+}
+
+/// New rows come after it. `table` is a name written here.
+fn last_row(conn: &Connection, table: &str) -> Result<i64> {
+    let sql = format!("SELECT coalesce(max(rowid), 0) FROM {table}");
+    Ok(conn.query_row(&sql, [], |r| r.get(0))?)
+}
+
 impl Store {
     /// Security finding 68: the connections this file adds, on top of those noted before. Mini Brain
     /// does not take one of them by itself.
@@ -320,6 +338,8 @@ impl Store {
             ImportMode::Replace => self.clear_for_replace(&tx, connections)?,
             ImportMode::Merge => Vec::new(),
         };
+        let last_memory = last_row(&tx, "memory_items")?;
+        let last_turn = last_row(&tx, "turns")?;
         let mut importer = Importer {
             conn: &tx,
             columns: ARCHIVE_TABLES
@@ -343,6 +363,15 @@ impl Store {
             touched,
             ..
         } = importer;
+        // Memory a file brings may be someone else's, and nobody takes notes from its turns.
+        tx.execute(
+            "UPDATE memory_items SET is_from_file = 1 WHERE rowid > ?1",
+            [last_memory],
+        )?;
+        tx.execute(
+            "UPDATE turns SET memory_read_at = started_at WHERE rowid > ?1 AND memory_read_at IS NULL",
+            [last_turn],
+        )?;
         // Whatever origin a file writes, what it brings is someone else's words (D151).
         for chat in touched {
             tx.execute(
@@ -385,7 +414,8 @@ impl Store {
         tx: &Connection,
         incoming: &[ImportedConnection],
     ) -> Result<Vec<String>> {
-        tx.execute_batch("DELETE FROM workspaces")?;
+        // The user's own memory belongs to no workspace.
+        tx.execute_batch("DELETE FROM workspaces; DELETE FROM memory_items")?;
         let mut dropped = Vec::new();
         for local in self.connections()? {
             self.clear_brain_choice(&local.id)?;

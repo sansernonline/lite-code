@@ -21,6 +21,7 @@ import { planCompaction, type Compaction, type CompactionPlan } from "../../../c
 import type { Mode } from "../logic/composer";
 import { hasSomethingToKeep, RESUME_TEXT, threadView, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
+import { tauriMemory } from "../../../core/memory/memory";
 
 export interface LiveAnswer {
   text: string;
@@ -320,6 +321,7 @@ export function createChats(
   const history = tauriHistory(core.invoke);
   const toolStore = createToolStore(core);
   const brain = createBrainStore(core);
+  const memory = tauriMemory(core.invoke);
   const deps = {
     client: tauriClient(core),
     obs: tauriObs(core.invoke),
@@ -327,6 +329,7 @@ export function createChats(
     saveResult: history.saveResult,
     saveCompaction: history.saveCompaction,
     useCompaction: history.useCompaction,
+    memory,
     access: { tools: toolStore.tools, approvals: toolStore.approvals },
     log: appLog,
   };
@@ -626,6 +629,8 @@ export function createChats(
         partial: cut && textOf(cut),
         isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
+        // Comments on a plan quote the model, and what is sent again was read the first time.
+        isTyped: !isResume && !input.isRetry && (!job || job.kind === "plan"),
         isToolless,
         stage: job && !isAgain ? (isApproved ? "approved" : "planning") : undefined,
       },
@@ -664,6 +669,9 @@ export function createChats(
         ? await settleAgain(turnIds, settled, isStopped, result.isSummaryFailed)
         : { ...settled, notice: REMAKE_NOT_CLOSED, retryLabel: null };
     patchOwnRound({ ...ending, endedAt: Date.now(), isSeen: viewed === id });
+    // Beside the chat: the next message does not wait for it.
+    if (!isPaused)
+      void memory.write(turnId).catch((error) => appLog.error("memory not written", { code: String(error) }));
   }
 
   /** The model asked for, or the one being sent to when this chat may not go to the other any more. */
@@ -907,6 +915,7 @@ export function createChats(
   return {
     store,
     tools: toolStore,
+    memory,
     brain,
     loadList,
     open,

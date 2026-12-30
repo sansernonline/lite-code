@@ -1749,6 +1749,7 @@ select.inp {
   margin: 0;
 }
 .tbl-scroll {
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--line-soft);
   border-radius: var(--r-card);
@@ -3065,4 +3066,28 @@ select.inp {
   .starter {
     grid-template-columns: 1fr;
   }
+}
+
+/* Memory page */
+.mem-hint {
+  padding: 0;
+  margin: -6px 0 12px;
+}
+.mem-text {
+  min-width: 240px;
+  overflow-wrap: anywhere;
+}
+.mem-add {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.mem-sample {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-radius: var(--r-card);
+  background: var(--surface-2);
+  font-family: var(--fm);
+  font-size: 12px;
+  white-space: pre-wrap;
 }

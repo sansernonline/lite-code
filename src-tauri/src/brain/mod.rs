@@ -1,10 +1,11 @@
 //! Mini Brain: a small local model looks at the question before the turn is sent. It only advises:
 //! nothing here approves, lowers a level or skips a gate (CON-09). Of its functions only the intent
-//! one runs so far (D165).
+//! one and the notes for memory (`memory.rs`) run so far.
 pub mod command;
 mod endpoint;
 mod intent;
 mod measure;
+mod memory;
 mod pace;
 mod pick;
 mod reason;
@@ -13,6 +14,7 @@ mod status;
 
 pub use crate::providers::is_local_model;
 pub use intent::INTENTS;
+pub use memory::{take_notes, Noted};
 pub use reason::Reason;
 pub use settings::{choose, settings, Change, Settings, MAX_MODEL_CHARS};
 use settings::{HOLD_LIMIT, REMOTE_CHECK_FOR};
@@ -28,7 +30,7 @@ use pick::{pick, Pick};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::time::Instant;
@@ -125,6 +127,9 @@ pub struct Brain {
     checked: Mutex<HashMap<String, std::time::Instant>>,
     is_holding: AtomicBool,
     pace: Mutex<Pace>,
+    /// Stops the notes being taken; a small computer runs one model call at a time.
+    notes: Mutex<CancellationToken>,
+    memory_timeouts: AtomicU8,
 }
 
 impl Brain {
@@ -145,7 +150,20 @@ impl Brain {
             token.cancel();
         }
         self.stop_measuring();
+        self.stop_notes();
         self.providers.cancel_all();
+    }
+
+    pub fn stop_notes(&self) {
+        locked(&self.notes).cancel();
+    }
+
+    /// In place of any that still run.
+    fn begin_notes(&self) -> CancellationToken {
+        let mut notes = locked(&self.notes);
+        notes.cancel();
+        *notes = CancellationToken::new();
+        notes.clone()
     }
 
     pub fn stop_measuring(&self) {
@@ -367,6 +385,8 @@ pub async fn run(
     is_direct: bool,
 ) -> Result<(Outcome, After), String> {
     let started = Instant::now();
+    // A question that waits comes first.
+    brain.stop_notes();
     // Before the decision is read: once the first press is over, its decision is there to find.
     let Some(running) = brain.begin(turn_id) else {
         return Ok((Outcome::off(), After::default()));
@@ -519,6 +539,21 @@ async fn ask(
     call: &Call<'_>,
     asked: &mut Asked,
 ) -> Result<&'static str, Reason> {
+    let body = |model: &str| intent::request(model, text);
+    let content = ask_model(brain, store, secrets, config, &body, call, asked).await?;
+    intent::parse(&content)
+}
+
+/// What the local model says to the request `body` makes for it.
+async fn ask_model(
+    brain: &Brain,
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    config: &Settings,
+    body: &(dyn Fn(&str) -> Value + Sync),
+    call: &Call<'_>,
+    asked: &mut Asked,
+) -> Result<String, Reason> {
     let found = match pick(brain, store, secrets, config, call).await {
         Ok(found) => asked.pick.insert(found),
         Err((reason, refused)) => {
@@ -528,7 +563,7 @@ async fn ask(
         }
     };
     asked.is_on_device = true;
-    let mut body = intent::request(&found.model, text);
+    let mut body = body(&found.model);
     if found.row.preset_id.as_deref() == Some("lmstudio") {
         body["ttl"] = json!(config.idle_unload_min * 60);
     }
@@ -547,7 +582,7 @@ async fn ask(
     }
     let response = asked.response.insert(sent?);
     let content = response["choices"][0]["message"]["content"].as_str();
-    intent::parse(content.ok_or(Reason::BadBody)?)
+    Ok(content.ok_or(Reason::BadBody)?.into())
 }
 
 /// Every request to a model leaves a usage record, as long as its turn is still there to be recorded;

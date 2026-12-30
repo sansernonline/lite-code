@@ -60,6 +60,7 @@ pub fn brain_thread_set(
 ) -> Result<(), String> {
     if enabled == Some(false) {
         brain.stop_measuring();
+        brain.stop_notes();
     }
     super::locked(&store)
         .save_chat_brain_enabled(&conversation_id, enabled)

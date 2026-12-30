@@ -15,6 +15,8 @@ import { tokensIn, withSummary, type CompactionPlan } from "../context/compactio
 import { summarize } from "../context/compaction/summarize";
 import { PLAN_PROMPTS, type PlanStage } from "../plan/prompts";
 import { definitionsOf, readingOnly } from "../tools/commands";
+import { memoryText, type MemoryText } from "../memory/context";
+import type { Memory, TurnMemory } from "../memory/memory";
 import { ARE_TOOLS_OFFERED } from "../tools/offered";
 import type { History } from "./history";
 import { toolLoop, type LoopInput, type ToolAccess } from "./tool-loop";
@@ -63,6 +65,8 @@ export interface TurnInput {
   isDirect?: boolean;
   /** "ลองต่อ": the stored question is the app's own words, so Mini Brain is not asked; nor of an approval. */
   isResume?: boolean;
+  /** The question is new and in the user's own words: memory may be made of it (FR-MEM-03). */
+  isTyped?: boolean;
   /** No tool is offered, and a call the model makes anyway is refused. */
   isToolless?: boolean;
   /** A round of "วางแผนก่อนทำ"; left out for an ordinary one. */
@@ -83,11 +87,22 @@ export interface TurnDeps {
   useCompaction?: History["useCompaction"];
   /** The step before the turn; left out where there is no Mini Brain. */
   brain?: Pick<Brain, "run" | "cancel">;
+  /** What the app remembers; left out where there is none. */
+  memory?: Pick<Memory, "forTurn">;
   /** Left out where there are no tools. */
   access?: ToolAccess;
   log: Pick<ReturnType<typeof createLogger>, "error">;
 }
 
+const MEMORY_NOT_READ = "อ่านความจำไม่ได้ จึงส่งโดยไม่มีความจำ — ข้อจำกัดที่เคยบอกไว้อาจไม่ถูกใช้ในคำตอบนี้";
+const NOT_KEPT: Record<NonNullable<TurnMemory["refusal"]>, string> = {
+  memory_key:
+    "ไม่ได้จำข้อความนี้ เพราะมีกุญแจหรือรหัสของบริการ — กุญแจเก็บได้ที่หน้า “การเชื่อมต่อ (API key)” เท่านั้น",
+  memory_full: "ไม่ได้จำข้อความนี้ เพราะความจำเต็มแล้ว — ลบรายการที่ไม่ใช้ที่หน้า “ความจำ” ก่อน แล้วสั่งอีกครั้ง",
+  memory_too_long: "ไม่ได้จำข้อความนี้ เพราะยาวเกิน 1,000 ตัวอักษร — ย่อให้สั้นลง แล้วสั่งอีกครั้ง",
+};
+const memoryCut = (dropped: number) =>
+  `ความจำยาวกว่าที่ส่งให้โมเดลนี้ได้ จึงไม่ได้ส่ง ${dropped} รายการ — ดูและลบรายการที่ไม่ใช้ได้ที่หน้า “ความจำ”`;
 const TOOLS_NOT_READ = "อ่านรายการเครื่องมือไม่ได้ จึงส่งโดยไม่มีเครื่องมือ";
 // simple: 4 characters per token, as `estimateTokens`; the trace shows it as the context's size.
 const CHARS_PER_TOKEN = 4;
@@ -146,9 +161,10 @@ async function compacted(input: TurnInput, deps: TurnDeps, onSend: (destination:
   return kept;
 }
 
-function plan(input: TurnInput, deps: TurnDeps) {
+function plan(input: TurnInput, deps: TurnDeps, memory: MemoryText | null) {
   const { turnId, messages, route, chosenBy, signal, stage } = input;
-  const system = stage && PLAN_PROMPTS[stage];
+  const preset = stage && PLAN_PROMPTS[stage];
+  const system = [preset, memory?.text].filter(Boolean).join("\n\n");
   const request: CanonicalRequest = { ...(system && { system }), messages, params: {} };
   const sizeOf = (sent: readonly CanonicalMessage[]) => ({
     tokens: tokensOf(JSON.stringify(sent.map((m) => m.blocks))),
@@ -160,7 +176,10 @@ function plan(input: TurnInput, deps: TurnDeps) {
     routingRule: chosenBy ? ROUTING_RULES[chosenBy] : CHOOSER_UNKNOWN,
     destination: destinationOf(route),
     context: [
-      ...(system ? [{ category: "system_preset" as const, tokens: tokensOf(system), itemCount: 1 }] : []),
+      ...(preset ? [{ category: "system_preset" as const, tokens: tokensOf(preset), itemCount: 1 }] : []),
+      ...(memory?.text
+        ? [{ category: "memory_items" as const, tokens: tokensOf(memory.text), itemCount: memory.itemCount }]
+        : []),
       history,
     ],
     masking: [],
@@ -174,7 +193,7 @@ function plan(input: TurnInput, deps: TurnDeps) {
   };
 }
 
-function events(input: TurnInput, deps: TurnDeps, loop: Omit<LoopInput, "target" | "chat">) {
+function events(input: TurnInput, deps: TurnDeps, memory: MemoryText | null, loop: Omit<LoopInput, "target" | "chat">) {
   const { conversationId, turnId, route, signal } = input;
   const { connection, model, quirks, place, modelLabel, routeId, priceInMicros, priceOutMicros } = route;
   const target: ChatTarget = { connection, model, quirks, place };
@@ -191,7 +210,7 @@ function events(input: TurnInput, deps: TurnDeps, loop: Omit<LoopInput, "target"
     log: deps.log,
   };
   return tracedTurn(
-    plan(input, deps),
+    plan(input, deps, memory),
     (request, onSend) => {
       const chat: ChatDeps = { client: deps.client, signal, record, onSend };
       return toolLoop({ ...loop, target, chat }, request);
@@ -238,6 +257,23 @@ async function askBrain(input: TurnInput, { brain, log }: TurnDeps): Promise<Bra
   }
 }
 
+/** The same for every model; a failure is told and does not hold the question back. */
+async function recall({ turnId, isTyped = false, route }: TurnInput, deps: TurnDeps, warn: (message: string) => void) {
+  // Also of a turn stopped at once: an order to remember is carried out, and another's words are marked.
+  if (!deps.memory) return null;
+  try {
+    const found = await deps.memory.forTurn(turnId, isTyped);
+    if (found?.refusal) warn(NOT_KEPT[found.refusal]);
+    const memory = memoryText(found?.items ?? [], route.contextWindow ?? null);
+    if (memory?.dropped) warn(memoryCut(memory.dropped));
+    return memory;
+  } catch (error) {
+    deps.log.error("memory not read", { code: String(error) });
+    warn(MEMORY_NOT_READ);
+    return null;
+  }
+}
+
 /** Never throws: a failure is part of the answer, and `isSaved` says whether it reached the database. */
 export async function runTurn(
   input: TurnInput,
@@ -274,6 +310,8 @@ export async function runTurn(
   if (!(await log.push(steps[0]))) return outcome(false, false, null);
 
   brain = await askBrain(input, deps);
+  // Before a stop closes the turn: the core reads the question of a running one only.
+  const memory = await recall(input, deps, (message) => warnings.add(message));
   if (signal.aborted) {
     // Nothing will be sent, so nothing else closes the answer's place.
     steps[0] = { kind: "answer", round: 1, blocks: [], status: "partial" };
@@ -307,7 +345,7 @@ export async function runTurn(
   };
   let stopReason: string | null = null;
   try {
-    for await (const event of events(input, deps, loop)) {
+    for await (const event of events(input, deps, memory, loop)) {
       recordOutcome(input.route.connection, event);
       if (event.type === "done") stopReason = event.stopReason;
       if (event.type === "error" && event.errorClass === "place_changed") onPlaceChanged?.();

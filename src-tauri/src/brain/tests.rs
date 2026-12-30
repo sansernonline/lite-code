@@ -20,18 +20,18 @@ const OTHER: &str = "0198a000-0000-7000-8000-000000000003";
 
 /// What the fake runtime has and says.
 #[derive(Clone)]
-struct Fake {
-    content: String,
-    status: &'static str,
+pub(super) struct Fake {
+    pub(super) content: String,
+    pub(super) status: &'static str,
     /// Ids of `/v1/models`, and of `/api/tags` when it is an Ollama.
-    models: Vec<&'static str>,
+    pub(super) models: Vec<&'static str>,
     /// Extra fields of each `/api/tags` entry; `None` for a runtime that has no such path.
-    tags: Option<Value>,
-    chat_delay: Duration,
-    hold_delay: Duration,
+    pub(super) tags: Option<Value>,
+    pub(super) chat_delay: Duration,
+    pub(super) hold_delay: Duration,
     /// What LM Studio says of each model.
-    is_loaded: bool,
-    usage: Value,
+    pub(super) is_loaded: bool,
+    pub(super) usage: Value,
 }
 
 impl Default for Fake {
@@ -94,7 +94,7 @@ impl Fake {
         (self.status, body.to_string())
     }
 
-    fn serve(self) -> Server {
+    pub(super) fn serve(self) -> Server {
         let shared = Arc::new(Mutex::new(self));
         serve_shared(shared)
     }
@@ -115,7 +115,7 @@ fn serve_shared(fake: Arc<Mutex<Fake>>) -> Server {
     })
 }
 
-fn endpoint(content: &str) -> Server {
+pub(super) fn endpoint(content: &str) -> Server {
     Fake {
         content: content.into(),
         ..Fake::default()
@@ -123,7 +123,7 @@ fn endpoint(content: &str) -> Server {
     .serve()
 }
 
-fn asked(server: &Server, start: &str) -> usize {
+pub(super) fn asked(server: &Server, start: &str) -> usize {
     server
         .requests()
         .iter()
@@ -131,7 +131,7 @@ fn asked(server: &Server, start: &str) -> usize {
         .count()
 }
 
-const CHAT: &str = "POST /v1/chat/completions ";
+pub(super) const CHAT: &str = "POST /v1/chat/completions ";
 /// Nothing listens on port 9.
 const CLOSED_PORT: &str = "http://127.0.0.1:9";
 /// Within the default 800 ms: Windows takes 2.0 s to refuse a closed port (measured 2026-12-28).
@@ -141,17 +141,17 @@ const CLOSED_PORT_REASON: &str = if cfg!(windows) {
     "unreachable"
 };
 
-struct Rig {
-    store: Mutex<Store>,
-    secrets: MemoryStore,
-    brain: Brain,
-    conversation: String,
+pub(super) struct Rig {
+    pub(super) store: Mutex<Store>,
+    pub(super) secrets: MemoryStore,
+    pub(super) brain: Brain,
+    pub(super) conversation: String,
     _dir: TempDir,
 }
 
 impl Rig {
     /// With a confirmed local connection to `url`, chosen in the settings.
-    fn new(name: &str, url: &str) -> Self {
+    pub(super) fn new(name: &str, url: &str) -> Self {
         let rig = Self::bare(name);
         rig.connect(&format!("{url}/v1"), "on_device", "lmstudio");
         rig.set(json!({ "connectionId": ID, "model": MODEL, "timeoutMs": 5000 }))
@@ -204,7 +204,7 @@ impl Rig {
     }
 
     /// Cost and input tokens of each recorded call of Mini Brain.
-    fn brain_usage(&self) -> Vec<(Option<i64>, Option<i64>)> {
+    pub(super) fn brain_usage(&self) -> Vec<(Option<i64>, Option<i64>)> {
         let store = self.store.lock().unwrap();
         let sql = "SELECT cost_usd_micros, tokens_in FROM usage_records WHERE kind = 'brain'";
         let mut stmt = store.conn().prepare(sql).unwrap();
@@ -217,11 +217,11 @@ impl Rig {
         tauri::async_runtime::block_on(choose(&self.store, &self.secrets, &self.brain, change))
     }
 
-    fn set(&self, change: Value) -> Result<Settings, String> {
+    pub(super) fn set(&self, change: Value) -> Result<Settings, String> {
         settings::set_settings(&self.store, serde_json::from_value(change).unwrap())
     }
 
-    fn turn(&self, text: &str) -> String {
+    pub(super) fn turn(&self, text: &str) -> String {
         let content = json!([{ "type": "text", "text": text }]).to_string();
         let store = self.store.lock().unwrap();
         store
@@ -287,7 +287,7 @@ fn fr_brain_01_a_turn_is_classified_by_the_local_model_and_stored() {
 }
 
 /// The envelope in a chat request.
-fn sent_user(chat: &str) -> Value {
+pub(super) fn sent_user(chat: &str) -> Value {
     let sent: Value = serde_json::from_str(chat.split("\r\n\r\n").nth(1).unwrap()).unwrap();
     serde_json::from_str(sent["messages"][1]["content"].as_str().unwrap()).unwrap()
 }

@@ -8,6 +8,7 @@ use crate::store::{Result, Store};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::ops::RangeInclusive;
+use std::sync::atomic::Ordering;
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::time::Instant;
@@ -157,9 +158,12 @@ pub async fn choose(
     }
     let saved = set_settings(store, change)?;
     brain.forget();
+    // Another model may be fast enough for the notes.
+    brain.memory_timeouts.store(0, Ordering::Relaxed);
     locked(&brain.pace).follow(&saved);
     if !saved.enabled {
         locked(&brain.pace).start_fresh();
+        brain.stop_notes();
         // The screen drops its notice, so an outage that goes on is told again after "on".
         *locked(&brain.health) = Health::default();
     }

@@ -11,6 +11,7 @@ import { NewPage } from "../home/NewPage";
 import { RunPage } from "../home/RunPage";
 import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
 import { FilesPage } from "../files/FilesPage";
+import { MemoryPage } from "../memory/MemoryPage";
 import { SafetyPage } from "../tools/SafetyPage";
 import { PolicyPage } from "../tools/PolicyPage";
 import { ConnectionsPage } from "../connections/ConnectionsPage";
@@ -234,6 +235,10 @@ export function Shell({ themeController }: { themeController: ThemeController })
           ) : view === "files" && data.isLive ? (
             <main className="body" tabIndex={-1}>
               <FilesPage chatId={chatId} onGo={go} />
+            </main>
+          ) : view === "memory" && data.isLive ? (
+            <main className="body" tabIndex={-1}>
+              <MemoryPage chatId={chatId} onGo={go} />
             </main>
           ) : view === "safe" && data.isLive ? (
             <main className="body" tabIndex={-1}>

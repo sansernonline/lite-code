@@ -8,11 +8,23 @@ const TOO_SMALL: u32 = 0x3003;
 
 /// `Ok(None)` when the user closes the box; `owner` is the window it belongs to.
 pub fn save_archive_as(owner: isize) -> Result<Option<PathBuf>, &'static str> {
-    pick(true, owner)
+    pick(Kind::SaveArchive, owner)
 }
 
 pub fn open_archive(owner: isize) -> Result<Option<PathBuf>, &'static str> {
-    pick(false, owner)
+    pick(Kind::OpenArchive, owner)
+}
+
+/// A text file of memory to bring in (FR-MEM-04).
+pub fn open_text(owner: isize) -> Result<Option<PathBuf>, &'static str> {
+    pick(Kind::OpenText, owner)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    SaveArchive,
+    OpenArchive,
+    OpenText,
 }
 
 /// The folder box of the grants (FR-FS-01); `Ok(None)` when the user closes it.
@@ -111,14 +123,14 @@ fn from_units(units: &[u16]) -> PathBuf {
 }
 
 #[cfg(windows)]
-fn pick(is_save: bool, owner: isize) -> Result<Option<PathBuf>, &'static str> {
+fn pick(kind: Kind, owner: isize) -> Result<Option<PathBuf>, &'static str> {
     // A thread of its own: the box wants a single-threaded COM apartment, which workers are not.
-    let box_thread = std::thread::spawn(move || show(is_save, owner));
+    let box_thread = std::thread::spawn(move || show(kind, owner));
     box_thread.join().map_err(|_| "dialog_failed")?
 }
 
 #[cfg(windows)]
-fn show(is_save: bool, owner: isize) -> Result<Option<PathBuf>, &'static str> {
+fn show(kind: Kind, owner: isize) -> Result<Option<PathBuf>, &'static str> {
     use windows_sys::Win32::System::Com::{
         CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED,
     };
@@ -127,8 +139,12 @@ fn show(is_save: bool, owner: isize) -> Result<Option<PathBuf>, &'static str> {
         OFN_NOCHANGEDIR, OFN_OVERWRITEPROMPT, OFN_PATHMUSTEXIST, OPENFILENAMEW,
     };
     let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
-    let filter = wide("Lite Code archive (*.jsonl)\0*.jsonl\0\0");
-    let extension = wide("jsonl\0");
+    let is_save = kind == Kind::SaveArchive;
+    let (filter, extension) = match kind {
+        Kind::OpenText => ("Text (*.md;*.txt)\0*.md;*.txt\0\0", "txt\0"),
+        _ => ("Lite Code archive (*.jsonl)\0*.jsonl\0\0", "jsonl\0"),
+    };
+    let (filter, extension) = (wide(filter), wide(extension));
     let mut path = vec![0u16; PATH_UNITS];
     if is_save {
         let name = wide("lite-code-export.jsonl");
@@ -161,7 +177,7 @@ fn show(is_save: bool, owner: isize) -> Result<Option<PathBuf>, &'static str> {
 }
 
 #[cfg(not(windows))]
-fn pick(_is_save: bool, _owner: isize) -> Result<Option<PathBuf>, &'static str> {
+fn pick(_kind: Kind, _owner: isize) -> Result<Option<PathBuf>, &'static str> {
     Ok(None)
 }
 
