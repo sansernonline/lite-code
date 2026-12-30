@@ -1,4 +1,5 @@
 //! What the screens and the turn loop call.
+use super::risk::{advise, Advice, Question};
 use super::{
     Brain, Change, DecisionView, Hold, ListedModel, LocalAnswer, Model, Outcome, Proposal,
     Settings, Status,
@@ -121,6 +122,18 @@ pub async fn brain_answer_here(
         keep_loaded(&app, hold);
     }
     Ok(answer)
+}
+
+/// What the tools ask before a command is judged. On a worker thread: it waits for the model.
+pub fn risk_advice(app: &tauri::AppHandle, question: &Question) -> Advice {
+    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let secrets = app_secret_store();
+    let asked = advise(&store, &secrets, &brain, question);
+    let (advice, hold) = tauri::async_runtime::block_on(asked);
+    if let Some(hold) = hold {
+        keep_loaded(app, hold);
+    }
+    advice
 }
 
 fn keep_loaded(app: &tauri::AppHandle, hold: Hold) {

@@ -65,7 +65,9 @@ fn fr_exec_16_a_request_that_races_the_stop_is_not_left_open() {
     // The stop lands after `call` looked and before the request is added.
     rig.runner.halt();
 
-    let outcome = rig.tools.ask(rig.host(), &call, Func::Shell, input, None);
+    let outcome = rig
+        .tools
+        .ask(rig.host(), &call, Func::Shell, input, Default::default());
 
     assert_eq!(refusal(outcome), STOPPED_REQUEST);
     assert!(rig.tools.pending(None).is_empty());

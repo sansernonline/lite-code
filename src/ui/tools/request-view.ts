@@ -1,6 +1,8 @@
 /** A request core holds, as the screens show and count it. */
 import type { PendingDecision } from "../../core/status/models";
-import { READ_TOOLS, type PendingRequest } from "../../core/tools/commands";
+import { READ_TOOLS, type PendingRequest, type RiskConcern } from "../../core/tools/commands";
+import type { BrainReason } from "../../core/brain/brain";
+import { REASONS } from "../brain/brain-text";
 
 // Maps: the model chooses the names looked up, `__proto__` among them.
 const TOOL_LABEL = new Map(
@@ -49,10 +51,49 @@ export function argEntries(args: unknown): [name: string, value: string][] {
 /** FR-EXEC-04 levels 1–4; core counts from 0 and gives none for a web address. */
 export const levelOf = ({ risk }: PendingRequest) => (risk === null ? 2 : risk + 1);
 
-/** `isOnceOnly`: core asks again next time whatever is chosen (level 3 up, or outside content). */
+/** Mini Brain held this one, or the whole chat: nothing the user allows for later changes that. */
+const isHeld = ({ advice, asksEveryTime }: PendingRequest) =>
+  asksEveryTime || advice?.kind === "raised" || advice?.kind === "failed";
+
+/** `isOnceOnly`: core asks again next time whatever is chosen (level 3 up, outside content, or held). */
 export function scopesOf(request: PendingRequest) {
   const isHard = levelOf(request) >= 3;
-  return { isHard, isOnceOnly: isHard || request.outside, canAlways: !CHANGING.includes(nameOf(request.toolKey)) };
+  return {
+    isHard,
+    isOnceOnly: isHard || request.outside || isHeld(request),
+    canAlways: !CHANGING.includes(nameOf(request.toolKey)),
+  };
+}
+
+const CONCERNS: Record<RiskConcern, string> = {
+  deletes_data: "อาจลบหรือเขียนทับข้อมูล",
+  sends_data_out: "อาจส่งข้อมูลออกจากเครื่องนี้",
+  changes_live_system: "อาจเปลี่ยนระบบที่ใช้งานจริง",
+  runs_unknown_code: "อาจรันโค้ดที่มาจากภายนอก",
+  changes_machine: "อาจเปลี่ยนการตั้งค่าของเครื่อง",
+};
+/** Where the words for a message do not fit a command. */
+const RISK_REASONS: Partial<Record<BrainReason, string>> = {
+  not_local: "ยืนยันไม่ได้ว่าโมเดลนี้รันในเครื่อง จึงไม่ส่งคำสั่งให้",
+  too_large: "คำสั่งหรือคำตอบยาวเกินกำหนด",
+  bad_body: "อ่านคำตอบของโมเดล หรือการตั้งค่าของ Mini Brain ไม่ได้",
+  cancelled: "ถูกหยุดก่อนประเมินเสร็จ",
+};
+
+/** What Mini Brain did to this request, for the card. Only our own words: a command can write what a model says. */
+export function adviceLines({ advice, asksEveryTime }: PendingRequest): string[] {
+  const lines = [];
+  if (advice?.kind === "raised")
+    lines.push(`Mini Brain เตือนว่าคำสั่งนี้เสี่ยงกว่าที่กฎอ่านได้: ${CONCERNS[advice.concern]}`);
+  if (advice?.kind === "failed") {
+    const why = RISK_REASONS[advice.reason] ?? REASONS[advice.reason];
+    lines.push(`Mini Brain ประเมินคำสั่งนี้ไม่ได้ จึงถือว่าเสี่ยงสูงสุดไว้ก่อน — ${why}`);
+  }
+  if (asksEveryTime)
+    lines.push(
+      "Mini Brain ยับยั้งคำสั่งในแชตนี้ 3 ครั้งติดกัน หรือครบ 20 ครั้ง — แชตนี้จึงกลับไปถามทุกครั้งจนกว่าจะปิดแอป",
+    );
+  return lines;
 }
 
 const AFTER_OUTSIDE = " หลังแชตอ่านเนื้อหาภายนอกจะถามใหม่";
@@ -69,7 +110,14 @@ const WHY = new Map(
     code: `โปรแกรมที่โมเดลเขียนต้องถามก่อน เว้นแต่คุณอนุญาตตลอดรอบนี้ไว้ รายการที่พิมพ์ไว้ไม่ครอบคลุม${AFTER_OUTSIDE}`,
   }),
 );
-export const whyOf = (request: PendingRequest) => WHY.get(nameOf(request.toolKey)) ?? "";
+const HELD_WHY = "Mini Brain ยับยั้งไว้ จึงต้องถามคุณก่อน แม้คุณเคยอนุญาตไว้แล้ว";
+const FAILED_WHY = "Mini Brain ประเมินคำสั่งนี้ไม่ได้ จึงต้องถามคุณก่อน แม้คุณเคยอนุญาตไว้แล้ว";
+export const whyOf = (request: PendingRequest) =>
+  isHeld(request)
+    ? request.advice?.kind === "failed"
+      ? FAILED_WHY
+      : HELD_WHY
+    : (WHY.get(nameOf(request.toolKey)) ?? "");
 
 /** What allowing it does to files or the machine, as core does it (`tools/files.rs`, `run.rs`, `web.rs`). */
 export function effectOf({ toolKey, target }: PendingRequest): string {

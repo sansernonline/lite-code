@@ -4,10 +4,12 @@ use super::input::Input;
 use super::messages;
 use super::spec::Func;
 use super::state::{Pending, Toolbox, MAX_OPEN};
+use crate::brain::risk::{Advice, Question};
 use crate::fs::FsError;
 use crate::policy::{
-    evaluate_and_record, is_hidden_char, Action, ActorType, Caller, Decision, ExternalSource,
-    FileOp, PolicyConfig, Request, ShellKind, Tool, TurnTaint, Verdict,
+    evaluate_and_record, facts_of, is_hidden_char, Action, ActorType, Caller, CautionLevel,
+    Decision, ExternalSource, FileOp, PolicyConfig, Request, RiskLevel, ShellKind, Tool, TurnTaint,
+    Verdict,
 };
 use crate::proc::messages::STOPPED_REQUEST;
 use crate::proc::Runner;
@@ -165,8 +167,24 @@ pub(super) struct Approved {
 
 /// What the gate and the policy say about a call they do not refuse.
 pub(super) enum Gate {
-    Ask(Option<u8>),
+    Ask(Judged),
     Go(Approved),
+}
+
+/// What the card says about the level.
+#[derive(Default)]
+pub(super) struct Judged {
+    pub risk: Option<u8>,
+    pub advice: Option<Advised>,
+}
+
+/// What Mini Brain said of a command, and the level that makes with the parser's own.
+#[derive(Debug, Clone, Serialize)]
+pub(super) struct Advised {
+    #[serde(flatten)]
+    pub advice: Advice,
+    #[serde(skip)]
+    pub level: RiskLevel,
 }
 
 impl Toolbox {
@@ -186,19 +204,23 @@ impl Toolbox {
             return Ok(denied(messages::UNKNOWN_CHAT));
         }
         self.recall_history(host, &call.conversation_id);
-        if self.is_off(host, &call.conversation_id, func.group())? {
-            return Ok(denied(messages::TOOL_OFF));
-        }
-        // The web view offers a planning turn no such tool; this holds when it is wrong.
-        if !func.only_reads() && self.is_planning(host, &call.run_id)? {
-            return Ok(denied(messages::PLANNING));
+        if let Some(refusal) = self.closed_to(host, call, func)? {
+            return Ok(denied(refusal));
         }
         let mut input = match Input::parse(func, &call.args) {
             Ok(input) => input,
             Err(message) => return Ok(failed(message)),
         };
         self.settle(host, &call.conversation_id, &mut input);
-        let gate = match self.gate(host, call, func, &input)? {
+        // Before the gate, since it can take seconds: what the user changed or stopped meanwhile counts.
+        let advice = self.advice_on(host, call, func, &input);
+        if advice.as_ref().is_some_and(|a| a.advice.is_stopped()) {
+            return Ok(denied(STOPPED_REQUEST));
+        }
+        if let Some(refusal) = self.closed_to(host, call, func)? {
+            return Ok(denied(refusal));
+        }
+        let gate = match self.gate(host, call, func, &input, advice)? {
             Ok(gate) => gate,
             Err(refusal) => return Ok(denied(refusal)),
         };
@@ -207,8 +229,23 @@ impl Toolbox {
         }
         match gate {
             Gate::Go(approved) => Ok(self.execute(host, call, &input, approved)),
-            Gate::Ask(risk) => Ok(self.ask(host, call, func, input, risk)),
+            Gate::Ask(judged) => Ok(self.ask(host, call, func, input, judged)),
         }
+    }
+
+    /// Why this chat or turn has no such tool now.
+    fn closed_to(
+        &self,
+        host: Host,
+        call: &Call,
+        func: Func,
+    ) -> Result<Option<&'static str>, String> {
+        if self.is_off(host, &call.conversation_id, func.group())? {
+            return Ok(Some(messages::TOOL_OFF));
+        }
+        // The web view offers a planning turn no such tool; this holds when it is wrong.
+        let is_planning = !func.only_reads() && self.is_planning(host, &call.run_id)?;
+        Ok(is_planning.then_some(messages::PLANNING))
     }
 
     /// D151 after a restart: a chat whose stored history holds outside content has read it, as far
@@ -241,12 +278,15 @@ impl Toolbox {
         call: &Call,
         func: Func,
         input: &Input,
+        advice: Option<Advised>,
     ) -> Result<Result<Gate, String>, String> {
-        let (sources, is_allowed) = {
+        let (sources, is_allowed, asks_every_time) = {
             let mut state = self.state();
             let run = state.run(&call.conversation_id, &call.run_id, &self.checkpoints);
             let is_allowed = run.allowed.contains(&func);
-            (state.sources_of(&call.conversation_id), is_allowed)
+            let asks_every_time = state.asks_every_time(&call.conversation_id);
+            let sources = state.sources_of(&call.conversation_id);
+            (sources, is_allowed, asks_every_time)
         };
         let outside: Vec<_> = sources.into_iter().filter(is_outside).collect();
         let is_outside = !outside.is_empty();
@@ -262,30 +302,61 @@ impl Toolbox {
         let Some(action) = self.action(input) else {
             // The web: no command and no file, but it sends an address out.
             let may = is_allowed || policy == ApprovalPolicy::AllowAlways;
-            return Ok(Ok(if may && !is_outside {
+            return Ok(Ok(if may && !is_outside && !asks_every_time {
                 go(true)
             } else {
-                Gate::Ask(None)
+                Gate::Ask(Judged::default())
             }));
         };
         // Reading never asks because of what was read before it (BR-EXEC-090).
         let taint = if func.only_reads() { &[] } else { &outside[..] };
-        let decision = self.evaluate(host, request(func, action, taint))?;
-        let risk = Some(decision.final_risk.as_db() as u8);
+        let mut request = request(func, action, taint);
+        if let Some(advised) = &advice {
+            request = request
+                .with_brain_risk(advised.level)
+                .with_brain_reason(advised.advice.code());
+        }
+        let decision = self.evaluate(host, request, asks_every_time)?;
+        let judged = Judged {
+            risk: Some(decision.final_risk.as_db() as u8),
+            advice,
+        };
         Ok(Ok(match decision.verdict {
             Verdict::Deny => return Ok(Err(decision.message.unwrap_or_default())),
             _ if func.only_reads() => {
                 let may = is_allowed || policy == ApprovalPolicy::AllowAlways;
                 match decision.verdict == Verdict::Allow && may {
                     true => go(false),
-                    false => Gate::Ask(risk),
+                    false => Gate::Ask(judged),
                 }
             }
             // Only a path or pattern the user typed allows a write or a command.
             Verdict::Allow if func != Func::Code => go(false),
             _ if is_allowed && !decision.must_ask && !is_outside => go(true),
-            _ => Gate::Ask(risk),
+            _ => Gate::Ask(judged),
         }))
+    }
+
+    /// FR-EXEC-05: what Mini Brain says of a command and the level that makes. `None` when it is off, or
+    /// when the parser refuses the line or has it at the top level already, as it has every program.
+    fn advice_on(&self, host: Host, call: &Call, func: Func, input: &Input) -> Option<Advised> {
+        let advisor = self.advisor()?;
+        let Input::Shell { command, .. } = input else {
+            return None;
+        };
+        let sources = self.state().sources_of(&call.conversation_id);
+        let line = self.action(input)?;
+        let facts = facts_of(&request(func, line, &[]), &host.rules())?;
+        let advice = advisor(&Question {
+            stop_id: &format!("{}:{}", call.run_id, call.call_id),
+            conversation_id: &call.conversation_id,
+            command,
+            facts: &facts,
+            is_after_outside: sources.iter().any(is_outside),
+        });
+        self.state().count_advice(&call.conversation_id, &advice);
+        let level = advice.level(facts.risk)?;
+        Some(Advised { advice, level })
     }
 
     fn action(&self, input: &Input) -> Option<Action> {
@@ -304,9 +375,17 @@ impl Toolbox {
     }
 
     /// The gate's decision, on record before anything happens (fail closed).
-    fn evaluate(&self, host: Host, request: Request) -> Result<Decision, String> {
+    fn evaluate(
+        &self,
+        host: Host,
+        request: Request,
+        asks_every_time: bool,
+    ) -> Result<Decision, String> {
         let id = Uuid::now_v7().to_string();
-        let rules = host.rules();
+        let mut rules = host.rules();
+        if asks_every_time {
+            rules.caution = CautionLevel::AskAlways;
+        }
         let recorded = evaluate_and_record(host.store, &id, &request, &rules)
             .map_err(|_| messages::STORE_FAILED)?;
         Ok((*recorded).clone())
@@ -318,7 +397,7 @@ impl Toolbox {
         call: &Call,
         func: Func,
         input: Input,
-        risk: Option<u8>,
+        judged: Judged,
     ) -> Outcome {
         let mut state = self.state();
         // Under the lock the emergency stop closes requests with, so none slips past it.
@@ -330,6 +409,7 @@ impl Toolbox {
         }
         let pending_id = Uuid::now_v7().to_string();
         let sources = state.sources_of(&call.conversation_id);
+        let asks_every_time = state.asks_every_time(&call.conversation_id);
         state.open.push(Pending {
             pending_id: pending_id.clone(),
             conversation_id: call.conversation_id.clone(),
@@ -340,7 +420,9 @@ impl Toolbox {
             title: title(&input),
             target: target(&input),
             outside: sources.iter().any(is_outside),
-            risk,
+            risk: judged.risk,
+            advice: judged.advice,
+            asks_every_time,
             waiting_since: now_ms(),
             func,
             input,

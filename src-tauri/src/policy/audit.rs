@@ -69,6 +69,7 @@ impl AuditEntry {
         let details = json!({
             "deterministicRisk": d.deterministic_risk,
             "brainRisk": d.brain_risk,
+            "brainReason": d.brain_reason,
             "finalRisk": d.final_risk,
             "verdict": d.verdict,
             "decidedBy": d.decided_by,

@@ -81,7 +81,7 @@ test("FR-BRAIN-10_TC-BRAIN-013_what_has_not_run_says_so", async ({ page }) => {
 
   await expect(step(page)).toContainText("ไม่ได้ปรับ");
   await expect(step(page)).toContainText("ส่งให้โมเดลที่เลือกไว้");
-  for (const term of ["Skill ที่จับคู่", "บริบทที่ตัด", "ระดับความเสี่ยง"])
+  for (const term of ["Skill ที่จับคู่", "บริบทที่ตัด"])
     await expect(
       step(page)
         .locator("div")
@@ -197,8 +197,8 @@ test("FR-BRAIN-02_the_page_shows_what_works_and_no_sample_figure", async ({ page
   await expect(page.getByRole("switch", { name: "เปิด Mini Brain ทั้งระบบ" })).toHaveAttribute("aria-checked", "true");
   await advanced(page);
   await expect(main(page).getByText("ยังไม่มีข้อมูล")).toHaveCount(3);
-  await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(4);
-  await expect(main(page).getByText("ทำงาน", { exact: true })).toHaveCount(4);
+  await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(3);
+  await expect(main(page).getByText("ทำงาน", { exact: true })).toHaveCount(5);
   await expect(main(page).getByRole("switch")).toHaveCount(1);
   await expect(main(page)).toContainText("ยกระดับความเสี่ยงได้ ลดไม่ได้");
   for (const sample of ["412", "31%", "กฎเลือกเส้นทาง", "ทดลองเทียบ"])

@@ -27,6 +27,8 @@ const request = (conversationId = "chat-1", runId = "turn-1", callId = "c1") => 
   title: "t",
   target: "",
   outside: false,
+  advice: null,
+  asksEveryTime: false,
   risk: 1,
   waitingSince: 0,
 });

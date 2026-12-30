@@ -59,7 +59,10 @@ export async function runCall(
     const outcome = await Promise.race([answered, stopped]);
     if (outcome) return resultOf(outcome);
     answered.catch(() => {});
-    if (!pendingId) return unknownCall(STOPPED_MIDWAY);
+    if (!pendingId) {
+      tools.stopLook(call).catch(() => {});
+      return unknownCall(STOPPED_MIDWAY);
+    }
     // The stop may have cancelled it in core first, which then refuses the reject.
     const held = pendingId;
     const mayHaveRun = await reject(held).then(

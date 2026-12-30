@@ -11,6 +11,7 @@ mod pace;
 mod pick;
 mod reason;
 mod rewrite;
+pub mod risk;
 mod route;
 mod settings;
 mod status;
@@ -41,7 +42,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-const NOT_RUN: [&str; 3] = ["skill", "context", "risk"];
+const NOT_RUN: [&str; 2] = ["skill", "context"];
 /// Of a step after the intent one, before this run of the app stops trying it: each timeout makes the
 /// user wait for nothing.
 const MAX_TIMEOUTS: u8 = 2;
@@ -246,7 +247,7 @@ pub struct DecisionView {
     pub duration_ms: i64,
     pub prompt_versions: Value,
     /// Functions that do not run yet.
-    pub not_run: [&'static str; 3],
+    pub not_run: [&'static str; 2],
     /// Why the message was not looked at, when that was tried.
     pub rewrite_reason: Option<String>,
     /// What was offered instead of the message, and what the user did with it.

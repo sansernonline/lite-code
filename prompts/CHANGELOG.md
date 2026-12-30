@@ -26,3 +26,7 @@
   alphabetical order, and with `confidence` first the 3B model answered 10 of 30 questions instead of 27.
   Then the code checks that every naming word of the question stands in the fact: without it 3 of 20 unseen
   questions got the fact about something close ("cancel button" for "confirm button"), with it 0 of 20.
+- 2026-12-31 · PR-BRAIN-RISK-001 v1 (draft), from docs/PROMPT-LIBRARY.md 3.8, cut down for a small model: it
+  names one danger from a closed list, `none` or `unsure`. There is no word for safe or for a lower level, and no
+  free text, which a command could write for it. The code raises the level by one step; `unsure`, a late or a
+  malformed answer is the top level.

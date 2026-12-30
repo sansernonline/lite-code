@@ -23,6 +23,8 @@ export const request = (pendingId: string, extra: Record<string, unknown> = {}) 
   title: pendingId,
   target: `C:\\work\\${pendingId}.txt`,
   outside: false,
+  advice: null,
+  asksEveryTime: false,
   risk: 1,
   waitingSince: Number(pendingId.replace(/\D/g, "")) || 1,
   ...extra,

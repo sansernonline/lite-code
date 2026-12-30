@@ -32,6 +32,10 @@ pub fn open_app_data(app: &tauri::App) {
     tools.on_events(Arc::new(move |event, payload| {
         let _ = screen.emit(event, payload);
     }));
+    let asking = app.handle().clone();
+    tools.on_command(Arc::new(move |question| {
+        crate::brain::command::risk_advice(&asking, question)
+    }));
     if let Ok(store) = app.state::<Mutex<Store>>().lock() {
         tools.restore_grants(&store);
     }

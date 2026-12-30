@@ -135,8 +135,11 @@ pub struct Request {
     shell: ShellKind,
     /// A program the code tool hands to its interpreter: longer than a typed line may be.
     is_program: bool,
-    /// Layer 3: Mini Brain's advisory level, `None` when it is off or did not answer.
+    /// Layer 3: Mini Brain's advisory level, `None` when it is off. No usable answer
+    /// comes as the top level.
     brain_risk: Option<RiskLevel>,
+    /// Why, as a code; for the record only.
+    brain_reason: Option<&'static str>,
     hook: Option<HookVerdict>,
 }
 
@@ -149,6 +152,7 @@ impl Request {
             shell: ShellKind::default(),
             is_program: false,
             brain_risk: None,
+            brain_reason: None,
             hook: None,
         }
     }
@@ -175,6 +179,11 @@ impl Request {
 
     pub fn with_brain_risk(mut self, risk: RiskLevel) -> Self {
         self.brain_risk = Some(risk);
+        self
+    }
+
+    pub fn with_brain_reason(mut self, reason: &'static str) -> Self {
+        self.brain_reason = Some(reason);
         self
     }
 
@@ -252,6 +261,7 @@ pub struct Decision {
     pub rule_id: Option<String>,
     pub deterministic_risk: RiskLevel,
     pub brain_risk: Option<RiskLevel>,
+    pub brain_reason: Option<&'static str>,
     pub final_risk: RiskLevel,
     pub origin_escalated: bool,
     pub origin_sources: Vec<ExternalSource>,
@@ -304,6 +314,35 @@ pub(super) fn evaluate(req: &Request, config: &PolicyConfig) -> Decision {
             true => read,
             false => judged,
         }
+    })
+}
+
+/// What the parser found out about a command, for a second opinion (FR-EXEC-05). It carries no verdict, so
+/// nothing can be allowed with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandFacts {
+    pub risk: RiskLevel,
+    pub writes: Vec<String>,
+    pub uses_network: bool,
+    /// How many commands the line runs, one after another or through pipes.
+    pub commands: usize,
+    /// Parts of the line could not be followed.
+    pub is_unclear: bool,
+}
+
+/// `None` when a second opinion could change nothing: the line is refused or at the top level already.
+pub fn facts_of(req: &Request, config: &PolicyConfig) -> Option<CommandFacts> {
+    let decision = evaluate(req, config);
+    if decision.verdict == Verdict::Deny || decision.deterministic_risk == RiskLevel::Destructive {
+        return None;
+    }
+    let read = readings(req).into_iter().max_by_key(|a| a.risk)?;
+    Some(CommandFacts {
+        risk: decision.deterministic_risk,
+        uses_network: read.segments.iter().any(|segment| segment.network),
+        commands: read.segments.len(),
+        is_unclear: read.parse_failed || !read.opaque.is_empty(),
+        writes: read.writes,
     })
 }
 
@@ -461,7 +500,9 @@ fn decide(req: &Request, config: &PolicyConfig, a: &Analysis) -> Decision {
         return d.deny(DenyReason::HookBlocked, 4, messages::HOOK_BLOCKED.into());
     }
     let judged = a.risk.max(req.brain_risk.unwrap_or(a.risk));
-    d.must_ask = config.caution == CautionLevel::AskAlways || always_asks(a, judged);
+    // A raise holds the command for the user, whatever they allowed before (FR-BRAIN-17).
+    let is_held = judged > a.risk;
+    d.must_ask = config.caution == CautionLevel::AskAlways || is_held || always_asks(a, judged);
     let (verdict, by, note) = approval(config, a, req, d.final_risk);
     d.verdict = verdict;
     d.decided_by = by;
@@ -534,7 +575,7 @@ fn always_asks(a: &Analysis, level: RiskLevel) -> bool {
 }
 
 /// Layer 4 (FR-EXEC-17, BR-EXEC-130). Destructive, outside-content, admin, protected-read and
-/// history-destroying (FR-VCS-04) requests always ask. Only file reads skip the question by default; every command run and file
+/// history-destroying (FR-VCS-04) requests always ask, and so does one Mini Brain raised. Only file reads skip the question by default; every command run and file
 /// write asks unless an allow rule or hook matches in the AllowListed level. The SRS wins over
 /// FSD EXEC-010-A6, which would let read-only commands run unasked.
 fn approval(
@@ -550,6 +591,9 @@ fn approval(
             DecidedBy::User,
             "always asked: destructive, outside content, admin, protected path or git history",
         );
+    }
+    if req.brain_risk.is_some_and(|advised| advised > a.risk) {
+        return (Verdict::Ask, DecidedBy::User, "Mini Brain raised the level");
     }
     match config.caution {
         CautionLevel::AskAlways => ask,
@@ -589,6 +633,7 @@ impl Decision {
             rule_id: None,
             deterministic_risk: RiskLevel::ReadOnly,
             brain_risk: req.brain_risk,
+            brain_reason: req.brain_reason,
             final_risk: RiskLevel::ReadOnly,
             origin_escalated: false,
             origin_sources: req.turn.sources().to_vec(),

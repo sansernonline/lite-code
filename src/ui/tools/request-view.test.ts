@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { PendingRequest } from "../../core/tools/commands";
 import { batchApprovable, pendingSummary } from "../../core/status/pending";
-import { argEntries, decisionOf, effectOf, levelOf, scopesOf, visible, toolLabel, quotedTitle } from "./request-view";
+import {
+  adviceLines,
+  argEntries,
+  decisionOf,
+  effectOf,
+  levelOf,
+  scopesOf,
+  visible,
+  toolLabel,
+  quotedTitle,
+} from "./request-view";
 
 const request = (patch: Partial<PendingRequest> = {}): PendingRequest => ({
   pendingId: "p1",
@@ -13,9 +23,40 @@ const request = (patch: Partial<PendingRequest> = {}): PendingRequest => ({
   title: "t",
   target: "C:\\a.txt",
   outside: false,
+  advice: null,
+  asksEveryTime: false,
   risk: 0,
   waitingSince: 1,
   ...patch,
+});
+
+describe("FR-BRAIN-09_17_FR-EXEC-05_TC-BRAIN-012_021 what Mini Brain did to a request", () => {
+  it("says nothing without a raise, a failure or the brake", () => {
+    expect(adviceLines(request())).toEqual([]);
+    expect(adviceLines(request({ advice: { kind: "no_concern" } }))).toEqual([]);
+  });
+
+  it("names the danger", () => {
+    const [line] = adviceLines(request({ advice: { kind: "raised", concern: "deletes_data" } }));
+    expect(line).toContain("เสี่ยงกว่าที่กฎอ่านได้: อาจลบหรือเขียนทับข้อมูล");
+  });
+
+  it("gives the reason of a failure in words that fit a command", () => {
+    const line = (reason: "timeout" | "cancelled") => adviceLines(request({ advice: { kind: "failed", reason } }))[0];
+    expect(line("timeout")).toMatch(/เสี่ยงสูงสุด.*ไม่ตอบทันเวลา/);
+    expect(line("cancelled")).not.toContain("ข้อความ");
+  });
+
+  it("offers no lasting yes for what it held", () => {
+    const once = (patch: Partial<PendingRequest>) => scopesOf(request({ risk: 1, ...patch })).isOnceOnly;
+    expect(once({ advice: { kind: "raised", concern: "deletes_data" } })).toBe(true);
+    expect(once({ asksEveryTime: true })).toBe(true);
+    expect(once({ advice: { kind: "no_concern" } })).toBe(false);
+  });
+
+  it("gives the reason of the brake", () => {
+    expect(adviceLines(request({ asksEveryTime: true }))[0]).toMatch(/3 ครั้งติดกัน.*ถามทุกครั้ง/);
+  });
 });
 
 describe("TC-TOOL-007 what is shown before a decision", () => {

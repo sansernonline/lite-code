@@ -122,6 +122,8 @@ function install(setup: ToolSetup & { grantShape: object }) {
         title: `${call.name} ${call.args.path ?? call.args.command ?? ""}`,
         target: call.args.path ?? call.args.cwd ?? call.args.url ?? "",
         outside: false,
+        advice: null,
+        asksEveryTime: false,
         risk: setup.risk ?? 1,
         waitingSince: Date.now(),
       });

@@ -119,7 +119,13 @@ impl Toolbox {
             return None;
         }
         let call = call_of(pending);
-        let gate = self.gate(host, &call, pending.func, &pending.input);
+        let gate = self.gate(
+            host,
+            &call,
+            pending.func,
+            &pending.input,
+            pending.advice.clone(),
+        );
         let Gate::Go(mut approved) = gate.ok()?.ok()? else {
             return None;
         };

@@ -6,7 +6,6 @@ import { intentText, modelText, NOT_RUNNING, NOT_WAITED, REASONS, SENT_HERE, SKI
 const NOT_RUN: Record<BrainNotRun, string> = {
   skill: "Skill ที่จับคู่",
   context: "บริบทที่ตัด",
-  risk: "ระดับความเสี่ยง",
 };
 
 function intentLines({ reason, intent }: BrainDecision) {
@@ -56,6 +55,8 @@ function facts(d: BrainDecision): [string, string[]][] {
     ["ข้อความที่ปรับ", rewriteLines(d)],
     ["เส้นทาง", routeLines(d)],
     ["รุ่นของคำสั่ง", [intent ?? notSent, rewrite ?? "", route ?? ""].filter(Boolean)],
+    // Judged for each command, not once a turn.
+    ["ระดับความเสี่ยง", ["ประเมินทีละคำสั่งที่จะรัน ไม่ใช่ทีละข้อความ"]],
     ...d.notRun.map((name): [string, string[]] => [NOT_RUN[name], [NOT_RUNNING]]),
   ];
 }

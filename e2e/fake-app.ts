@@ -194,7 +194,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 isSchemaValid: reason !== "off_schema",
                 durationMs: 41,
                 promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v2" : null },
-                notRun: ["skill", "context", "risk"],
+                notRun: ["skill", "context"],
                 rewriteReason: null,
                 rewrittenText: null,
                 editedText: null,

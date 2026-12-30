@@ -105,6 +105,24 @@ describe("14d a command that was not seen to its end", () => {
   });
 });
 
+describe("FR-EXEC-16 a stop while Mini Brain looks at the command", () => {
+  it("tells core which call to end", async () => {
+    const stopped: unknown[] = [];
+    const tools = {
+      call: () => new Promise(() => {}),
+      stopLook: async (call: { callId: string }) => void stopped.push(call.callId),
+    } as unknown as Tools;
+    const call = { conversationId: "c", runId: "r", callId: "1", name: "shell", args: {} };
+    const stop = new AbortController();
+
+    const answered = runCall(call, { tools, approvals: {} as never }, stop.signal);
+    stop.abort();
+
+    expect((await answered).state).toBe("unknown");
+    expect(stopped).toEqual(["1"]);
+  });
+});
+
 describe("14d a call the loop has not reached does not read as running", () => {
   it("names the first one without a result running and the ones behind it queued", () => {
     const calls = callsOf([use("1"), use("2"), use("3"), use("4"), result("1", "ok")]);

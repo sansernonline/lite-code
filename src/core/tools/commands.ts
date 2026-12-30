@@ -1,5 +1,6 @@
 /** The core's tool, approval and grant commands (src-tauri/src/tools/command.rs). */
 import type { Invoke } from "../secrets";
+import type { BrainReason } from "../brain/brain";
 import type { ToolDefinition } from "../schema/content";
 
 export type ToolOrigin = "tool_result" | "file_content" | "web_content";
@@ -33,6 +34,12 @@ export interface ToolCall {
 export type ApprovalScope = "this_call" | "this_run" | "always_for_tool" | "always_for_path";
 export type ApprovalPolicy = "ask_every" | "allow_this_run" | "allow_always";
 
+/** What Mini Brain said of a command (core `brain/risk.rs`): it can raise the level, never lower it. */
+export type RiskConcern =
+  "deletes_data" | "sends_data_out" | "changes_live_system" | "runs_unknown_code" | "changes_machine";
+export type RiskAdvice =
+  { kind: "no_concern" } | { kind: "raised"; concern: RiskConcern } | { kind: "failed"; reason: BrainReason };
+
 export interface PendingRequest {
   pendingId: string;
   conversationId: string;
@@ -46,6 +53,10 @@ export interface PendingRequest {
   /** The chat had read content from outside when this was asked for. */
   outside: boolean;
   risk: number | null;
+  /** `null`: Mini Brain was not asked. */
+  advice: RiskAdvice | null;
+  /** Mini Brain held too many commands of this chat, so all of it asks (FR-BRAIN-17). */
+  asksEveryTime: boolean;
   waitingSince: number;
 }
 
@@ -128,6 +139,8 @@ export function tauriTools(invoke: Invoke) {
   return {
     list: (conversationId?: string) => run<ToolList | null>("tool_list", { conversationId }),
     call: (call: ToolCall) => run<ToolOutcome>("tool_call", { call }),
+    /** Ends Mini Brain's look at the command, and with it the call. A command already running goes on. */
+    stopLook: ({ runId, callId }: ToolCall) => run<void>("brain_cancel", { turnId: `${runId}:${callId}` }),
     decide: (pendingId: string, decision: "approve" | "reject", scope: ApprovalScope) =>
       run<{ pendingId: string; callId: string; outcome: ToolOutcome }>("pending_decide", {
         pendingId,

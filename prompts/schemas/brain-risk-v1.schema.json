@@ -1,0 +1,18 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["concern"],
+  "properties": {
+    "concern": {
+      "enum": [
+        "deletes_data",
+        "sends_data_out",
+        "changes_live_system",
+        "runs_unknown_code",
+        "changes_machine",
+        "none",
+        "unsure"
+      ]
+    }
+  }
+}

@@ -119,6 +119,12 @@ fn cost(u: &NewUsage) -> Result<Option<i64>> {
 }
 
 impl Store {
+    /// Mini Brain has asked a model on this computer at least once.
+    pub fn has_used_brain(&self) -> Result<bool> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM usage_records WHERE kind = 'brain')";
+        Ok(self.conn.query_row(sql, [], |row| row.get(0))?)
+    }
+
     pub fn add_usage(&self, u: &NewUsage) -> Result<()> {
         let cost = cost(u)?;
         let texts = [

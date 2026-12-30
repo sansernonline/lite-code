@@ -1,8 +1,10 @@
 //! What lives in memory only: the calls waiting for the user, and what each run has read and was
 //! allowed. A restart forgets all of it, so nothing is approved by leftovers.
+use super::engine::Advised;
 use super::input::Input;
 use super::spec::Func;
 use super::web::Web;
+use crate::brain::risk::{Advice, Question};
 use crate::fs::{Checkpoint, FileAccess};
 use crate::policy::ExternalSource;
 use crate::proc::Runner;
@@ -35,6 +37,10 @@ pub struct Pending {
     /// The chat had read content from outside when this was asked for.
     pub outside: bool,
     pub risk: Option<u8>,
+    /// What Mini Brain said of the command; `None` when it was not asked.
+    pub(super) advice: Option<Advised>,
+    /// FR-BRAIN-17: Mini Brain held too many commands of this chat, so all of it asks.
+    pub asks_every_time: bool,
     pub waiting_since: i64,
     #[serde(skip)]
     pub func: Func,
@@ -58,6 +64,19 @@ pub(super) struct RunState {
     pub checkpoint: Arc<Checkpoint>,
 }
 
+/// FR-BRAIN-17. Fixed on purpose: no setting and no command changes them (TC-BRAIN-022).
+const MAX_HELD_IN_A_ROW: u32 = 3;
+const MAX_HELD: u32 = 20;
+
+/// The commands of one chat that Mini Brain raised, since the app started.
+#[derive(Default)]
+struct Held {
+    in_a_row: u32,
+    total: u32,
+    /// Stays on once reached.
+    is_over: bool,
+}
+
 #[derive(Default)]
 pub(super) struct State {
     pub open: Vec<Pending>,
@@ -69,6 +88,7 @@ pub(super) struct State {
     /// Chats whose stored history has been looked at since the app started.
     pub recalled: HashSet<String>,
     order: VecDeque<(String, String)>,
+    held: HashMap<String, Held>,
 }
 
 impl State {
@@ -86,6 +106,24 @@ impl State {
         if sources.len() < KEEP_SOURCES && !sources.contains(&source) {
             sources.push(source);
         }
+    }
+
+    /// A failure is asked about each time already, and says nothing about the command.
+    pub fn count_advice(&mut self, conversation: &str, advice: &Advice) {
+        let held = self.held.entry(conversation.into()).or_default();
+        match advice {
+            Advice::Raised { .. } => {
+                held.in_a_row += 1;
+                held.total += 1;
+            }
+            Advice::NoConcern => held.in_a_row = 0,
+            Advice::Failed { .. } | Advice::Off => {}
+        }
+        held.is_over |= held.in_a_row >= MAX_HELD_IN_A_ROW || held.total >= MAX_HELD;
+    }
+
+    pub fn asks_every_time(&self, conversation: &str) -> bool {
+        self.held.get(conversation).is_some_and(|held| held.is_over)
     }
 
     pub fn sources_of(&self, conversation: &str) -> Vec<ExternalSource> {
@@ -125,6 +163,9 @@ impl State {
 
 pub type Events = Arc<dyn Fn(&str, Value) + Send + Sync>;
 
+/// Mini Brain's second opinion on a command. It returns advice, never a verdict (CON-09).
+pub type Advisor = Arc<dyn Fn(&Question) -> Advice + Send + Sync>;
+
 /// The app's one set of built-in tools.
 pub struct Toolbox {
     pub(super) files: FileAccess,
@@ -140,6 +181,7 @@ pub struct Toolbox {
     grant_writes: Mutex<()>,
     /// Where events for the screen go.
     events: OnceLock<Events>,
+    advisor: OnceLock<Advisor>,
     state: Mutex<State>,
     web_stop: Mutex<CancellationToken>,
 }
@@ -156,6 +198,7 @@ impl Toolbox {
             on_file: None,
             grant_writes: Mutex::default(),
             events: OnceLock::new(),
+            advisor: OnceLock::new(),
             state: Mutex::default(),
             web_stop: Mutex::default(),
         }
@@ -164,6 +207,15 @@ impl Toolbox {
     /// Set once, before the grants of the last run are taken up.
     pub(crate) fn on_events(&self, events: Events) {
         let _ = self.events.set(events);
+    }
+
+    /// Set once. Without it the parser's level stands alone.
+    pub(crate) fn on_command(&self, advisor: Advisor) {
+        let _ = self.advisor.set(advisor);
+    }
+
+    pub(super) fn advisor(&self) -> Option<&Advisor> {
+        self.advisor.get()
     }
 
     pub(super) fn events(&self) -> Option<&Events> {

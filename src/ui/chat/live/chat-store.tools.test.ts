@@ -146,6 +146,8 @@ describe("FR-TOOL-10_waiting_for_the_user", () => {
         title: "t",
         target: "",
         outside: false,
+        advice: null,
+        asksEveryTime: false,
         risk: 1,
         waitingSince: 0,
       });

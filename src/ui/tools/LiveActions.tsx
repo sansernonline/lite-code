@@ -18,7 +18,7 @@ type Props = {
 
 export function LiveActions({ request, job, spot, onDecide }: Props) {
   const [open, setOpen] = useState<"this_run" | "always" | "rules" | null>(null);
-  const { isOnceOnly, canAlways } = scopesOf(request);
+  const { isHard, isOnceOnly, canAlways } = scopesOf(request);
   const tool = nameOf(request.toolKey);
   const { accepts, notReady } = usePressGuard(spot);
   const close = () => setOpen(null);
@@ -35,7 +35,9 @@ export function LiveActions({ request, job, spot, onDecide }: Props) {
   const onPress = (act: () => void) => (event: React.MouseEvent) => accepts(event) && act();
   const once = request.outside
     ? "คำขอนี้ตามหลังเนื้อหาภายนอก จึงอนุญาตได้ทีละครั้ง"
-    : "ระดับนี้อนุญาตได้ทีละครั้ง — ปิดการถามไม่ได้";
+    : isHard
+      ? "ระดับนี้อนุญาตได้ทีละครั้ง — ปิดการถามไม่ได้"
+      : "Mini Brain ยับยั้งแชตหรือคำสั่งนี้ไว้ จึงอนุญาตได้ทีละครั้ง";
 
   return (
     <span className="r14-acts" onKeyDown={ignoreRepeat}>

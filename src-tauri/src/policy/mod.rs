@@ -19,8 +19,8 @@ pub use analyze::{analyze, Analysis, Segment};
 pub use audit::{evaluate_and_record, Outcome, RecordedDecision};
 pub use denylist::HardDeny;
 pub use gate::{
-    Action, ActorType, Caller, DecidedBy, Decision, DenyReason, FileOp, HookVerdict, LayerOutcome,
-    LayerVerdict, Request, Tool, Verdict, MAX_PROGRAM_CHARS,
+    facts_of, Action, ActorType, Caller, CommandFacts, DecidedBy, Decision, DenyReason, FileOp,
+    HookVerdict, LayerOutcome, LayerVerdict, Request, Tool, Verdict, MAX_PROGRAM_CHARS,
 };
 pub use origin::{
     ExternalSource, ExternalText, TurnInput, TurnTaint, UserConfirmation, UserInput, UserText,

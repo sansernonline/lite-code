@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { PendingRequest } from "../../core/tools/commands";
 import { Icon } from "../shell/icons";
 import { Args } from "./Args";
-import { levelOf, nameOf, toolLabel, visible } from "./request-view";
+import { adviceLines, levelOf, nameOf, toolLabel, visible } from "./request-view";
 
 export const RISK_LABEL: Record<number, string> = { 1: "ต่ำ", 2: "ปานกลาง", 3: "สูง", 4: "สูงมาก" };
 
@@ -36,6 +36,12 @@ export function RequestDetail({ request, argsBox }: Props) {
           </span>
         </div>
       )}
+      {adviceLines(request).map((line) => (
+        <div key={line} className="r5-ext">
+          <Icon name="ask" />
+          <span>{line}</span>
+        </div>
+      ))}
       <dl className="r14-facts">
         <dt>เครื่องมือ</dt>
         <dd>
@@ -64,7 +70,7 @@ export function RequestWhy({ why, request }: { why: string; request?: PendingReq
               {request.outside ? "อ่านเนื้อหาภายนอกแล้ว" : "ยังไม่ได้อ่านเนื้อหาภายนอก"}
             </dd>
             <dt>ใครตัดสิน</dt>
-            <dd>กฎที่คุณตั้งไว้ ตัดสินแบบตายตัว — ไม่ใช่โมเดล</dd>
+            <dd>กฎที่คุณตั้งไว้ ตัดสินแบบตายตัว — ไม่ใช่โมเดล{request.advice && " Mini Brain ยกระดับได้ ลดไม่ได้"}</dd>
           </dl>
         )}
       </div>

@@ -180,6 +180,8 @@ test("FR-STAT-08_the_batch_takes_only_level_1_reads", async ({ page }) => {
     title: pendingId,
     target: pendingId,
     outside: false,
+    advice: null,
+    asksEveryTime: false,
     risk,
     waitingSince: 1,
   });
@@ -208,6 +210,8 @@ test("FR-UI-06_14c_deciding_by_keyboard_moves_to_the_next_request_and_escape_app
     title: pendingId,
     target: pendingId,
     outside: false,
+    advice: null,
+    asksEveryTime: false,
     risk: 1,
     waitingSince,
   });

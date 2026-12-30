@@ -17,7 +17,7 @@ export type BrainReason =
   | "cancelled";
 
 /** Functions that do not run yet. */
-export type BrainNotRun = "skill" | "context" | "risk";
+export type BrainNotRun = "skill" | "context";
 
 export interface BrainDecision {
   turnId: string;
