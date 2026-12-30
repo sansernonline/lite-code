@@ -13,6 +13,10 @@ const MAX_RESULT_CHARS = 2_000;
 // Of the summarising model's window: the rest is for the summary so far, the new one and the instructions.
 const READ_SHARE = 0.4;
 const DEFAULT_READ_TOKENS = 24_000;
+// As `tokensIn` counts them.
+const THAI_CHARS_PER_TOKEN = 1.5;
+// Small models write past the length they are given.
+const MAX_SHORTENINGS = 2;
 
 function linesOf({ role, blocks }: CanonicalMessage) {
   const who = role === "user" ? "ผู้ใช้" : "ผู้ช่วย";
@@ -64,37 +68,42 @@ interface SummaryInput {
 /** Rejects unless every part was read and the summary is whole; nothing is left out in silence. */
 export async function summarize({ messages, before = "", target, window, maxTokens }: SummaryInput, chat: ChatDeps) {
   const readTokens = window === null ? DEFAULT_READ_TOKENS : Math.max(1, Math.floor(window * READ_SHARE));
+  // In characters, which a small model keeps to better than tokens; half of the room, as it overshoots.
+  const length = `ยาวไม่เกิน ${Math.floor((maxTokens / 2) * THAI_CHARS_PER_TOKEN)} ตัวอักษร`;
+  const fenced = (label: string, text: string) => {
+    const fence = crypto.randomUUID();
+    return `${label}:\n<data ${fence}>\n${text}\n</data ${fence}>`;
+  };
   let summary = before;
   for (const part of partsOf(messages, readTokens)) {
-    const fence = crypto.randomUUID();
-    const text = [
-      summary && `บทสรุปก่อนหน้า:\n<data ${fence}>\n${summary}\n</data ${fence}>`,
-      `บทสนทนาช่วงถัดมา:\n<data ${fence}>\n${part}\n</data ${fence}>`,
-      `เขียนบทสรุปเดียวที่รวมทั้งหมดข้างบน ยาวไม่เกิน ${Math.floor(maxTokens / 2)} โทเค็น`,
-    ];
-    const request = {
-      system: SYSTEM,
-      messages: [
-        {
-          id: "to-summarize",
-          role: "user" as const,
-          origin: "user" as const,
-          blocks: [{ type: "text" as const, text: text.filter(Boolean).join("\n\n") }],
-        },
-      ],
-      params: {},
-    };
-    const answer = createAnswer();
-    let stopReason = "";
-    for await (const event of streamChat(target, request, chat)) {
-      answer.apply(event);
-      if (event.type === "done") stopReason = event.stopReason;
-    }
-    if (answer.status !== "complete") throw new Error(`summary not finished: ${answer.error?.errorClass ?? "stopped"}`);
-    if (stopReason !== "end") throw new Error(`summary cut: ${stopReason}`);
-    summary = answer.text.trim();
-    if (!summary) throw new Error("summary is empty");
+    const soFar = summary ? [fenced("บทสรุปก่อนหน้า", summary)] : [];
+    const task = `เขียนบทสรุปเดียวที่รวมทั้งหมดข้างบน ${length}`;
+    summary = await ask([...soFar, fenced("บทสนทนาช่วงถัดมา", part), task].join("\n\n"), target, chat);
+  }
+  for (let i = 0; i < MAX_SHORTENINGS && tokensIn(summary) > maxTokens; i++) {
+    const task = `บทสรุปข้างบนยาวเกินไป เขียนใหม่ให้สั้นลง ${length} เก็บข้อตกลง ตัวเลข ชื่อ และเรื่องที่ยังค้างไว้ก่อนเรื่องอื่น`;
+    summary = await ask([fenced("บทสรุป", summary), task].join("\n\n"), target, chat);
   }
   if (tokensIn(summary) > maxTokens) throw new Error("summary is too long");
+  return summary;
+}
+
+async function ask(text: string, target: ChatTarget, chat: ChatDeps) {
+  const message: CanonicalMessage = {
+    id: "to-summarize",
+    role: "user",
+    origin: "user",
+    blocks: [{ type: "text", text }],
+  };
+  const answer = createAnswer();
+  let stopReason = "";
+  for await (const event of streamChat(target, { system: SYSTEM, messages: [message], params: {} }, chat)) {
+    answer.apply(event);
+    if (event.type === "done") stopReason = event.stopReason;
+  }
+  if (answer.status !== "complete") throw new Error(`summary not finished: ${answer.error?.errorClass ?? "stopped"}`);
+  if (stopReason !== "end") throw new Error(`summary cut: ${stopReason}`);
+  const summary = answer.text.trim();
+  if (!summary) throw new Error("summary is empty");
   return summary;
 }

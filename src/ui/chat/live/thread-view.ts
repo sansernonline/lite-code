@@ -55,12 +55,18 @@ function reason({ errorCode }: StoredMessage, hasText: boolean): string {
 const isUnsent = (m: StoredMessage | undefined) =>
   m?.role === "assistant" && m.turnStatus === "cancelled" && !m.usage && blocksOf(m).length === 0;
 
+/** The summary that had to go first failed, so the question never left either. */
+const isHeldBack = (m: StoredMessage | undefined) => m?.role === "assistant" && m.errorCode === "compaction_failed";
+
 /** Without the unsent tries of a question that was then asked again, so it is there once. */
 export const withoutResent = (rows: readonly StoredMessage[]) =>
   rows.reduce<StoredMessage[]>((kept, message) => {
     const [question, stopped] = kept.slice(-2);
     const isAgain =
-      message.role === "user" && question?.role === "user" && isUnsent(stopped) && textOf(question) === textOf(message);
+      message.role === "user" &&
+      question?.role === "user" &&
+      (isUnsent(stopped) || isHeldBack(stopped)) &&
+      textOf(question) === textOf(message);
     return [...(isAgain ? kept.slice(0, -2) : kept), message];
   }, []);
 

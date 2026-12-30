@@ -87,6 +87,12 @@ describe("FR-EXEC-16_a_stop_before_the_model_was_asked", () => {
     expect(threadView(rows, null).filter((m) => m.kind === "me")).toHaveLength(1);
   });
 
+  it("FR-CTX-03_shows_and_sends_the_question_once_after_a_summary_failed_and_it_was_tried_again", () => {
+    const failed = answer({ ...unsent, id: "a1", turnStatus: "error", errorCode: "compaction_failed" });
+
+    expect(withoutResent([question("q1", "หนึ่ง"), failed, question("q2", "หนึ่ง")]).map((m) => m.id)).toEqual(["q2"]);
+  });
+
   it("keeps an unsent question when another one follows it", () => {
     const rows = [question("q1", "หนึ่ง"), answer({ ...unsent, id: "a1" }), question("q2", "สอง")];
 

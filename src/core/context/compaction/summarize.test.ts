@@ -54,8 +54,23 @@ describe("FR-CTX-03_17c_the_summary_covers_everything_it_stands_for", () => {
     ["more than there is room for", { pieces: ["ก".repeat(5_000)] }],
   ])("TC-CTX-031_rejects_on_%s", async (_, round) => {
     const { fake, run } = setup();
-    fake.provider.script = [round];
+    fake.provider.script = [round, round, round];
     await expect(run([say("1", "ก")])).rejects.toThrow();
+  });
+
+  it("has a summary that is too long written again, shorter", async () => {
+    const { fake, run, bodies } = setup();
+    fake.provider.script = [{ pieces: ["ก".repeat(5_000)] }, { pieces: ["ข".repeat(4_000)] }, { pieces: ["สั้นแล้ว"] }];
+    expect(await run([say("1", "ใหม่")])).toBe("สั้นแล้ว");
+    expect(bodies()).toHaveLength(3);
+    expect(bodies()[2]).toContain("ขขข");
+  });
+
+  it("gives up when it stays too long, instead of cutting it", async () => {
+    const { fake, run, bodies } = setup();
+    fake.provider.script = Array.from({ length: 5 }, () => ({ pieces: ["ก".repeat(5_000)] }));
+    await expect(run([say("1", "ใหม่")])).rejects.toThrow("too long");
+    expect(bodies()).toHaveLength(3);
   });
 
   it("cuts one very long message instead of leaving any of it out", () => {
