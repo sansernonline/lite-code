@@ -1,5 +1,5 @@
 import { memo } from "react";
-import type { Branch } from "../../core/chat/history";
+import type { BrainAnswer, Branch } from "../../core/chat/history";
 import type { CallView } from "../../core/tools/calls";
 import { ToolCalls } from "../tools/ToolCalls";
 import { AnswerActions, type AgainActions } from "./AnswerActions";
@@ -22,6 +22,8 @@ export type ChatMessage =
       plan?: PlanCardView;
       modelLabel: string;
       usage?: MessageUsage;
+      /** Mini Brain answered from memory; no other model was asked. */
+      brainAnswer?: BrainAnswer;
       status: MessageStatus;
       /** The message is not sent yet: the user is choosing its words. */
       isAwaited?: boolean;
@@ -104,6 +106,7 @@ function MessageView({ message, money, onRetry, onGo, planActions, againActions 
           // One way to ask again is enough.
           canAsk={message.again.canAsk && !(stats.notice && retryLabel)}
           modelLabel={message.modelLabel}
+          isBrainAnswer={!!message.brainAnswer}
           actions={againActions}
         />
       )}

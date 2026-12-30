@@ -17,7 +17,7 @@ export type BrainReason =
   | "cancelled";
 
 /** Functions that do not run yet. */
-export type BrainNotRun = "route" | "skill" | "context" | "risk";
+export type BrainNotRun = "skill" | "context" | "risk";
 
 export interface BrainDecision {
   turnId: string;
@@ -41,7 +41,25 @@ export interface BrainDecision {
   rewriteResult: "none" | "accepted" | "edited" | "rejected";
   /** `null`: the message was not one to look at. */
   rewriteMs: number | null;
+  /** The answer is a fact from memory; no other model was asked. */
+  isAnsweredHere: boolean;
+  /** Why memory was not looked at, when that was tried. */
+  routeReason: BrainReason | null;
+  /** `null`: the message was not a question to look at. */
+  routeMs: number | null;
+  routeConfidence: number | null;
+  /** The least the user had set. */
+  routeMin: number | null;
 }
+
+/** Mini Brain's own answer (FR-BRAIN-13), already stored with its label. */
+export interface LocalAnswer {
+  text: string;
+  confidence: number;
+  min: number;
+}
+/** Under which the core stores it (src-tauri/src/store/brain.rs). */
+export const BRAIN_LABEL = "Mini Brain";
 
 /** A message put more clearly. It is sent only when the user takes it (FR-BRAIN-05). */
 export interface RewriteProposal {
@@ -66,6 +84,8 @@ export interface BrainConfig {
   enabled: boolean;
   timeoutMs: number;
   idleUnloadMin: number;
+  /** How sure Mini Brain must be to answer from memory by itself. */
+  answerMin: number;
   /** With `model`; `null` takes the first local connection and its Ministral. */
   connectionId: string | null;
   model: string | null;
@@ -103,6 +123,8 @@ export function tauriBrain(invoke: Invoke) {
       invoke("brain_run", { turnId, directSend }) as Promise<BrainOutcome | null>,
     /** `null`: the message goes as typed. */
     rewrite: (turnId: string) => invoke("brain_rewrite", { turnId }) as Promise<RewriteProposal | null>,
+    /** `null`: the question goes to the model. */
+    answerHere: (turnId: string) => invoke("brain_answer_here", { turnId }) as Promise<LocalAnswer | null>,
     decideRewrite: async (turnId: string, choice: RewriteChoice): Promise<void> =>
       void (await invoke("brain_rewrite_decide", { turnId, editedText: null, ...choice })),
     setRewriteAuto: async (conversationId: string, isAuto: boolean) =>

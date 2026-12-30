@@ -1,3 +1,4 @@
+import type { BrainAnswer } from "../../../core/chat/history";
 import { formatMoney, type MoneySetting } from "./currency";
 
 export type MessageUsage = {
@@ -14,6 +15,7 @@ export type MessageStatus = "complete" | "stream_dropped" | "stopped" | "failed"
 export type StatsMessage = {
   modelLabel: string;
   usage?: MessageUsage;
+  brainAnswer?: BrainAnswer;
   status: MessageStatus;
   notice?: string;
 };
@@ -27,10 +29,18 @@ export function messageStats(message: StatsMessage, money: MoneySetting) {
   const isPartial = message.status === "stream_dropped" || message.status === "stopped";
   const parts = [message.modelLabel];
   if (message.usage) parts.push(...usageParts(message.usage, money));
+  if (message.brainAnswer) parts.push(...brainParts(message.brainAnswer, money));
   if (isPartial) parts.push("บางส่วน");
   const dropped = message.status === "stream_dropped" ? STREAM_DROPPED_NOTICE : undefined;
   return { text: parts.join(" · "), isPartial, notice: message.notice ?? dropped };
 }
+
+const brainParts = ({ tokens, totalMs, confidence }: BrainAnswer, money: MoneySetting) => [
+  ...(tokens === null ? [] : [`${number(tokens)} โทเค็น`]),
+  `${number(totalMs)} ms`,
+  formatMoney(0, money),
+  `ความมั่นใจ ${confidence.toFixed(2)}`,
+];
 
 function usageParts(usage: MessageUsage, money: MoneySetting): string[] {
   const speed = usage.totalMs > 0 ? usage.tokensOut / (usage.totalMs / 1000) : 0;

@@ -1,0 +1,10 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["covered", "refs", "sure"],
+  "properties": {
+    "covered": { "type": "boolean" },
+    "refs": { "type": "array", "maxItems": 2, "items": { "type": "integer" } },
+    "sure": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}

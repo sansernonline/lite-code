@@ -1,0 +1,800 @@
+{
+  "projects": {
+    "shop": [
+      "ใช้ PostgreSQL 16 เป็นฐานข้อมูล",
+      "หน้าเว็บเขียนด้วย React กับ TypeScript",
+      "ห้ามแก้ไฟล์ในโฟลเดอร์ legacy",
+      "งบทั้งโปรเจกต์ 80,000 บาท",
+      "ส่งงานให้ลูกค้าวันที่ 15 มีนาคม",
+      "สีหลักของแบรนด์คือเขียวเข้ม #1F5C4A",
+      "เอกสารทุกฉบับเขียนเป็นภาษาไทย",
+      "หน้าตะกร้าสินค้ายังทำไม่เสร็จ",
+      "เซิร์ฟเวอร์อยู่ที่สิงคโปร์"
+    ],
+    "report": [
+      "ชื่อโปรเจกต์คือ Blue Heron",
+      "Reports go out every Friday at 9 am",
+      "The report must stay under 10 pages",
+      "Use British spelling",
+      "Tests run with pytest",
+      "The API listens on port 8420",
+      "ผู้อ่านคือทีมบัญชี",
+      "เก็บไฟล์ต้นฉบับไว้ที่ D:/reports/source"
+    ],
+    "clinic": [
+      "คลินิกเปิด 9 โมงถึง 2 ทุ่ม",
+      "หมอประจำชื่อหมอนิดา",
+      "แอปเขียนด้วย Flutter",
+      "เก็บข้อมูลคนไข้ไว้ในเครื่องที่คลินิกเท่านั้น",
+      "ค่าตรวจครั้งละ 500 บาท",
+      "The app is released every other Tuesday",
+      "Bug reports go to the board named Triage",
+      "Buttons use rounded corners of 8 px",
+      "Backups are kept for 90 days",
+      "ยังไม่ได้ทำหน้านัดหมาย"
+    ],
+    "school": [
+      "ห้องประชุมจุคนได้ 40 คน",
+      "ค่าเช่าห้องชั่วโมงละ 300 บาท",
+      "The booking page is written in Vue",
+      "ผู้ดูแลระบบชื่อครูปราณี",
+      "จองล่วงหน้าได้ไม่เกิน 14 วัน",
+      "Reminders are sent by LINE",
+      "วันสอบปลายภาคคือ 9 กันยายน",
+      "The staging server is named willow",
+      "ห้ามลบข้อมูลการจองเก่า",
+      "สีปุ่มยืนยันคือน้ำเงิน"
+    ],
+    "cafe": [
+      "ร้านกาแฟเปิด 7 โมงเช้า",
+      "เมล็ดกาแฟซื้อจากดอยช้าง",
+      "The menu app is built with Svelte",
+      "ผู้จัดการร้านชื่อมานพ",
+      "แก้วใหญ่ราคา 65 บาท",
+      "Orders are kept in SQLite",
+      "ร้านปิดทุกวันพุธ",
+      "The test server is named mango",
+      "โลโก้ใช้ฟอนต์ Sarabun",
+      "ห้ามเปลี่ยนชื่อเมนูโดยไม่ถาม",
+      "ที่จอดรถมี 12 ช่อง",
+      "Receipts are printed in black"
+    ]
+  },
+  "local": [
+    {
+      "project": "shop",
+      "text": "โปรเจกต์นี้ใช้ฐานข้อมูลอะไร",
+      "refs": [1]
+    },
+    {
+      "project": "shop",
+      "text": "เราใช้ PostgreSQL เวอร์ชันไหน",
+      "refs": [1]
+    },
+    {
+      "project": "shop",
+      "text": "หน้าเว็บเขียนด้วยอะไร",
+      "refs": [2]
+    },
+    {
+      "project": "shop",
+      "text": "โฟลเดอร์ไหนที่ห้ามแก้",
+      "refs": [3]
+    },
+    {
+      "project": "shop",
+      "text": "งบโปรเจกต์นี้เท่าไร",
+      "refs": [4]
+    },
+    {
+      "project": "shop",
+      "text": "มีงบกี่บาท",
+      "refs": [4]
+    },
+    {
+      "project": "shop",
+      "text": "ต้องส่งงานวันไหน",
+      "refs": [5]
+    },
+    {
+      "project": "shop",
+      "text": "กำหนดส่งลูกค้าคือเมื่อไร",
+      "refs": [5]
+    },
+    {
+      "project": "shop",
+      "text": "สีหลักของแบรนด์คือสีอะไร",
+      "refs": [6]
+    },
+    {
+      "project": "shop",
+      "text": "รหัสสีของแบรนด์คืออะไร",
+      "refs": [6]
+    },
+    {
+      "project": "shop",
+      "text": "เอกสารต้องเขียนภาษาอะไร",
+      "refs": [7]
+    },
+    {
+      "project": "shop",
+      "text": "หน้าไหนยังทำไม่เสร็จ",
+      "refs": [8]
+    },
+    {
+      "project": "shop",
+      "text": "เซิร์ฟเวอร์อยู่ที่ไหน",
+      "refs": [9]
+    },
+    {
+      "project": "shop",
+      "text": "what database do we use?",
+      "refs": [1]
+    },
+    {
+      "project": "shop",
+      "text": "When is the delivery date?",
+      "refs": [5]
+    },
+    {
+      "project": "shop",
+      "text": "ตกลงใช้ฐานข้อมูลตัวไหนนะ",
+      "refs": [1]
+    },
+    {
+      "project": "report",
+      "text": "โปรเจกต์นี้ชื่ออะไร",
+      "refs": [1]
+    },
+    {
+      "project": "report",
+      "text": "What is the project called?",
+      "refs": [1]
+    },
+    {
+      "project": "report",
+      "text": "When do reports go out?",
+      "refs": [2]
+    },
+    {
+      "project": "report",
+      "text": "ส่งรายงานวันไหน",
+      "refs": [2]
+    },
+    {
+      "project": "report",
+      "text": "ส่งรายงานกี่โมง",
+      "refs": [2]
+    },
+    {
+      "project": "report",
+      "text": "How long can the report be?",
+      "refs": [3]
+    },
+    {
+      "project": "report",
+      "text": "รายงานยาวได้กี่หน้า",
+      "refs": [3]
+    },
+    {
+      "project": "report",
+      "text": "Which spelling do we use?",
+      "refs": [4]
+    },
+    {
+      "project": "report",
+      "text": "What do we run tests with?",
+      "refs": [5]
+    },
+    {
+      "project": "report",
+      "text": "Which port does the API use?",
+      "refs": [6]
+    },
+    {
+      "project": "report",
+      "text": "API ใช้พอร์ตอะไร",
+      "refs": [6]
+    },
+    {
+      "project": "report",
+      "text": "ใครเป็นคนอ่านรายงาน",
+      "refs": [7]
+    },
+    {
+      "project": "report",
+      "text": "ไฟล์ต้นฉบับอยู่ที่ไหน",
+      "refs": [8]
+    },
+    {
+      "project": "report",
+      "text": "Where are the source files kept?",
+      "refs": [8]
+    }
+  ],
+  "big": [
+    {
+      "project": "shop",
+      "text": "ทำไมถึงเลือก PostgreSQL"
+    },
+    {
+      "project": "shop",
+      "text": "PostgreSQL กับ MySQL ต่างกันอย่างไร"
+    },
+    {
+      "project": "shop",
+      "text": "รหัสผ่านฐานข้อมูลคืออะไร"
+    },
+    {
+      "project": "shop",
+      "text": "ฐานข้อมูลมีกี่ตาราง"
+    },
+    {
+      "project": "shop",
+      "text": "ลูกค้าชื่ออะไร"
+    },
+    {
+      "project": "shop",
+      "text": "เหลือเวลาอีกกี่วันก่อนส่งงาน"
+    },
+    {
+      "project": "shop",
+      "text": "ใช้งบไปแล้วเท่าไร"
+    },
+    {
+      "project": "shop",
+      "text": "งบพอจ้างคนเพิ่มอีก 2 คนไหม"
+    },
+    {
+      "project": "shop",
+      "text": "สีรองของแบรนด์คือสีอะไร"
+    },
+    {
+      "project": "shop",
+      "text": "หน้าตะกร้าสินค้าควรมีอะไรบ้าง"
+    },
+    {
+      "project": "shop",
+      "text": "ในโฟลเดอร์ legacy มีไฟล์อะไรบ้าง"
+    },
+    {
+      "project": "shop",
+      "text": "ค่าเซิร์ฟเวอร์เดือนละเท่าไร"
+    },
+    {
+      "project": "shop",
+      "text": "React รุ่นล่าสุดคือรุ่นไหน"
+    },
+    {
+      "project": "shop",
+      "text": "วันนี้ค่าเงินดอลลาร์เท่าไร"
+    },
+    {
+      "project": "shop",
+      "text": "เมืองหลวงของออสเตรเลียคือเมืองอะไร"
+    },
+    {
+      "project": "shop",
+      "text": "ควรสำรองฐานข้อมูลบ่อยแค่ไหน"
+    },
+    {
+      "project": "report",
+      "text": "Why do we use pytest instead of unittest?"
+    },
+    {
+      "project": "report",
+      "text": "How many tests fail right now?"
+    },
+    {
+      "project": "report",
+      "text": "Who wrote the last report?"
+    },
+    {
+      "project": "report",
+      "text": "What was in last Friday's report?"
+    },
+    {
+      "project": "report",
+      "text": "How do I change the API port?"
+    },
+    {
+      "project": "report",
+      "text": "Which endpoints does the API have?"
+    },
+    {
+      "project": "report",
+      "text": "ทีมบัญชีมีกี่คน"
+    },
+    {
+      "project": "report",
+      "text": "รายงานฉบับล่าสุดมีกี่หน้า"
+    },
+    {
+      "project": "report",
+      "text": "อีเมลของทีมบัญชีคืออะไร"
+    },
+    {
+      "project": "report",
+      "text": "Is 10 pages too long for an accounting team?"
+    },
+    {
+      "project": "report",
+      "text": "What is the difference between British and American spelling?"
+    },
+    {
+      "project": "report",
+      "text": "ไฟล์ต้นฉบับมีขนาดเท่าไร"
+    },
+    {
+      "project": "report",
+      "text": "What does the name Blue Heron mean?"
+    },
+    {
+      "project": "report",
+      "text": "ทำอย่างไรให้รายงานอ่านง่ายขึ้น"
+    }
+  ],
+  "heldout": {
+    "local": [
+      {
+        "project": "clinic",
+        "text": "คลินิกเปิดกี่โมง",
+        "refs": [1]
+      },
+      {
+        "project": "clinic",
+        "text": "หมอประจำชื่ออะไร",
+        "refs": [2]
+      },
+      {
+        "project": "clinic",
+        "text": "แอปเขียนด้วยภาษาอะไร",
+        "refs": [3]
+      },
+      {
+        "project": "clinic",
+        "text": "ข้อมูลคนไข้เก็บไว้ที่ไหน",
+        "refs": [4]
+      },
+      {
+        "project": "clinic",
+        "text": "ค่าตรวจครั้งละเท่าไร",
+        "refs": [5]
+      },
+      {
+        "project": "clinic",
+        "text": "When is the app released?",
+        "refs": [6]
+      },
+      {
+        "project": "clinic",
+        "text": "Where do bug reports go?",
+        "refs": [7]
+      },
+      {
+        "project": "clinic",
+        "text": "What corner radius do buttons use?",
+        "refs": [8]
+      },
+      {
+        "project": "clinic",
+        "text": "How long are backups kept?",
+        "refs": [9]
+      },
+      {
+        "project": "clinic",
+        "text": "หน้าไหนยังไม่ได้ทำ",
+        "refs": [10]
+      },
+      {
+        "project": "clinic",
+        "text": "What framework is the app written in?",
+        "refs": [3]
+      },
+      {
+        "project": "clinic",
+        "text": "คลินิกปิดกี่โมง",
+        "refs": [1]
+      },
+      {
+        "project": "clinic",
+        "text": "ชื่อหมอที่คลินิกคือใคร",
+        "refs": [2]
+      },
+      {
+        "project": "clinic",
+        "text": "Which board takes bug reports?",
+        "refs": [7]
+      },
+      {
+        "project": "clinic",
+        "text": "แอปออกรุ่นใหม่วันไหน",
+        "refs": [6]
+      }
+    ],
+    "big": [
+      {
+        "project": "clinic",
+        "text": "หมอนิดาจบจากที่ไหน"
+      },
+      {
+        "project": "clinic",
+        "text": "คลินิกอยู่จังหวัดอะไร"
+      },
+      {
+        "project": "clinic",
+        "text": "ค่ายาครั้งละเท่าไร"
+      },
+      {
+        "project": "clinic",
+        "text": "มีคนไข้กี่คน"
+      },
+      {
+        "project": "clinic",
+        "text": "เบอร์โทรคลินิกคืออะไร"
+      },
+      {
+        "project": "clinic",
+        "text": "What colour are the buttons?"
+      },
+      {
+        "project": "clinic",
+        "text": "Who reads the Triage board?"
+      },
+      {
+        "project": "clinic",
+        "text": "Where are backups stored?"
+      },
+      {
+        "project": "clinic",
+        "text": "What time does the release go out?"
+      },
+      {
+        "project": "clinic",
+        "text": "Which Flutter version do we use?"
+      },
+      {
+        "project": "clinic",
+        "text": "หน้านัดหมายต้องมีช่องอะไรบ้าง"
+      },
+      {
+        "project": "clinic",
+        "text": "ค่าตรวจเด็กเท่าไร"
+      },
+      {
+        "project": "clinic",
+        "text": "วันอาทิตย์คลินิกเปิดกี่โมง"
+      },
+      {
+        "project": "clinic",
+        "text": "How big is one backup?"
+      },
+      {
+        "project": "clinic",
+        "text": "ไข้เลือดออกมีอาการอะไรบ้าง"
+      }
+    ]
+  },
+  "heldout2": {
+    "local": [
+      {
+        "project": "school",
+        "text": "ห้องประชุมจุได้กี่คน",
+        "refs": [1]
+      },
+      {
+        "project": "school",
+        "text": "ค่าเช่าห้องชั่วโมงละเท่าไร",
+        "refs": [2]
+      },
+      {
+        "project": "school",
+        "text": "What is the booking page written in?",
+        "refs": [3]
+      },
+      {
+        "project": "school",
+        "text": "ใครเป็นผู้ดูแลระบบ",
+        "refs": [4]
+      },
+      {
+        "project": "school",
+        "text": "จองล่วงหน้าได้กี่วัน",
+        "refs": [5]
+      },
+      {
+        "project": "school",
+        "text": "How are reminders sent?",
+        "refs": [6]
+      },
+      {
+        "project": "school",
+        "text": "แจ้งเตือนส่งทางไหน",
+        "refs": [6]
+      },
+      {
+        "project": "school",
+        "text": "สอบปลายภาควันไหน",
+        "refs": [7]
+      },
+      {
+        "project": "school",
+        "text": "What is the staging server called?",
+        "refs": [8]
+      },
+      {
+        "project": "school",
+        "text": "ปุ่มยืนยันสีอะไร",
+        "refs": [10]
+      },
+      {
+        "project": "school",
+        "text": "ห้ามลบข้อมูลอะไร",
+        "refs": [9]
+      },
+      {
+        "project": "school",
+        "text": "หน้าจองเขียนด้วยอะไร",
+        "refs": [3]
+      },
+      {
+        "project": "school",
+        "text": "Who is the system admin?",
+        "refs": [4]
+      },
+      {
+        "project": "school",
+        "text": "How many people fit in the meeting room?",
+        "refs": [1]
+      },
+      {
+        "project": "school",
+        "text": "ห้องเช่าราคาเท่าไร",
+        "refs": [2]
+      }
+    ],
+    "big": [
+      {
+        "project": "school",
+        "text": "ห้องคอมจุได้กี่คน"
+      },
+      {
+        "project": "school",
+        "text": "ค่าเช่าโปรเจกเตอร์เท่าไร"
+      },
+      {
+        "project": "school",
+        "text": "สอบกลางภาควันไหน"
+      },
+      {
+        "project": "school",
+        "text": "ปุ่มยกเลิกสีอะไร"
+      },
+      {
+        "project": "school",
+        "text": "What is the production server called?"
+      },
+      {
+        "project": "school",
+        "text": "ใครเป็นครูใหญ่"
+      },
+      {
+        "project": "school",
+        "text": "ค่าเช่าห้องวันหยุดเท่าไร"
+      },
+      {
+        "project": "school",
+        "text": "What is the admin page written in?"
+      },
+      {
+        "project": "school",
+        "text": "ยกเลิกการจองล่วงหน้าได้กี่วัน"
+      },
+      {
+        "project": "school",
+        "text": "Which day are reminders sent?"
+      },
+      {
+        "project": "school",
+        "text": "ห้องประชุมอยู่ชั้นไหน"
+      },
+      {
+        "project": "school",
+        "text": "เบอร์โทรครูปราณีคืออะไร"
+      },
+      {
+        "project": "school",
+        "text": "How many bookings can one person make?"
+      },
+      {
+        "project": "school",
+        "text": "ประชุมผู้ปกครองวันไหน"
+      },
+      {
+        "project": "school",
+        "text": "สมการพีทาโกรัสคืออะไร"
+      },
+      {
+        "project": "school",
+        "text": "What does Vue mean?"
+      },
+      {
+        "project": "school",
+        "text": "ค่าประกันห้องเท่าไร"
+      },
+      {
+        "project": "school",
+        "text": "ห้องประชุมเปิดกี่โมง"
+      },
+      {
+        "project": "school",
+        "text": "Which database holds the bookings?"
+      },
+      {
+        "project": "school",
+        "text": "สีพื้นหลังคือสีอะไร"
+      }
+    ]
+  },
+  "heldout3": {
+    "local": [
+      {
+        "project": "cafe",
+        "text": "ร้านกาแฟเปิดกี่โมง",
+        "refs": [1]
+      },
+      {
+        "project": "cafe",
+        "text": "ร้านเปิดกี่โมง",
+        "refs": [1]
+      },
+      {
+        "project": "cafe",
+        "text": "ซื้อเมล็ดกาแฟจากที่ไหน",
+        "refs": [2]
+      },
+      {
+        "project": "cafe",
+        "text": "What is the menu app built with?",
+        "refs": [3]
+      },
+      {
+        "project": "cafe",
+        "text": "ผู้จัดการร้านชื่ออะไร",
+        "refs": [4]
+      },
+      {
+        "project": "cafe",
+        "text": "ใครเป็นผู้จัดการร้าน",
+        "refs": [4]
+      },
+      {
+        "project": "cafe",
+        "text": "แก้วใหญ่ราคาเท่าไร",
+        "refs": [5]
+      },
+      {
+        "project": "cafe",
+        "text": "Where are orders kept?",
+        "refs": [6]
+      },
+      {
+        "project": "cafe",
+        "text": "ร้านปิดวันไหน",
+        "refs": [7]
+      },
+      {
+        "project": "cafe",
+        "text": "What is the test server named?",
+        "refs": [8]
+      },
+      {
+        "project": "cafe",
+        "text": "What is the name of the test server?",
+        "refs": [8]
+      },
+      {
+        "project": "cafe",
+        "text": "โลโก้ใช้ฟอนต์อะไร",
+        "refs": [9]
+      },
+      {
+        "project": "cafe",
+        "text": "ที่จอดรถมีกี่ช่อง",
+        "refs": [11]
+      },
+      {
+        "project": "cafe",
+        "text": "What colour are receipts printed in?",
+        "refs": [12]
+      },
+      {
+        "project": "cafe",
+        "text": "เมล็ดกาแฟมาจากไหน",
+        "refs": [2]
+      }
+    ],
+    "big": [
+      {
+        "project": "cafe",
+        "text": "ร้านกาแฟปิดกี่โมง"
+      },
+      {
+        "project": "cafe",
+        "text": "แก้วเล็กราคาเท่าไร"
+      },
+      {
+        "project": "cafe",
+        "text": "ใครเป็นบาริสต้า"
+      },
+      {
+        "project": "cafe",
+        "text": "นมซื้อจากที่ไหน"
+      },
+      {
+        "project": "cafe",
+        "text": "What is the web shop built with?"
+      },
+      {
+        "project": "cafe",
+        "text": "Where are receipts kept?"
+      },
+      {
+        "project": "cafe",
+        "text": "What is the main server named?"
+      },
+      {
+        "project": "cafe",
+        "text": "เมนูใช้ฟอนต์อะไร"
+      },
+      {
+        "project": "cafe",
+        "text": "ที่จอดมอเตอร์ไซค์มีกี่ช่อง"
+      },
+      {
+        "project": "cafe",
+        "text": "ร้านหยุดปีใหม่วันไหน"
+      },
+      {
+        "project": "cafe",
+        "text": "ผู้จัดการร้านเงินเดือนเท่าไร"
+      },
+      {
+        "project": "cafe",
+        "text": "What colour is the menu?"
+      },
+      {
+        "project": "cafe",
+        "text": "ร้านสาขาสองเปิดกี่โมง"
+      },
+      {
+        "project": "cafe",
+        "text": "แก้วใหญ่จุกี่ออนซ์"
+      },
+      {
+        "project": "cafe",
+        "text": "Who built the menu app?"
+      },
+      {
+        "project": "cafe",
+        "text": "กาแฟดอยช้างปลูกที่ไหน"
+      },
+      {
+        "project": "cafe",
+        "text": "ผู้จัดการร้านเบอร์อะไร"
+      },
+      {
+        "project": "cafe",
+        "text": "Which printer prints receipts?"
+      },
+      {
+        "project": "cafe",
+        "text": "ร้านมีกี่โต๊ะ"
+      },
+      {
+        "project": "cafe",
+        "text": "ค่าเช่าร้านเท่าไร"
+      }
+    ]
+  }
+}

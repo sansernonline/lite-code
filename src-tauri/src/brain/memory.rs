@@ -128,6 +128,27 @@ fn request(model: &str, text: &str) -> Value {
     })
 }
 
+const THAI_NOT: [&str; 5] = ["ไม่", "อย่า", "ห้าม", "เลิก", "ยกเลิก"];
+const ENGLISH_NOT: [&str; 5] = ["not ", "n't ", "never ", "no longer ", "stop "];
+/// Thai has no mark at the end of a clause, so a "no" further back than this is taken for another one's.
+const NEAR_CHARS: usize = 16;
+
+/// `text` stands in `source` and is not the end of "not `text`" everywhere it does: cut out of
+/// "do not use X", "use X" would say the opposite.
+fn is_said(source: &str, text: &str) -> bool {
+    source.match_indices(text).any(|(at, _)| {
+        let clause = source[..at]
+            .rsplit(['.', ',', ';', '\n'])
+            .next()
+            .unwrap_or_default();
+        let clause = clause.to_lowercase().replace('’', "'");
+        let skipped = clause.chars().count().saturating_sub(NEAR_CHARS);
+        let near: String = clause.chars().skip(skipped).collect();
+        !ENGLISH_NOT.iter().any(|word| clause.contains(word))
+            && !THAI_NOT.iter().any(|word| near.contains(word))
+    })
+}
+
 /// Only words that stand in `source` as they are: a small model also makes some up.
 fn parse(content: &str, source: &str) -> Result<Vec<Note>, Reason> {
     let content = content.trim();
@@ -135,7 +156,8 @@ fn parse(content: &str, source: &str) -> Result<Vec<Note>, Reason> {
         return Err(Reason::OffSchema);
     }
     let answer: Answer = serde_json::from_str(content).map_err(|_| Reason::OffSchema)?;
-    let source = squeezed(source);
+    // A new line ends a clause, so it stays.
+    let source = source.lines().map(squeezed).collect::<Vec<_>>().join("\n");
     let mut notes: Vec<Note> = Vec::new();
     for Found { r#type, text } in answer.items {
         let category = match r#type.as_str() {
@@ -148,7 +170,7 @@ fn parse(content: &str, source: &str) -> Result<Vec<Note>, Reason> {
         let text = squeezed(&text);
         let length = text.chars().count();
         let is_kept = (MIN_NOTE_CHARS..=MAX_NOTE_CHARS).contains(&length)
-            && source.contains(&text)
+            && is_said(&source, &text)
             && !is_sensitive(&text)
             && !notes.iter().any(|note| note.text == text);
         if is_kept && notes.len() < MAX_NOTES {

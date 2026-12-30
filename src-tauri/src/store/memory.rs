@@ -119,6 +119,12 @@ const COLUMNS: &str =
 const SEEN: &str = "(conversation_id = ?1 \
      OR workspace_id = (SELECT workspace_id FROM conversations WHERE id = ?1) OR tier = 'user')";
 
+/// Of `SEEN`, what is switched on.
+pub(super) const USED: &str = "(conversation_id = ?1 \
+     OR workspace_id = (SELECT workspace_id FROM conversations WHERE id = ?1) OR tier = 'user') \
+     AND enabled = 1 AND (tier <> 'project' OR EXISTS (SELECT 1 FROM workspaces w \
+     WHERE w.id = memory_items.workspace_id AND w.project_memory_enabled = 1))";
+
 fn read_item(r: &Row) -> rusqlite::Result<MemoryItem> {
     // The table's own checks allow no other word.
     let tier = match r.get::<_, String>(1)?.as_str() {
@@ -379,13 +385,9 @@ impl Store {
     /// What goes to the model with a question of this chat, whichever model that is (FR-MEM-07).
     pub fn use_memories(&self, conversation_id: &str) -> Result<Vec<MemoryItem>> {
         check_id(conversation_id)?;
-        let used = format!(
-            "{SEEN} AND enabled = 1 AND (tier <> 'project' OR EXISTS (SELECT 1 FROM workspaces w \
-             WHERE w.id = memory_items.workspace_id AND w.project_memory_enabled = 1))"
-        );
         let tx = self.conn.unchecked_transaction()?;
         let sql =
-            format!("SELECT {COLUMNS} FROM memory_items WHERE {used} ORDER BY created_at, rowid");
+            format!("SELECT {COLUMNS} FROM memory_items WHERE {USED} ORDER BY created_at, rowid");
         let items: Vec<MemoryItem> = tx
             .prepare(&sql)?
             .query_map([conversation_id], read_item)?
@@ -394,12 +396,12 @@ impl Store {
             tx.execute(
                 &format!(
                     "UPDATE conversations SET has_outside_content = 1 WHERE id = ?1 AND EXISTS ( \
-                     SELECT 1 FROM memory_items WHERE {used} AND is_from_file = 1)"
+                     SELECT 1 FROM memory_items WHERE {USED} AND is_from_file = 1)"
                 ),
                 [conversation_id],
             )?;
             tx.execute(
-                &format!("UPDATE memory_items SET last_used_at = ?2 WHERE {used}"),
+                &format!("UPDATE memory_items SET last_used_at = ?2 WHERE {USED}"),
                 params![conversation_id, now_ms()],
             )?;
         }

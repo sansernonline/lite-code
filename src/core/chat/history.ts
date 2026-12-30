@@ -47,6 +47,14 @@ export interface StoredMessage {
   compaction?: { id: string; messageCount: number } | null;
   /** What the model was given in place of a question the user let Mini Brain adjust (FR-BRAIN-05). */
   sentText?: string | null;
+  /** Of an answer Mini Brain gave from memory; no other model was asked (FR-BRAIN-13). */
+  brainAnswer?: BrainAnswer | null;
+}
+
+export interface BrainAnswer {
+  confidence: number;
+  tokens: number | null;
+  totalMs: number;
 }
 
 export interface NewCompaction {

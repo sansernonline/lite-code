@@ -267,7 +267,7 @@ fn fr_brain_01_a_turn_is_classified_by_the_local_model_and_stored() {
     assert_eq!(made.model.as_deref(), Some(MODEL));
     assert!(made.is_on_device);
     assert_eq!(made.prompt_versions["intent"], "PR-BRAIN-INTENT-001 v2");
-    assert_eq!(made.not_run, ["route", "skill", "context", "risk"]);
+    assert_eq!(made.not_run, ["skill", "context", "risk"]);
     let stored = view(&rig.store, &made.turn_id).unwrap().unwrap();
     assert_eq!(stored.intent.as_deref(), Some("code_edit"));
     let requests = server.requests();
@@ -403,12 +403,17 @@ fn fr_brain_04_tc_brain_005_tc_brain_032_an_answer_off_the_schema_is_not_used() 
                     "intent": "PR-BRAIN-INTENT-001 v2",
                     "rewrite": null, "route": null, "skill": null, "context": null, "risk": null,
                 },
-                "notRun": ["route", "skill", "context", "risk"],
+                "notRun": ["skill", "context", "risk"],
                 "rewriteReason": null,
                 "rewrittenText": null,
                 "editedText": null,
                 "rewriteResult": "none",
                 "rewriteMs": null,
+                "isAnsweredHere": false,
+                "routeReason": null,
+                "routeMs": null,
+                "routeConfidence": null,
+                "routeMin": null,
             }),
             "{content}"
         );

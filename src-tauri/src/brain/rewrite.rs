@@ -4,7 +4,8 @@
 use super::endpoint::Call;
 use super::memory::paths_in;
 use super::{
-    ask_model, db_failed, hold_of, locked, settings, usage_of, Asked, Brain, Hold, Reason,
+    ask_model, count_timeouts, db_failed, hold_of, locked, settings, side_usage, Asked, Brain,
+    Hold, Reason, MAX_TIMEOUTS,
 };
 use crate::keychain::SecretStore;
 use crate::memory::{is_sensitive, order_in};
@@ -27,8 +28,6 @@ const MAX_REFS: usize = 3;
 const MAX_MISSING: usize = 2;
 const MAX_ANSWER_TOKENS: u32 = 64;
 const MAX_ANSWER_BYTES: usize = 4096;
-/// Timeouts in a row before this run of the app stops trying: each one makes the user wait for nothing.
-const MAX_TIMEOUTS: u8 = 2;
 /// What a message pins down is never touched, so it is not asked about either.
 const PINNING: [char; 8] = ['"', '\'', '`', '“', '”', '\n', '{', '<'];
 
@@ -260,21 +259,8 @@ pub async fn propose(
     let found = answer.and_then(|content| rewritten(&content, &turn.text, &context));
     let reason = found.as_ref().err().copied();
     let took = started.elapsed().as_millis() as i64;
-    match reason {
-        Some(Reason::Timeout) => _ = brain.rewrite_timeouts.fetch_add(1, Ordering::Relaxed),
-        Some(Reason::Cancelled) => {}
-        _ => brain.rewrite_timeouts.store(0, Ordering::Relaxed),
-    }
-    let ended = BrainDecision {
-        duration_ms: took,
-        reason: reason.map(|r| r.code().into()),
-        ..BrainDecision::default()
-    };
-    let mut usage = usage_of(&turn.conversation_id, &asked, &ended);
-    if let Some(usage) = &mut usage {
-        // Without its turn, as the notes: `brain_times` measures the intent step only.
-        usage.turn_id = None;
-    }
+    count_timeouts(&brain.rewrite_timeouts, reason);
+    let usage = side_usage(&turn.conversation_id, &asked, took, reason);
     let offered = found.ok().flatten();
     let version = asked.is_sent.then_some(PROMPT_ID);
     let code = reason.map(Reason::code);

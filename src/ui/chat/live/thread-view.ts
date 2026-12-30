@@ -144,6 +144,7 @@ function answer(turn: readonly StoredMessage[], isLast: boolean, doc?: PlanDoc):
         : call,
     ),
     modelLabel: message.modelLabel ?? NO_NAME,
+    ...(message.brainAnswer && { brainAnswer: message.brainAnswer }),
     usage:
       usage && usage.tokensIn !== null && usage.tokensOut !== null
         ? { ...usage, tokensIn: usage.tokensIn, tokensOut: usage.tokensOut, totalMs: usage.totalMs ?? 0 }
@@ -222,7 +223,8 @@ function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessa
   let before: StoredMessage["compaction"];
   return shown.reduce<ChatMessage[]>((all, message, i) => {
     const label = turns[i].find((m) => m.modelLabel)?.modelLabel ?? null;
-    if (message.kind === "ai") {
+    // Mini Brain answers beside the model of the chat, which stays the same.
+    if (message.kind === "ai" && !message.brainAnswer) {
       const at = shown[i - 1]?.kind === "me" ? all.length - 1 : all.length;
       const isReceived = turns[i].some((m) => m.turnStatus === "done");
       const summary = turns[i - 1]?.[0].compaction;
@@ -240,7 +242,7 @@ function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessa
 
 /** The same line for a model that has not answered yet: picked just now, or answering the last question. */
 export function withSwitchTo(shown: ChatMessage[], modelLabel: string | undefined) {
-  const last = shown.filter((m) => m.kind === "ai" && !isUnanswered(m.id)).at(-1);
+  const last = shown.filter((m) => m.kind === "ai" && !isUnanswered(m.id) && !m.brainAnswer).at(-1);
   if (last?.kind !== "ai" || !modelLabel || last.modelLabel === modelLabel || last.modelLabel === NO_NAME) return shown;
   const at = shown.at(-1)!.kind === "me" ? shown.length - 1 : shown.length;
   return [...shown.slice(0, at), line("next", switched(last.modelLabel, modelLabel)), ...shown.slice(at)];

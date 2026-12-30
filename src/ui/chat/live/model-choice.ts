@@ -122,14 +122,17 @@ export const checkingPicks = createStore<{ byChat: Record<string, string | undef
 /** The connection of the model the open chat would send to, for the chip. */
 export const activeModel = createStore<{ connectionId?: string }>({});
 
+/** The last answer of the chat's model, not one of Mini Brain's own. */
+export const lastOfModel = (rows: readonly StoredMessage[]) =>
+  rows.filter((m) => m.role === "assistant" && m.modelLabel && !m.brainAnswer).at(-1);
+
 /**
  * The model that has read the chat so far, which is the one to sum it up; not one that was only
  * picked, or whose name could mean another account. `undefined` when it is not known.
  */
 export function summarizerOf(rows: readonly StoredMessage[], choices: readonly ModelChoice[]) {
-  const hasAnswered = (m: StoredMessage) =>
-    m.role === "assistant" && m.turnStatus === "done" && m.status === "complete" && !!m.modelLabel;
-  const label = rows.filter(hasAnswered).at(-1)?.modelLabel;
+  const isWhole = (m: StoredMessage) => m.turnStatus === "done" && m.status === "complete";
+  const label = lastOfModel(rows.filter(isWhole))?.modelLabel;
   const named = choices.filter((c) => c.route.modelLabel === label);
   return named.length === 1 ? named[0] : undefined;
 }

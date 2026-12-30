@@ -809,6 +809,10 @@ body {
 .msg:focus-within .macts > * {
   opacity: 1;
 }
+/* An answer Mini Brain gave itself: the way to the large model has to be seen, not found. */
+.macts > .btn.askbig {
+  opacity: 1;
+}
 @media (hover: none) {
   .macts > .btn,
   .macts > .cwrap {
@@ -2681,6 +2685,13 @@ select.inp {
 }
 .brainhint {
   padding: 0 0 12px;
+}
+.brainmincard {
+  margin-top: 16px;
+}
+.brainmin {
+  width: 100%;
+  accent-color: var(--accent);
 }
 .braintime {
   display: flex;

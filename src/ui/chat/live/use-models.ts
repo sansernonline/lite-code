@@ -11,6 +11,7 @@ import {
   chooserOf,
   createModelMemory,
   isWrittenHere,
+  lastOfModel,
   missingNote,
 } from "./model-choice";
 
@@ -25,7 +26,7 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
   const memory = useMemo(() => createModelMemory(localStorage), []);
   const [, setPickCount] = useState(0);
 
-  const answered = [...(rows ?? [])].reverse().find((m) => m.role === "assistant" && m.modelLabel);
+  const answered = lastOfModel(rows ?? []);
   const own = chatId ? memory.of(chatId) : undefined;
   const picked = memory.last();
   const known = {

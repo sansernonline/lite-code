@@ -241,6 +241,7 @@ mod tests {
             enabled: true,
             timeout_ms: 800,
             idle_unload_min: 5,
+            answer_min: 0.95,
             connection_id: None,
             model: None,
         }

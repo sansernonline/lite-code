@@ -1,5 +1,6 @@
 /** One question to one model: streamed, traced, recorded, and stored as it happens. */
-import type { Brain, BrainOutcome, RewriteChoice, RewriteProposal } from "../brain/brain";
+import { BRAIN_LABEL, type Brain, type BrainOutcome, type LocalAnswer } from "../brain/brain";
+import type { RewriteChoice, RewriteProposal } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
 import type { TraceInput } from "../obs/store";
@@ -18,7 +19,7 @@ import { definitionsOf, readingOnly } from "../tools/commands";
 import { memoryText, type MemoryText } from "../memory/context";
 import type { Memory, TurnMemory } from "../memory/memory";
 import { ARE_TOOLS_OFFERED } from "../tools/offered";
-import type { History } from "./history";
+import type { BrainAnswer, History } from "./history";
 import { toolLoop, type LoopInput, type ToolAccess } from "./tool-loop";
 import { createTurnLog, type Step } from "./turn-log";
 
@@ -69,6 +70,8 @@ export interface TurnInput {
   isTyped?: boolean;
   /** The user is there to see an adjusted message before it goes (FR-BRAIN-05). */
   canRewrite?: boolean;
+  /** Mini Brain may answer it from memory by itself (FR-BRAIN-13). */
+  canAnswerHere?: boolean;
   /** No tool is offered, and a call the model makes anyway is refused. */
   isToolless?: boolean;
   /** A round of "วางแผนก่อนทำ"; left out for an ordinary one. */
@@ -88,7 +91,7 @@ export interface TurnDeps {
   saveCompaction?: History["saveCompaction"];
   useCompaction?: History["useCompaction"];
   /** The step before the turn; left out where there is no Mini Brain. */
-  brain?: Pick<Brain, "run" | "cancel"> & Partial<Pick<Brain, "rewrite" | "decideRewrite">>;
+  brain?: Pick<Brain, "run" | "cancel"> & Partial<Pick<Brain, "rewrite" | "decideRewrite" | "answerHere">>;
   /** What the app remembers; left out where there is none. */
   memory?: Pick<Memory, "forTurn">;
   /** Left out where there are no tools. */
@@ -300,6 +303,38 @@ async function adjusted(
   }
 }
 
+/** Mini Brain's own answer, or `null`, and then the model is asked, which is also what any trouble means. */
+async function answeredHere(
+  { turnId, isDirect, canAnswerHere, signal }: TurnInput,
+  { brain, log }: TurnDeps,
+  outcome: BrainOutcome | null,
+): Promise<LocalAnswer | null> {
+  const isQuestion = outcome?.state === "ran" && outcome.decision?.intent === "question";
+  if (!canAnswerHere || isDirect || !isQuestion || !brain?.answerHere || signal.aborted) return null;
+  const stop = () =>
+    void brain.cancel(turnId).catch((error) => log.error("mini brain not cancelled", { code: String(error) }));
+  signal.addEventListener("abort", stop);
+  try {
+    // Waited for also after a stop: the core may have stored the answer just before.
+    return await brain.answerHere(turnId);
+  } catch (error) {
+    log.error("memory not looked at", { code: String(error) });
+    return null;
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
+const ON_DEVICE = "ในเครื่อง · ไม่ใช้บัญชี";
+const answerTrace = ({ confidence, min }: LocalAnswer): TraceInput => ({
+  routingRule: `Mini Brain ตอบเอง (ความมั่นใจ ${confidence.toFixed(2)} ≥ เกณฑ์ ${min.toFixed(2)})`,
+  destinations: [ON_DEVICE],
+  context: [],
+  masking: [],
+  status: "done",
+  errorCode: null,
+});
+
 /** The question is the last message; its stored words stay as they are. */
 const withText = (messages: CanonicalMessage[], text: string): CanonicalMessage[] => [
   ...messages.slice(0, -1),
@@ -343,12 +378,17 @@ export async function runTurn(
   const warnings = new Set<string>();
   let brain: BrainOutcome | null = null;
   let isSummaryFailed = false;
+  let label = modelLabel;
+  let brainAnswer: BrainAnswer | null = null;
   const outcome = (isSaved: boolean, isSent: boolean, stopReason: string | null) => ({
     brain,
     steps,
     isSaved,
     isSent,
     stopReason,
+    /** Of what answered: the model, or Mini Brain. */
+    modelLabel: label,
+    brainAnswer,
     /** The oldest messages could not be summed up, so nothing went to the model. */
     isSummaryFailed,
     warnings: [...warnings],
@@ -364,6 +404,20 @@ export async function runTurn(
   if (text) input = { ...input, messages: withText(input.messages, text) };
   // Before a stop closes the turn: the core reads the question of a running one only.
   const memory = await recall(input, deps, (message) => warnings.add(message));
+  const askedAt = Date.now();
+  // The core reads what was typed; words chosen instead of those go to the model.
+  const local = text ? null : await answeredHere(input, deps, brain);
+  if (local) {
+    // The core stored it and ended the turn; what the model would have been given is no news.
+    label = BRAIN_LABEL;
+    brainAnswer = { confidence: local.confidence, tokens: null, totalMs: Date.now() - askedAt };
+    warnings.clear();
+    steps[0] = { kind: "answer", round: 1, blocks: [{ type: "text", text: local.text }], status: "complete" };
+    await deps.obs
+      .saveTrace(turnId, answerTrace(local))
+      .catch((error) => deps.log.error("turn trace not saved", { code: String(error) }));
+    return outcome(true, true, null);
+  }
   if (signal.aborted) {
     // Nothing will be sent, so nothing else closes the answer's place.
     steps[0] = { kind: "answer", round: 1, blocks: [], status: "partial" };

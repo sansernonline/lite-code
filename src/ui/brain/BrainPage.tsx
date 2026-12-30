@@ -6,6 +6,7 @@ import { useLoad } from "../obs/use-load";
 import { PageHead } from "../shell/PageHead";
 import { Loading, ReadError } from "../shell/PageState";
 import { NOT_RUNNING, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
+import { BrainAnswerMin } from "./BrainAnswerMin";
 import { BrainModel } from "./BrainModel";
 import { BrainTimes } from "./BrainTimes";
 
@@ -16,14 +17,14 @@ const SUB = "โมเดลเล็กในเครื่องที่ช�
 const FUNCTIONS: [string, string][] = [
   ["แยกแยะเจตนา", "ข้อความนี้เป็นงานแบบไหน"],
   ["เกลาคำถาม", "เกลาและขยายคำถาม — แสดงส่วนต่างให้ดูก่อนส่งเสมอ"],
-  ["เลือกเส้นทาง", "เลือกโมเดลและทางเชื่อมให้"],
+  ["เลือกเส้นทาง", "ตอบคำถามจากความจำเองเมื่อมั่นใจพอ ไม่งั้นส่งต่อโมเดลใหญ่"],
   ["จับคู่ทักษะ (skill)", "หาวิธีทำงานที่สอนไว้ซึ่งตรงกับข้อความนี้"],
   ["ประกอบบริบท", "คัดเฉพาะบริบทที่เกี่ยวข้อง"],
   ["สรุปข้อความเข้าบริบท", "ย่อสิ่งที่คุยกันไว้"],
   ["เขียนความจำ", "เขียนความจำระดับแชตให้อัตโนมัติ"],
   ["ประเมินความเสี่ยง (แนะนำเท่านั้น)", "ยกระดับได้ ลดไม่ได้"],
 ];
-const RUNNING = ["แยกแยะเจตนา", "เกลาคำถาม", "เขียนความจำ"];
+const RUNNING = ["แยกแยะเจตนา", "เกลาคำถาม", "เลือกเส้นทาง", "เขียนความจำ"];
 const RULES: [string, string][] = [
   ["ห้ามเติมข้อเท็จจริงที่คุณไม่ได้ระบุ", "จัดโครงสร้าง ชี้จุดกำกวม และดึงบริบทที่มีอยู่จริงเท่านั้น"],
   ["แสดงส่วนต่างก่อนส่งเสมอ", "คุณเห็นสิ่งที่ถูกแก้และปฏิเสธได้ ยกเว้นแชตที่คุณสั่งไว้ว่าไม่ต้องถามอีก"],
@@ -180,11 +181,15 @@ function Loaded({ config, status, list, onChange, onGo }: LoadedProps) {
           <Stats status={status} timeoutMs={config.timeoutMs} />
           <p className="sect">หน้าที่ของ Mini Brain</p>
           <p className="hint brainhint">
-            ตอนนี้ทำงานเฉพาะการแยกแยะเจตนา การเกลาคำถาม และการเขียนความจำ — ถ้าล้มเหลวจะส่งข้อความต้นฉบับต่อทันที
+            ตอนนี้ทำงานเฉพาะการแยกแยะเจตนา การเกลาคำถาม การเลือกเส้นทาง และการเขียนความจำ —
+            ถ้าล้มเหลวจะส่งข้อความต้นฉบับต่อทันที
           </p>
           <List rows={FUNCTIONS} chip={(i) => (RUNNING.includes(FUNCTIONS[i][0]) ? "ทำงาน" : NOT_RUNNING)} />
           <p className="sect">กติกาที่บังคับกับ Mini Brain</p>
           <List rows={RULES} />
+          <div className="card brainmincard">
+            <BrainAnswerMin saved={config.answerMin} onSave={(answerMin) => onChange({ answerMin })} />
+          </div>
         </div>
       </details>
     </>

@@ -4,7 +4,6 @@ import { useLoad } from "../obs/use-load";
 import { intentText, modelText, NOT_RUNNING, NOT_WAITED, REASONS, SENT_HERE, SKIPPED, wasSentHere } from "./brain-text";
 
 const NOT_RUN: Record<BrainNotRun, string> = {
-  route: "เส้นทาง",
   skill: "Skill ที่จับคู่",
   context: "บริบทที่ตัด",
   risk: "ระดับความเสี่ยง",
@@ -14,6 +13,8 @@ function intentLines({ reason, intent }: BrainDecision) {
   if (reason === "cancelled") return [REASONS.cancelled];
   return reason ? [SKIPPED, `สาเหตุ: ${REASONS[reason]}`] : [intentText(intent ?? "other")];
 }
+
+const TO_MODEL = "ส่งให้โมเดลที่เลือกไว้";
 
 const CHOICES: Record<BrainDecision["rewriteResult"], string> = {
   none: "ยังไม่ได้เลือก",
@@ -31,15 +32,30 @@ function rewriteLines(d: BrainDecision) {
   return [d.editedText ?? d.rewrittenText, CHOICES[d.rewriteResult], took];
 }
 
+const sure = (n: number | null) => (n ?? 0).toFixed(2);
+function routeLines(d: BrainDecision) {
+  if (d.routeMs === null) return [TO_MODEL];
+  const took = `${d.routeMs.toLocaleString("en-US")} มิลลิวินาที`;
+  if (d.isAnsweredHere) return [`ตอบเองในเครื่อง — ไม่เรียกโมเดลใหญ่ (ความมั่นใจ ${sure(d.routeConfidence)})`, took];
+  if (d.routeReason === "cancelled") return [REASONS.cancelled];
+  if (d.routeReason) return [TO_MODEL, `สาเหตุ: ${REASONS[d.routeReason]}`, took];
+  // Sure enough, yet the core found that the note speaks of something else.
+  if ((d.routeConfidence ?? 0) >= (d.routeMin ?? 1))
+    return [`${TO_MODEL} เพราะความจำที่ใกล้ที่สุดไม่ได้พูดถึงสิ่งที่ถามครบ`, took];
+  return [`${TO_MODEL} เพราะไม่พบคำตอบในความจำที่มั่นใจถึงเกณฑ์ ${sure(d.routeMin)}`, took];
+}
+
 function facts(d: BrainDecision): [string, string[]][] {
   const where = wasSentHere(d) ? [SENT_HERE] : [];
+  const { intent, rewrite, route } = d.promptVersions;
   const notSent = d.reason === "too_slow" ? NOT_WAITED : "ไม่ได้ส่งให้โมเดล";
   return [
     ["โมเดล", [modelText(d), ...where]],
     ["เจตนา", intentLines(d)],
     ["เวลาที่ใช้", [`${d.durationMs.toLocaleString("en-US")} มิลลิวินาที`]],
     ["ข้อความที่ปรับ", rewriteLines(d)],
-    ["รุ่นของคำสั่ง", [d.promptVersions.intent ?? notSent, d.promptVersions.rewrite ?? ""].filter(Boolean)],
+    ["เส้นทาง", routeLines(d)],
+    ["รุ่นของคำสั่ง", [intent ?? notSent, rewrite ?? "", route ?? ""].filter(Boolean)],
     ...d.notRun.map((name): [string, string[]] => [NOT_RUN[name], [NOT_RUNNING]]),
   ];
 }

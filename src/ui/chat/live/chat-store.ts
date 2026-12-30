@@ -248,14 +248,16 @@ function upTo(thread: Thread | undefined, job: Job | undefined) {
   return at < 0 ? undefined : { ...thread, rows: thread.rows.slice(0, at) };
 }
 
+type TurnResult = Awaited<ReturnType<typeof runTurn>>;
+
 /** What a finished turn holds, as the database would give it back. */
-const rowsOf = (turnId: string, steps: readonly Step[], modelLabel: string, errorCode: string | null) =>
+const rowsOf = (turnId: string, { steps, modelLabel, brainAnswer, stopReason: errorCode }: TurnResult) =>
   steps.map((step, i) =>
     row({
       id: `unsaved-${turnId}-${i}`,
       contentJson: JSON.stringify(step.blocks),
       ...(step.kind === "answer"
-        ? { role: "assistant", status: step.status, modelLabel, errorCode }
+        ? { role: "assistant", status: step.status, modelLabel, brainAnswer, errorCode }
         : { role: "tool", origin: step.origin }),
     }),
   );
@@ -270,6 +272,10 @@ const prepared = (
   rewrite: (turnId: string) => {
     setPreparing(true);
     return step.rewrite(turnId).finally(() => setPreparing(false));
+  },
+  answerHere: (turnId: string) => {
+    setPreparing(true);
+    return step.answerHere(turnId).finally(() => setPreparing(false));
   },
 });
 
@@ -699,6 +705,8 @@ export function createChats(
         isResume,
         // Another screen has nowhere to show it, and the rounds of a plan have a page of their own.
         canRewrite: !isResume && !job && !input.noticeKey,
+        // The same: what answered has to be plain to see, with the button to ask the model instead.
+        canAnswerHere: !isResume && !job && !input.noticeKey,
         // Comments on a plan quote the model, and what is sent again was read the first time.
         isTyped: !isResume && !input.isRetry && (!job || job.kind === "plan"),
         isToolless,
@@ -742,14 +750,16 @@ export function createChats(
         isClosed = false;
         appLog.error("turn not ended", { code: String(error) });
       });
-    const settled = await settle(turnIds, result, route.modelLabel, isStopped);
+    const settled = await settle(turnIds, result, isStopped);
     if (!isClosed) setThread(id, { notice: REMAKE_NOT_CLOSED });
     const ending = !isAgain
       ? settled
       : isClosed
         ? await settleAgain(turnIds, settled, isStopped, result.isSummaryFailed)
         : { ...settled, notice: REMAKE_NOT_CLOSED, retryLabel: null };
-    patchOwnRound({ ...ending, endedAt: Date.now(), isDeciding: false, isSeen: viewed === id });
+    const { modelLabel, brainAnswer } = result;
+    const by = { modelLabel, account: brainAnswer ? "ในเครื่อง" : round.account };
+    patchOwnRound({ ...ending, ...by, endedAt: Date.now(), isDeciding: false, isSeen: viewed === id });
     // Beside the chat: the next message does not wait for it.
     if (!isPaused)
       void memory.write(turnId).catch((error) => appLog.error("memory not written", { code: String(error) }));
@@ -869,8 +879,7 @@ export function createChats(
   /** The database is the record of what happened; what could not be saved stays on screen. */
   async function settle(
     { chatId, turnId, questionId }: Pick<Unsaved, "chatId" | "turnId" | "questionId">,
-    result: Awaited<ReturnType<typeof runTurn>>,
-    modelLabel: string,
+    result: TurnResult,
     isStopped: boolean,
   ): Promise<Ending> {
     if (!result.isSent) {
@@ -878,7 +887,7 @@ export function createChats(
       setThread(chatId, { plans, live: null, notice: NOT_STARTED });
       return { state: "failed", notice: NOT_STARTED, storeNotice: "", errorCode: null, retryLabel: "ลองใหม่" };
     }
-    const made = rowsOf(turnId, result.steps, modelLabel, result.stopReason);
+    const made = rowsOf(turnId, result);
     const notice = result.warnings.join(" · ");
     // An import may have cleared the thread meanwhile.
     const shown = () => store.get().threads[chatId]?.rows ?? [];

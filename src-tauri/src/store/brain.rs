@@ -1,9 +1,10 @@
 //! What Mini Brain keeps: its settings and one decision per turn (FR-BRAIN-02, 07, 10).
-use super::chat::text_of;
+use super::chat::{text_of, write_answer};
+use super::memory::USED;
 use super::{now_ms, NewUsage, Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, OptionalExtension, Row};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -40,7 +41,37 @@ pub struct BrainDecision {
     pub edited_text: Option<String>,
     pub rewrite_result: String,
     pub rewrite_ms: Option<i64>,
+    pub route: BrainRoute,
 }
+
+/// Whether what is remembered already answers the question (FR-BRAIN-13).
+#[derive(Debug, Clone, Default)]
+pub struct BrainRoute {
+    pub is_answered: bool,
+    /// Why that was not found out, when it was tried.
+    pub reason: Option<String>,
+    /// `None`: it was not a question to look at.
+    pub took_ms: Option<i64>,
+    pub confidence: Option<f64>,
+    /// The least the user had set.
+    pub min: Option<f64>,
+    pub tokens: Option<i64>,
+}
+
+/// What is shown under an answer of Mini Brain's own.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrainAnswer {
+    pub confidence: f64,
+    pub tokens: Option<i64>,
+    pub total_ms: i64,
+}
+
+/// Under which Mini Brain's own answers are stored.
+pub const BRAIN_LABEL: &str = "Mini Brain";
+/// As many facts as a small model reads in the time there is, the newest first.
+const MAX_FACTS: i64 = 12;
+const MAX_FACT_CHARS: i64 = 160;
 
 impl BrainDecision {
     /// Once per turn, whatever came of it.
@@ -256,6 +287,81 @@ impl Store {
             .ok_or(StoreError::InvalidRecord)
     }
 
+    /// What may answer a question of this turn's chat, oldest first: as `use_memories`, but nothing from
+    /// a file, which others may have written.
+    pub fn facts_for(&self, conversation_id: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT content_text FROM memory_items WHERE {USED} AND is_from_file = 0 \
+             AND length(content_text) <= ?2 ORDER BY created_at DESC, rowid DESC LIMIT ?3"
+        ))?;
+        let limits = params![conversation_id, MAX_FACT_CHARS, MAX_FACTS];
+        let facts = stmt.query_map(limits, |r| r.get(0))?;
+        let mut facts = facts.collect::<rusqlite::Result<Vec<String>>>()?;
+        facts.reverse();
+        Ok(facts)
+    }
+
+    /// What came of looking at the question. With `answer` the turn ends here, in the same commit: no
+    /// answer stands without its label, and none is labelled that is not there.
+    pub fn save_route(
+        &self,
+        turn_id: &str,
+        route: &BrainRoute,
+        version: Option<&str>,
+        answer: Option<&str>,
+        usage: Option<&NewUsage>,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        if answer.is_some() && !self.brain_turn(turn_id)?.is_running {
+            return Err(StoreError::InvalidRecord);
+        }
+        let _ = usage.map(|usage| self.add_usage(usage));
+        self.conn.execute(
+            "UPDATE brain_decisions SET answered_by_brain = ?2, route_reason = ?3, route_ms = ?4, \
+             route_confidence = ?5, route_min = ?6, route_tokens = ?7, \
+             prompt_versions_json = json_set(prompt_versions_json, '$.route', ?8) WHERE turn_id = ?1",
+            params![
+                turn_id,
+                answer.is_some(),
+                route.reason,
+                route.took_ms,
+                route.confidence,
+                route.min,
+                route.tokens,
+                version
+            ],
+        )?;
+        if let Some(text) = answer {
+            let content = json!([{ "type": "text", "text": text }]).to_string();
+            write_answer(&tx, turn_id, &content, "complete", BRAIN_LABEL)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// By question: the figures of the answers Mini Brain gave itself.
+    pub(super) fn brain_answers(
+        &self,
+        conversation_id: &str,
+    ) -> Result<HashMap<String, BrainAnswer>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT t.user_message_id, d.route_confidence, d.route_tokens, \
+             ifnull(d.duration_ms, 0) + d.route_ms \
+             FROM turns t JOIN brain_decisions d ON d.turn_id = t.id \
+             WHERE t.conversation_id = ?1 AND d.answered_by_brain = 1 \
+             AND d.route_confidence IS NOT NULL AND d.route_ms IS NOT NULL",
+        )?;
+        let rows = stmt.query_map([conversation_id], |r| {
+            let answer = BrainAnswer {
+                confidence: r.get(1)?,
+                tokens: r.get(2)?,
+                total_ms: r.get(3)?,
+            };
+            Ok((r.get(0)?, answer))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn is_rewrite_auto(&self, conversation_id: &str) -> Result<bool> {
         let sql = "SELECT rewrite_auto FROM conversations WHERE id = ?1";
         self.conn
@@ -293,7 +399,8 @@ impl Store {
     pub fn brain_decision(&self, turn_id: &str) -> Result<Option<BrainDecision>> {
         let sql = "SELECT turn_id, intent, intent_confidence, original_text, duration_ms, \
                    schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device, \
-                   rewrite_reason, rewritten_text, edited_text, rewrite_result, rewrite_ms \
+                   rewrite_reason, rewritten_text, edited_text, rewrite_result, rewrite_ms, answered_by_brain, \
+                   route_reason, route_ms, route_confidence, route_min, route_tokens \
                    FROM brain_decisions WHERE turn_id = ?1";
         let row = self.conn.query_row(sql, [turn_id], read_decision);
         Ok(row.optional()?)
@@ -303,7 +410,8 @@ impl Store {
     pub fn newest_brain_decision(&self) -> Result<Option<BrainDecision>> {
         let sql = "SELECT turn_id, intent, intent_confidence, '', duration_ms, \
                    schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device, \
-                   rewrite_reason, NULL, NULL, rewrite_result, rewrite_ms \
+                   rewrite_reason, NULL, NULL, rewrite_result, rewrite_ms, answered_by_brain, \
+                   route_reason, route_ms, route_confidence, route_min, route_tokens \
                    FROM brain_decisions ORDER BY turn_id DESC LIMIT 1";
         Ok(self.conn.query_row(sql, [], read_decision).optional()?)
     }
@@ -342,5 +450,13 @@ fn read_decision(r: &Row) -> rusqlite::Result<BrainDecision> {
         edited_text: r.get(14)?,
         rewrite_result: r.get(15)?,
         rewrite_ms: r.get(16)?,
+        route: BrainRoute {
+            is_answered: r.get(17)?,
+            reason: r.get(18)?,
+            took_ms: r.get(19)?,
+            confidence: r.get(20)?,
+            min: r.get(21)?,
+            tokens: r.get(22)?,
+        },
     })
 }

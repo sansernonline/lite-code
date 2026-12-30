@@ -18,3 +18,11 @@
   says only whether a message is `unclear`, which known items it points at and what is missing from a closed
   list. The code writes the adjusted text, so no fact can come from the model. Two earlier drafts, never
   shipped: without `status` every clear question was flagged; copying the subject missed 3 of 7 unclear ones.
+- 2026-12-30 · PR-BRAIN-ROUTE-001 v1 (draft), from docs/PROMPT-LIBRARY.md 3.3, cut down for a small model: it
+  says only which stored fact holds the answer and how sure it is. The code quotes that fact, so nothing in the
+  answer comes from the model, and compares the confidence with the user's threshold. It does not choose a model
+  or a route. Questions that ask why, how, for advice or about now are not sent to it: a list of words in the code.
+  The field for the confidence is called `sure` so that it comes last: the schema is sent with its fields in
+  alphabetical order, and with `confidence` first the 3B model answered 10 of 30 questions instead of 27.
+  Then the code checks that every naming word of the question stands in the fact: without it 3 of 20 unseen
+  questions got the fact about something close ("cancel button" for "confirm button"), with it 0 of 20.

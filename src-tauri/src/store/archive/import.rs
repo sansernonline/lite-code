@@ -235,10 +235,7 @@ fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
         .iter()
         .all(|name| value_of(columns, values, name).is_none())
         && is_rewrite_sound(columns, values)
-        && matches!(
-            value_of(columns, values, "answered_by_brain"),
-            None | Some(Sql::Integer(0))
-        )
+        && is_route_sound(columns, values)
         && text("intent").is_none_or(|intent| INTENTS.contains(&intent))
         && text("model").is_none_or(is_named)
         && (matches!(
@@ -260,6 +257,28 @@ fn is_rewrite_sound(columns: &[Column], values: &[Option<Sql>]) -> bool {
         Some("accepted" | "rejected") => is_filled("rewritten_text"),
         Some("edited") => is_filled("rewritten_text") && is_filled("edited_text"),
         Some(_) => false,
+    }
+}
+
+/// An answer of its own was to a question, and was as sure as the user asked for.
+fn is_route_sound(columns: &[Column], values: &[Option<Sql>]) -> bool {
+    let is_there = |name: &str| value_of(columns, values, name).is_some();
+    let share = |name: &str| match value_of(columns, values, name) {
+        Some(Sql::Real(share)) => Some(*share),
+        Some(Sql::Integer(whole)) => Some(*whole as f64),
+        _ => None,
+    };
+    let is_sure = share("route_confidence")
+        .zip(share("route_min"))
+        .is_some_and(|(confidence, min)| confidence >= min);
+    match value_of(columns, values, "answered_by_brain") {
+        None | Some(Sql::Integer(0)) => true,
+        _ => {
+            is_sure
+                && is_there("route_ms")
+                && !is_there("route_reason")
+                && text_of(columns, values, "intent") == Some("question")
+        }
     }
 }
 

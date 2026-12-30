@@ -1,5 +1,8 @@
 //! What the screens and the turn loop call.
-use super::{Brain, Change, DecisionView, ListedModel, Model, Outcome, Proposal, Settings, Status};
+use super::{
+    Brain, Change, DecisionView, Hold, ListedModel, LocalAnswer, Model, Outcome, Proposal,
+    Settings, Status,
+};
 use crate::keychain::app_secret_store;
 use crate::store::{RewriteChoice, Store};
 use serde::Serialize;
@@ -100,13 +103,32 @@ pub async fn brain_rewrite(
     let secrets = app_secret_store();
     let (proposal, hold) = super::propose(&store, &secrets, &brain, &turn_id).await?;
     if let Some(hold) = hold {
-        let app = app.clone();
-        tauri::async_runtime::spawn(async move {
-            let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
-            hold.send(&store, &app_secret_store(), &brain).await;
-        });
+        keep_loaded(&app, hold);
     }
     Ok(proposal)
+}
+
+/// `null`: the question goes to the model the user chose. Otherwise the turn is over, and stored.
+#[tauri::command]
+pub async fn brain_answer_here(
+    turn_id: String,
+    app: tauri::AppHandle,
+) -> Result<Option<LocalAnswer>, String> {
+    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let secrets = app_secret_store();
+    let (answer, hold) = super::answer_here(&store, &secrets, &brain, &turn_id).await?;
+    if let Some(hold) = hold {
+        keep_loaded(&app, hold);
+    }
+    Ok(answer)
+}
+
+fn keep_loaded(app: &tauri::AppHandle, hold: Hold) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+        hold.send(&store, &app_secret_store(), &brain).await;
+    });
 }
 
 #[tauri::command(async)]

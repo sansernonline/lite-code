@@ -12,6 +12,8 @@ type Props = {
   again: { questionId: string; branch?: Branch };
   canAsk: boolean;
   modelLabel: string;
+  /** Asking again means asking the model for the first time. */
+  isBrainAnswer?: boolean;
   actions: AgainActions;
 };
 
@@ -22,7 +24,7 @@ export function focusBranch(questionId: string, side: "previous" | "next") {
   buttons.find((button) => !button.disabled)?.focus();
 }
 
-export function AnswerActions({ again, canAsk, modelLabel, actions }: Props) {
+export function AnswerActions({ again, canAsk, modelLabel, isBrainAnswer = false, actions }: Props) {
   const { questionId, branch } = again;
   const { isOpen, setIsOpen, close, box, trigger, onKeyDown } = usePopup();
   if (!canAsk && !branch) return null;
@@ -30,8 +32,12 @@ export function AnswerActions({ again, canAsk, modelLabel, actions }: Props) {
     <div className="macts">
       {canAsk && (
         <>
-          <button type="button" className="btn sm ghost" onClick={() => actions.onAgain(questionId)}>
-            ลองใหม่
+          <button
+            type="button"
+            className={`btn sm ghost${isBrainAnswer ? " askbig" : ""}`}
+            onClick={() => actions.onAgain(questionId)}
+          >
+            {isBrainAnswer ? "ถามโมเดลใหญ่" : "ลองใหม่"}
           </button>
           <div className="cwrap" ref={box} onKeyDown={onKeyDown}>
             <button

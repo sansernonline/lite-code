@@ -874,6 +874,44 @@ fn fr_brain_10_15f_a_decision_that_was_not_waited_for_travels() {
 }
 
 #[test]
+fn fr_brain_13_an_answer_of_its_own_travels_only_with_what_it_rests_on() {
+    use serde_json::json;
+    let sound = [
+        ("intent", json!("question")),
+        ("answered_by_brain", json!(1)),
+        ("route_ms", json!(12)),
+        ("route_confidence", json!(0.96)),
+        ("route_min", json!(0.95)),
+        ("route_tokens", json!(64)),
+    ];
+    let import = |name: &str, change: &[(&str, serde_json::Value)]| {
+        let (_from, file) = export_with_decision(name, change);
+        let into = app(&format!("{name}-b"));
+        let result = into.store.import_archive(&file, ImportMode::Merge, &[]);
+        result.is_ok()
+    };
+    assert!(import("brain-route", &sound));
+    for (at, (column, wrong)) in [
+        ("route_ms", json!(null)),
+        ("route_confidence", json!(null)),
+        ("route_confidence", json!(7)),
+        ("route_confidence", json!(0.5)),
+        ("route_min", json!(null)),
+        ("route_reason", json!("timeout")),
+        ("intent", json!("code_edit")),
+        ("answered_by_brain", json!(2)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut change = sound.to_vec();
+        change.push((column, wrong.clone()));
+        let name = format!("brain-route-bad{at}");
+        assert!(!import(&name, &change), "{column} {wrong}");
+    }
+}
+
+#[test]
 fn fr_brain_05_the_words_the_user_took_travel_and_the_standing_yes_does_not() {
     let (a, _) = export_with_decision("brain-rewrite", &[]);
     a.store

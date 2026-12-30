@@ -34,6 +34,10 @@ export type FakeBrain = {
   unconfirmed?: string[];
   /** What a short message is offered as; a string that starts with "!" is why it was not looked at. */
   rewrite?: string;
+  /** What a question is answered with from memory, and how surely. */
+  answer?: { text: string; confidence: number };
+  /** The threshold cannot be kept. */
+  isMinRefused?: boolean;
   /** The app does not wait for Mini Brain. */
   paused?: { medianMs: number; inTimeCount: number; count: number };
 };
@@ -53,7 +57,14 @@ export async function fakeCore(page: Page, options: Options = {}) {
         };
       const loadBrain = () =>
         JSON.parse(localStorage.getItem("fake.brain") ?? "null") ?? {
-          config: { enabled: true, timeoutMs: 800, idleUnloadMin: 5, connectionId: null, model: null },
+          config: {
+            enabled: true,
+            timeoutMs: 800,
+            idleUnloadMin: 5,
+            answerMin: 0.95,
+            connectionId: null,
+            model: null,
+          },
           chats: {},
           decisions: {},
           isDown: false,
@@ -144,7 +155,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
             case "brain_config_get":
               return asked();
             case "brain_config_set": {
-              const { timeoutMs, idleUnloadMin, connectionId, model } = a.change;
+              const { timeoutMs, idleUnloadMin, answerMin, connectionId, model } = a.change;
+              if (answerMin !== undefined && (brain.isMinRefused || !(answerMin >= 0.5 && answerMin <= 0.99)))
+                throw "brain_answer_range";
               if (model && brain.isChoiceHeld) await new Promise((done) => Object.assign(window, { __answer: done }));
               if (model && isCloud(model)) throw "brain_model_not_local";
               if (timeoutMs !== undefined && !(timeoutMs >= 100 && timeoutMs <= 5000)) throw "brain_timeout_range";
@@ -174,19 +187,24 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 turnId: a.turnId,
                 model: isFound ? (state.config.model ?? "ministral-3:3b") : null,
                 isOnDevice: isSent,
-                intent: reason ? null : "code_edit",
+                intent: reason ? null : brain.answer ? "question" : "code_edit",
                 intentConfidence: null,
                 fallback: reason ? "error" : "none",
                 reason,
                 isSchemaValid: reason !== "off_schema",
                 durationMs: 41,
                 promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v2" : null },
-                notRun: ["route", "skill", "context", "risk"],
+                notRun: ["skill", "context", "risk"],
                 rewriteReason: null,
                 rewrittenText: null,
                 editedText: null,
                 rewriteResult: "none",
                 rewriteMs: null,
+                isAnsweredHere: false,
+                routeReason: null,
+                routeMs: null,
+                routeConfidence: null,
+                routeMin: null,
               };
               const isTrouble =
                 ["no_model", "unreachable", "http_status"].includes(reason ?? "") || !!brain.isKeyUnreadable;
@@ -209,6 +227,28 @@ export async function fakeCore(page: Page, options: Options = {}) {
               const question = db.messages[conversationId].find((m: any) => m.id === `q-${a.turnId}`);
               const original = JSON.parse(question.contentJson)[0].text;
               return { original, rewritten: rewrittenText, isAuto: !!state.autos?.[conversationId] };
+            }
+            case "brain_answer_here": {
+              if (!brain.answer) return null;
+              const { text, confidence } = brain.answer;
+              const min = state.config.answerMin;
+              const isAnsweredHere = confidence >= min;
+              const made = state.decisions[a.turnId];
+              Object.assign(made, { isAnsweredHere, routeMs: 139, routeConfidence: confidence, routeMin: min });
+              made.promptVersions.route = "PR-BRAIN-ROUTE-001 v1";
+              keep();
+              if (!isAnsweredHere) return null;
+              const { conversationId } = db.turns[a.turnId];
+              const reply = db.messages[conversationId].at(-1);
+              Object.assign(reply, {
+                contentJson: JSON.stringify([{ type: "text", text }]),
+                status: "complete",
+                modelLabel: "Mini Brain",
+                brainAnswer: { confidence, tokens: 64, totalMs: 180 },
+              });
+              db.turns[a.turnId].status = "done";
+              save();
+              return { text, confidence, min };
             }
             case "brain_rewrite_decide": {
               const results: Record<string, string> = { accept: "accepted", edit: "edited", reject: "rejected" };
@@ -278,6 +318,16 @@ export async function fakeCore(page: Page, options: Options = {}) {
             const turnId = `turn-${Object.keys(db.turns).length + 1}`;
             db.turns[turnId] = { conversationId: a.conversationId, status: "running", errorCode: null };
             db.messages[a.conversationId].push(row(`q-${turnId}`, "user", { contentJson: a.contentJson }));
+            save();
+            return { turnId, messageId: `q-${turnId}` };
+          }
+          case "message_regenerate": {
+            const thread = db.messages[a.conversationId];
+            const at = thread.findIndex((m: any) => m.id === a.messageId);
+            const [{ contentJson }] = thread.splice(at);
+            const turnId = `turn-${Object.keys(db.turns).length + 1}`;
+            db.turns[turnId] = { conversationId: a.conversationId, status: "running", errorCode: null };
+            thread.push(row(`q-${turnId}`, "user", { contentJson }));
             save();
             return { turnId, messageId: `q-${turnId}` };
           }

@@ -1,4 +1,5 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
+import type { LocalAnswer } from "../brain/brain";
 import type { TauriCore } from "../providers/connections/tauri-client";
 import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
 import type { Compaction } from "../context/compaction/plan";
@@ -81,6 +82,7 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   brain_thread_set: ["conversationId", "enabled"],
   brain_run: ["turnId", "directSend"],
   brain_rewrite: ["turnId"],
+  brain_answer_here: ["turnId"],
   brain_rewrite_decide: ["turnId", "editedText", "decision"],
   brain_rewrite_auto_set: ["conversationId", "isAuto"],
   brain_decision_get: ["turnId"],
@@ -179,7 +181,8 @@ export function fakeCore() {
     grants: [],
   };
   /** What `brain_run` and `brain_config_get` answer; `null` as a core without Mini Brain. */
-  const brain: { outcome: unknown; config: unknown; proposal: unknown } = {
+  const brain: { outcome: unknown; config: unknown; proposal: unknown; answer: LocalAnswer | null } = {
+    answer: null,
     outcome: null,
     config: null,
     proposal: null,
@@ -486,6 +489,19 @@ export function fakeCore() {
     },
     brain_run: () => brain.outcome,
     brain_rewrite: () => brain.proposal,
+    brain_answer_here: ({ turnId }) => {
+      if (!brain.answer) return null;
+      const { turn, thread, at, last } = endOf(turnId);
+      const contentJson = JSON.stringify([{ type: "text", text: brain.answer.text }]);
+      const { confidence } = brain.answer;
+      thread[at] = {
+        ...row(last.id, "assistant", contentJson, "complete", "Mini Brain"),
+        brainAnswer: { confidence, tokens: 64, totalMs: 180 },
+      };
+      turnOf.set(thread[at], turnId);
+      turn.status = "done";
+      return brain.answer;
+    },
     brain_rewrite_decide: (a) => {
       const { rewritten } = brain.proposal as { rewritten: string };
       const sentText = a.decision === "edit" ? a.editedText : a.decision === "accept" ? rewritten : null;

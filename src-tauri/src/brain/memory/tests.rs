@@ -58,6 +58,41 @@ fn fr_mem_02_tc_mem_004_019_what_the_user_said_is_kept_for_the_chat_as_mini_brai
 }
 
 #[test]
+fn fr_mem_02_words_cut_out_of_a_no_are_left_out() {
+    let source = "เราไม่ควรใช้ MySQL แล้ว, ใช้ Go นะ. Do not use Redis.";
+    let answer = found(&[
+        ("decision", "ใช้ MySQL"),
+        ("decision", "ใช้ Go"),
+        ("decision", "use Redis"),
+        ("constraint", "ไม่ควรใช้ MySQL"),
+    ]);
+
+    let kept: Vec<String> = parse(&answer, source)
+        .unwrap()
+        .into_iter()
+        .map(|n| n.text)
+        .collect();
+
+    assert_eq!(kept, ["ใช้ Go", "ไม่ควรใช้ MySQL"]);
+    for source in [
+        "We no longer use Redis",
+        "Do not under any circumstances use Redis",
+        "Don’t use Redis",
+    ] {
+        let answer = found(&[("decision", "use Redis")]);
+        assert!(parse(&answer, source).unwrap().is_empty(), "{source}");
+    }
+    for source in [
+        "ห้ามแก้โฟลเดอร์ legacy\nใช้ PostgreSQL",
+        "ห้ามแก้โฟลเดอร์ legacy ใช้ PostgreSQL",
+        "Do not touch legacy\nใช้ PostgreSQL",
+    ] {
+        let answer = found(&[("decision", "ใช้ PostgreSQL")]);
+        assert_eq!(parse(&answer, source).unwrap().len(), 1, "{source}");
+    }
+}
+
+#[test]
 fn fr_mem_02_words_the_user_did_not_say_are_left_out() {
     let server = endpoint(&found(&[
         ("goal", "ทำเว็บขายของ"),

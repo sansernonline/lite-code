@@ -20,6 +20,9 @@ const DEFAULT_TIMEOUT_MS: u64 = 800;
 // No source gives these (OQ): five minutes is Ollama's own default.
 const IDLE_MIN: RangeInclusive<i64> = 1..=240;
 const DEFAULT_IDLE_MIN: u64 = 5;
+// The mockup's slider. 0.95 until it was measured (D92).
+const ANSWER_MIN: RangeInclusive<f64> = 0.5..=0.99;
+const DEFAULT_ANSWER_MIN: f64 = 0.95;
 pub const MAX_MODEL_CHARS: usize = 200;
 /// Of the wait time, for what follows the deadline: a late timer and storing the decision took 70 ms
 /// at p95 and 114 ms at most (10,000 characters, debug build, `time_of_each_part_after_the_deadline`,
@@ -38,6 +41,8 @@ pub struct Settings {
     pub enabled: bool,
     pub timeout_ms: u64,
     pub idle_unload_min: u64,
+    /// How sure Mini Brain must be to answer from memory by itself (FR-BRAIN-13).
+    pub answer_min: f64,
     /// With `model`; `None` takes the first local connection and its Ministral.
     pub connection_id: Option<String>,
     pub model: Option<String>,
@@ -59,6 +64,7 @@ pub struct Change {
     pub enabled: Option<bool>,
     pub timeout_ms: Option<i64>,
     pub idle_unload_min: Option<i64>,
+    pub answer_min: Option<f64>,
     pub connection_id: Option<String>,
     pub model: Option<String>,
 }
@@ -75,11 +81,15 @@ pub(super) fn load(store: &Store) -> Result<Settings> {
             .and_then(|v| v.as_str().map(String::from))
             .filter(|t| !t.is_empty()))
     };
+    let answer_min = store.setting("brain.answerMin")?.and_then(|v| v.as_f64());
     let enabled = store.setting("brain.enabled")?.and_then(|v| v.as_bool());
     Ok(Settings {
         enabled: enabled.unwrap_or(true),
         timeout_ms: number("brain.timeoutMs", TIMEOUT_MS, DEFAULT_TIMEOUT_MS)?,
         idle_unload_min: number("brain.idleUnloadMin", IDLE_MIN, DEFAULT_IDLE_MIN)?,
+        answer_min: answer_min
+            .filter(|n| ANSWER_MIN.contains(n))
+            .unwrap_or(DEFAULT_ANSWER_MIN),
         connection_id: text("brain.connectionId")?,
         model: text("brain.model")?,
     })
@@ -102,6 +112,9 @@ pub(super) fn set_settings(
     }
     if is_out(change.idle_unload_min, &IDLE_MIN) {
         return Err("brain_idle_range".into());
+    }
+    if change.answer_min.is_some_and(|n| !ANSWER_MIN.contains(&n)) {
+        return Err("brain_answer_range".into());
     }
     let store = locked(store);
     let choice = match (&change.connection_id, &change.model) {
@@ -126,6 +139,7 @@ pub(super) fn set_settings(
             "brain.idleUnloadMin",
             change.idle_unload_min.map(|v| json!(v)),
         ),
+        ("brain.answerMin", change.answer_min.map(|v| json!(v))),
         ("brain.connectionId", choice.map(|c| json!(c.0))),
         ("brain.model", choice.map(|c| json!(c.1))),
     ];
@@ -161,6 +175,7 @@ pub async fn choose(
     // Another model or a longer limit may be enough for the notes and the wording.
     brain.memory_timeouts.store(0, Ordering::Relaxed);
     brain.rewrite_timeouts.store(0, Ordering::Relaxed);
+    brain.route_timeouts.store(0, Ordering::Relaxed);
     locked(&brain.pace).follow(&saved);
     if !saved.enabled {
         locked(&brain.pace).start_fresh();

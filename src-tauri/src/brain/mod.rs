@@ -1,6 +1,7 @@
 //! Mini Brain: a small local model looks at the question before the turn is sent. It only advises:
 //! nothing here approves, lowers a level or skips a gate (CON-09). Of its functions the intent one, the
-//! rewriting of a short message (`rewrite.rs`) and the notes for memory (`memory.rs`) run so far.
+//! rewriting of a short message (`rewrite.rs`), answering from memory (`route.rs`) and the notes for memory
+//! (`memory.rs`) run so far.
 pub mod command;
 mod endpoint;
 mod intent;
@@ -10,6 +11,7 @@ mod pace;
 mod pick;
 mod reason;
 mod rewrite;
+mod route;
 mod settings;
 mod status;
 
@@ -18,6 +20,7 @@ pub use intent::INTENTS;
 pub use memory::{take_notes, Noted};
 pub use reason::Reason;
 pub use rewrite::{decide, propose, Proposal};
+pub use route::{answer_here, LocalAnswer};
 pub use settings::{choose, settings, Change, Settings, MAX_MODEL_CHARS};
 use settings::{HOLD_LIMIT, REMOTE_CHECK_FOR};
 pub use status::{local_models, status, ListedModel, Model, Status};
@@ -38,7 +41,10 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-const NOT_RUN: [&str; 4] = ["route", "skill", "context", "risk"];
+const NOT_RUN: [&str; 3] = ["skill", "context", "risk"];
+/// Of a step after the intent one, before this run of the app stops trying it: each timeout makes the
+/// user wait for nothing.
+const MAX_TIMEOUTS: u8 = 2;
 const MAX_EARLY_STOPS: usize = 16;
 /// The largest whole number every screen shows exactly.
 const MAX_FIGURE: i64 = 1 << 53;
@@ -133,6 +139,7 @@ pub struct Brain {
     notes: Mutex<CancellationToken>,
     memory_timeouts: AtomicU8,
     rewrite_timeouts: AtomicU8,
+    route_timeouts: AtomicU8,
 }
 
 impl Brain {
@@ -239,7 +246,7 @@ pub struct DecisionView {
     pub duration_ms: i64,
     pub prompt_versions: Value,
     /// Functions that do not run yet.
-    pub not_run: [&'static str; 4],
+    pub not_run: [&'static str; 3],
     /// Why the message was not looked at, when that was tried.
     pub rewrite_reason: Option<String>,
     /// What was offered instead of the message, and what the user did with it.
@@ -247,6 +254,13 @@ pub struct DecisionView {
     pub edited_text: Option<String>,
     pub rewrite_result: String,
     pub rewrite_ms: Option<i64>,
+    /// The answer is a fact from memory; no other model was asked.
+    pub is_answered_here: bool,
+    pub route_reason: Option<String>,
+    /// `null`: it was not a question to look at.
+    pub route_ms: Option<i64>,
+    pub route_confidence: Option<f64>,
+    pub route_min: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -307,6 +321,11 @@ impl From<BrainDecision> for DecisionView {
                 _ => d.rewrite_result,
             },
             rewrite_ms: d.rewrite_ms,
+            is_answered_here: d.route.is_answered,
+            route_reason: d.route.reason,
+            route_ms: d.route.took_ms,
+            route_confidence: d.route.confidence,
+            route_min: d.route.min,
         }
     }
 }
@@ -639,6 +658,31 @@ fn usage_of(conversation_id: &str, asked: &Asked, decision: &BrainDecision) -> O
         .into(),
         error_code: decision.reason.clone(),
     })
+}
+
+/// Of a step after the intent one. Without its turn: `brain_times` measures the intent step only.
+fn side_usage(
+    conversation_id: &str,
+    asked: &Asked,
+    took_ms: i64,
+    reason: Option<Reason>,
+) -> Option<NewUsage> {
+    let ended = BrainDecision {
+        duration_ms: took_ms,
+        reason: reason.map(|r| r.code().into()),
+        ..BrainDecision::default()
+    };
+    let mut usage = usage_of(conversation_id, asked, &ended)?;
+    usage.turn_id = None;
+    Some(usage)
+}
+
+fn count_timeouts(in_a_row: &AtomicU8, reason: Option<Reason>) {
+    match reason {
+        Some(Reason::Timeout) => _ = in_a_row.fetch_add(1, Ordering::Relaxed),
+        Some(Reason::Cancelled) => {}
+        _ => in_a_row.store(0, Ordering::Relaxed),
+    }
 }
 
 /// Ollama needs a call of its own; LM Studio takes the time with the request (`ttl`), and after a

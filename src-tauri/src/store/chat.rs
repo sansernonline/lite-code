@@ -1,5 +1,6 @@
 //! What the chat page reads and writes (FR-CTX-15). The web view is not trusted: every id, size and
 //! shape is checked here, and only canonical blocks are stored.
+use super::brain::BrainAnswer;
 use super::branches::{Branch, BRANCHES};
 use super::compactions::TurnCompaction;
 use super::raw_log::new_id;
@@ -44,7 +45,7 @@ pub struct MessageUsage {
     pub total_ms: Option<i64>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMessage {
     pub id: String,
@@ -63,6 +64,8 @@ pub struct ChatMessage {
     pub compaction: Option<TurnCompaction>,
     /// What the model was given in place of a question the user let Mini Brain adjust.
     pub sent_text: Option<String>,
+    /// Of an answer that is a fact from memory, for which no other model was asked.
+    pub brain_answer: Option<BrainAnswer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -300,6 +303,7 @@ fn read_message(r: &Row) -> rusqlite::Result<(ChatMessage, Option<String>)> {
         branch: None,
         compaction: None,
         sent_text: None,
+        brain_answer: None,
     };
     Ok((message, r.get(7)?))
 }
@@ -310,6 +314,56 @@ struct TurnOutcome {
     status: String,
     error_code: Option<String>,
     usage: Option<MessageUsage>,
+}
+
+/// `Store::save_answer` inside the caller's transaction.
+pub(super) fn write_answer(
+    tx: &Connection,
+    turn_id: &str,
+    content_json: &str,
+    status: &str,
+    model_label: &str,
+) -> Result<()> {
+    let (conversation_id, question, turn_status) = turn_of(tx, turn_id)?;
+    let (end, role, _) = end_of_turn(tx, &conversation_id, &question)?;
+    match role.as_str() {
+        // The trigger refuses a row that is no longer streaming.
+        "assistant" => tx.execute(
+            "UPDATE messages SET content_json = ?2, status = ?3, model_label = ?4 WHERE id = ?1",
+            params![end, content_json, status, redact(model_label)],
+        )?,
+        // A first answer for a turn that is over would be a second one, or a late one.
+        "user" if turn_status != "running" => return Err(StoreError::InvalidRecord),
+        _ => tx.execute(
+            "INSERT INTO messages (id, conversation_id, parent_id, role, origin, content_json, \
+             status, model_label, created_at) \
+             VALUES (?1, ?2, ?3, 'assistant', 'model', ?4, ?5, ?6, ?7)",
+            params![
+                new_id(),
+                conversation_id,
+                end,
+                content_json,
+                status,
+                redact(model_label),
+                now_ms()
+            ],
+        )?,
+    };
+    let calls_tools = blocks(content_json)?
+        .iter()
+        .any(|b| matches!(b, Block::ToolUse { .. }));
+    if status != "streaming" && !calls_tools {
+        let outcome = if status == "complete" {
+            "done"
+        } else {
+            "error"
+        };
+        tx.execute(
+            "UPDATE turns SET status = ?2, ended_at = ?3 WHERE id = ?1 AND status = 'running'",
+            params![turn_id, outcome, now_ms()],
+        )?;
+    }
+    Ok(())
 }
 
 const TURN_OUTCOMES: &str = "SELECT t.user_message_id, t.status, t.error_code, count(u.id), \
@@ -459,10 +513,19 @@ impl Store {
         let mut branches = self.branches(conversation_id)?;
         let mut compactions = self.turn_compactions(conversation_id)?;
         let mut sent = self.sent_texts(conversation_id)?;
+        let mut answered = self.brain_answers(conversation_id)?;
+        let mut question = String::new();
         for message in &mut messages {
             message.branch = branches.remove(&message.id);
             message.compaction = compactions.remove(&message.id);
             message.sent_text = sent.remove(&message.id);
+            match message.role.as_str() {
+                "user" => question.clone_from(&message.id),
+                "assistant" if message.status == "complete" => {
+                    message.brain_answer = answered.remove(&question);
+                }
+                _ => {}
+            }
         }
         Ok(messages)
     }
@@ -545,43 +608,7 @@ impl Store {
             return Err(StoreError::InvalidRecord);
         }
         let tx = self.conn.unchecked_transaction()?;
-        let (conversation_id, question, turn_status) = turn_of(&tx, turn_id)?;
-        let (end, role, _) = end_of_turn(&tx, &conversation_id, &question)?;
-        match role.as_str() {
-            // The trigger refuses a row that is no longer streaming.
-            "assistant" => tx.execute(
-                "UPDATE messages SET content_json = ?2, status = ?3 WHERE id = ?1",
-                params![end, content_json, status],
-            )?,
-            // A first answer for a turn that is over would be a second one, or a late one.
-            "user" if turn_status != "running" => return Err(StoreError::InvalidRecord),
-            _ => tx.execute(
-                "INSERT INTO messages (id, conversation_id, parent_id, role, origin, content_json, \
-                 status, model_label, created_at) \
-                 VALUES (?1, ?2, ?3, 'assistant', 'model', ?4, ?5, ?6, ?7)",
-                params![
-                    new_id(),
-                    conversation_id,
-                    end,
-                    content_json,
-                    status,
-                    redact(model_label),
-                    now_ms()
-                ],
-            )?,
-        };
-        let calls_tools = answer.iter().any(|b| matches!(b, Block::ToolUse { .. }));
-        if status != "streaming" && !calls_tools {
-            let outcome = if status == "complete" {
-                "done"
-            } else {
-                "error"
-            };
-            tx.execute(
-                "UPDATE turns SET status = ?2, ended_at = ?3 WHERE id = ?1 AND status = 'running'",
-                params![turn_id, outcome, now_ms()],
-            )?;
-        }
+        write_answer(&tx, turn_id, content_json, status, model_label)?;
         tx.commit()?;
         Ok(())
     }

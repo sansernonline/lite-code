@@ -9,6 +9,7 @@ const config = (change: Partial<BrainConfig> = {}): BrainConfig => ({
   enabled: true,
   timeoutMs: 800,
   idleUnloadMin: 5,
+  answerMin: 0.95,
   connectionId: null,
   model: null,
   chatEnabled: null,
