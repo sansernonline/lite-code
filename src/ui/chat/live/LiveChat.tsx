@@ -7,6 +7,7 @@ import type { ChatPageProps } from "../ChatPage";
 import { ChatView } from "../ChatView";
 import { OptionsMenu } from "../OptionsMenu";
 import { openModelPicker } from "../Picker";
+import { RewriteDialog } from "../RewriteDialog";
 import { RoomDialog } from "../RoomDialog";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
@@ -24,6 +25,7 @@ import { useModels } from "./use-models";
 /** The chat on screen, which outlives the page: it is mounted again for every chat. */
 let shownKey: string | undefined;
 
+const EDITING = "แก้ในช่องพิมพ์ได้เลย แล้วส่งอีกครั้ง";
 const STILL_ANSWERING = "กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน";
 
 export function LiveChat(props: ChatPageProps) {
@@ -136,7 +138,11 @@ export function LiveChat(props: ChatPageProps) {
     return { summarizer: summarizer.route };
   };
 
+  const rewrite = thread?.rewrite;
   const send = async (text: string, isResume?: boolean, isRetry?: boolean) => {
+    if (rewrite?.isEditing && chatId) {
+      return chats.sendWords(chatId, text) ? setNotice("") : refuse("พิมพ์ข้อความก่อนส่ง");
+    }
     const why = whyNot();
     if (why) return refuse(why);
     if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
@@ -329,9 +335,10 @@ export function LiveChat(props: ChatPageProps) {
         onModel: (id) => void pickModel(id),
         permId,
         onPerm: (perm) => change(composer, perm),
-        notice: notice || state.notices[key] || thread?.notice || "",
+        notice: notice || state.notices[key] || (rewrite?.isEditing ? EDITING : thread?.notice) || "",
         onSend: () => void send(draft),
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
+        isAwaited: rewrite?.isEditing,
         isPreview: false,
         options: (
           <OptionsMenu
@@ -356,6 +363,20 @@ export function LiveChat(props: ChatPageProps) {
           summarizer={`${asking.summarizer.label} (${asking.summarizer.placeLabel})`}
           onCancel={() => asking.answer(false)}
           onConfirm={() => asking.answer(true)}
+        />
+      )}
+      {rewrite && !rewrite.isEditing && (
+        <RewriteDialog
+          original={rewrite.original}
+          rewritten={rewrite.rewritten}
+          onClose={() => chats.stop(chatId!)}
+          onAccept={(isAlways) => void chats.chooseWords(chatId!, "accept", isAlways)}
+          onEdit={() => {
+            chats.editWords(chatId!);
+            // After the dialog gave the focus back.
+            setTimeout(() => inputRef.current?.focus());
+          }}
+          onReject={() => void chats.chooseWords(chatId!, "reject")}
         />
       )}
       {openPlan && (

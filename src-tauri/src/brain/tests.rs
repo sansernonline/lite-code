@@ -14,7 +14,7 @@ mod pause;
 
 const GOOD: &str = r#"{"intent":"code_edit"}"#;
 const V1: &str = r#"{"schema_version":"1","abstain":false,"intent":"code_edit","confidence":0.9,"needs_files":true,"needs_web":false,"ambiguous":false}"#;
-const ID: &str = "0198a000-0000-7000-8000-000000000001";
+pub(super) const ID: &str = "0198a000-0000-7000-8000-000000000001";
 const MODEL: &str = "ministral-3:3b";
 const OTHER: &str = "0198a000-0000-7000-8000-000000000003";
 
@@ -57,7 +57,7 @@ impl Fake {
         }
     }
 
-    fn reply(&self, request: &str) -> (&str, String) {
+    pub(super) fn reply(&self, request: &str) -> (&str, String) {
         if request.starts_with("GET /api/tags ") {
             let Some(extra) = &self.tags else {
                 return ("404 Not Found", "404 page not found".into());
@@ -159,7 +159,7 @@ impl Rig {
         rig
     }
 
-    fn bare(name: &str) -> Self {
+    pub(super) fn bare(name: &str) -> Self {
         let dir = TempDir::new(name);
         let secrets = MemoryStore::default();
         let store = Store::open(&dir.db(), &secrets).unwrap();
@@ -173,7 +173,7 @@ impl Rig {
         }
     }
 
-    fn connect(&self, base_url: &str, data_route: &str, preset: &str) {
+    pub(super) fn connect(&self, base_url: &str, data_route: &str, preset: &str) {
         self.add(ID, "local", base_url, data_route, preset);
     }
 
@@ -212,7 +212,7 @@ impl Rig {
         rows.map(|r| r.unwrap()).collect()
     }
 
-    fn choose(&self, change: Value) -> Result<Settings, String> {
+    pub(super) fn choose(&self, change: Value) -> Result<Settings, String> {
         let change = serde_json::from_value(change).unwrap();
         tauri::async_runtime::block_on(choose(&self.store, &self.secrets, &self.brain, change))
     }
@@ -267,10 +267,7 @@ fn fr_brain_01_a_turn_is_classified_by_the_local_model_and_stored() {
     assert_eq!(made.model.as_deref(), Some(MODEL));
     assert!(made.is_on_device);
     assert_eq!(made.prompt_versions["intent"], "PR-BRAIN-INTENT-001 v2");
-    assert_eq!(
-        made.not_run,
-        ["rewrite", "route", "skill", "context", "risk"]
-    );
+    assert_eq!(made.not_run, ["route", "skill", "context", "risk"]);
     let stored = view(&rig.store, &made.turn_id).unwrap().unwrap();
     assert_eq!(stored.intent.as_deref(), Some("code_edit"));
     let requests = server.requests();
@@ -406,7 +403,12 @@ fn fr_brain_04_tc_brain_005_tc_brain_032_an_answer_off_the_schema_is_not_used() 
                     "intent": "PR-BRAIN-INTENT-001 v2",
                     "rewrite": null, "route": null, "skill": null, "context": null, "risk": null,
                 },
-                "notRun": ["rewrite", "route", "skill", "context", "risk"],
+                "notRun": ["route", "skill", "context", "risk"],
+                "rewriteReason": null,
+                "rewrittenText": null,
+                "editedText": null,
+                "rewriteResult": "none",
+                "rewriteMs": null,
             }),
             "{content}"
         );

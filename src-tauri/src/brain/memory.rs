@@ -93,7 +93,7 @@ static FILE_NAME: LazyLock<Regex> = LazyLock::new(|| {
 });
 
 /// Files and folders the user named, found by code.
-fn paths_in(text: &str) -> Vec<String> {
+pub(super) fn paths_in(text: &str) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     for named in PATH.captures_iter(text) {
         let path = named[1].trim_end_matches(['.', ',', '-']).to_owned();

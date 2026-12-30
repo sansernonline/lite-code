@@ -6,6 +6,7 @@ import {
   type BrainDecision,
   type BrainOutcome,
   type BrainReason,
+  type RewriteChoice,
 } from "../../core/brain/brain";
 import type { TauriCore } from "../../core/providers/connections/tauri-client";
 import { appLog } from "../app-log";
@@ -18,6 +19,8 @@ export interface BrainState {
   /** By chat id, `new` for the one not created yet: its own switch, and "ส่งดิบ" for the next message. */
   chats: Record<string, boolean | null>;
   raw: Record<string, boolean>;
+  /** By chat id: an adjusted message goes without being shown first. */
+  rewriteAuto: Record<string, boolean>;
   last: Record<string, BrainDecision>;
   notice: "down" | "key" | null;
   /** By chat: its last choice could not be kept. */
@@ -40,7 +43,15 @@ const ENDS_OUTAGE: (BrainReason | null)[] = [
 
 export function createBrainStore(core: TauriCore) {
   const api = tauriBrain(core.invoke);
-  const store = createStore<BrainState>({ config: null, chats: {}, raw: {}, last: {}, notice: null, errors: {} });
+  const store = createStore<BrainState>({
+    config: null,
+    chats: {},
+    raw: {},
+    rewriteAuto: {},
+    last: {},
+    notice: null,
+    errors: {},
+  });
   const setChat = (key: string, enabled: boolean | null) =>
     store.set((s) => ({ chats: { ...s.chats, [key]: enabled } }));
   const setRaw = (key: string, isRaw: boolean) => store.set((s) => ({ raw: { ...s.raw, [key]: isRaw } }));
@@ -55,12 +66,29 @@ export function createBrainStore(core: TauriCore) {
     setError(key, message);
   };
 
+  const keepRewriteAuto = (chatId: string, isAuto: boolean) =>
+    store.set((s) => ({ rewriteAuto: { ...s.rewriteAuto, [chatId]: isAuto } }));
+
+  /** Whether this chat takes every adjusted message without asking. */
+  async function setRewriteAuto(chatId: string, isAuto: boolean) {
+    setError(chatId, "");
+    try {
+      await api.setRewriteAuto(chatId, isAuto);
+      keepRewriteAuto(chatId, isAuto);
+    } catch (error) {
+      failed(chatId, error, NOT_KEPT);
+    }
+  }
+
   async function load(chatId: string | null) {
     try {
       const config = await api.config(chatId ?? undefined);
       store.set({ config });
       // A new chat has no row yet, so its switch lives here until it does.
-      if (chatId && config) setChat(chatId, config.chatEnabled);
+      if (chatId && config) {
+        setChat(chatId, config.chatEnabled);
+        keepRewriteAuto(chatId, !!config.isRewriteAuto);
+      }
     } catch (error) {
       appLog.error("mini brain not read", { code: String(error) });
     }
@@ -132,6 +160,12 @@ export function createBrainStore(core: TauriCore) {
   /** The turn loop's step, watched as it answers so the notice does not wait for the answer. */
   const stepOf = (chatId: string) => ({
     cancel: api.cancel,
+    rewrite: api.rewrite,
+    decideRewrite: async (turnId: string, choice: RewriteChoice) => {
+      await api.decideRewrite(turnId, choice);
+      const decision = await api.decision(turnId);
+      if (decision) setLast(chatId, decision);
+    },
     run: async (turnId: string, isDirect: boolean) => {
       // What is shown is of this message, never of the one before.
       setLast(chatId);
@@ -145,5 +179,5 @@ export function createBrainStore(core: TauriCore) {
   const stopAll = () =>
     api.cancelAll().catch((error) => appLog.error("mini brain not cancelled", { code: String(error) }));
 
-  return { api, store, load, saveConfig, choose, adopt, takeRaw, stepOf, stopAll };
+  return { api, store, load, saveConfig, choose, setRewriteAuto, adopt, takeRaw, stepOf, stopAll };
 }

@@ -790,7 +790,10 @@ fn fr_brain_10_a_decision_from_a_file_is_held_to_what_the_app_writes() {
             json!(format!("{{\"intent\":\"{long}\"}}")),
         ),
         ("risk_suggested", json!(0)),
-        ("rewritten_text", json!("other words")),
+        // A choice about nothing that was offered.
+        ("edited_text", json!("other words")),
+        ("rewrite_result", json!("accepted")),
+        ("rewrite_result", json!("edited")),
         ("reason", json!("whatever")),
         // Said of no model.
         ("is_on_device", json!(1)),
@@ -868,6 +871,33 @@ fn fr_brain_10_15f_a_decision_that_was_not_waited_for_travels() {
         (made.reason.as_deref(), made.fallback.as_str()),
         (Some("too_slow"), "timeout")
     );
+}
+
+#[test]
+fn fr_brain_05_the_words_the_user_took_travel_and_the_standing_yes_does_not() {
+    let (a, _) = export_with_decision("brain-rewrite", &[]);
+    a.store
+        .conn
+        .execute_batch(
+            "UPDATE conversations SET rewrite_auto = 1;
+             UPDATE brain_decisions SET rewritten_text = 'q, and more', edited_text = 'q, better',
+               rewrite_result = 'edited', rewrite_ms = 12",
+        )
+        .unwrap();
+    let file = a.dir.0.join("again.jsonl");
+    a.store.export_archive(&file).unwrap();
+    let b = app("brain-rewrite-b");
+
+    b.store
+        .import_archive(&file, ImportMode::Merge, &[])
+        .unwrap();
+
+    let sql = "SELECT edited_text FROM brain_decisions WHERE rewrite_result = 'edited'";
+    let edited: String = b.store.conn.query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(edited, "q, better");
+    let sql = "SELECT sum(rewrite_auto) FROM conversations";
+    let standing: i64 = b.store.conn.query_row(sql, [], |r| r.get(0)).unwrap();
+    assert_eq!(standing, 0);
 }
 
 #[test]

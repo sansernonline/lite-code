@@ -3,6 +3,7 @@ import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/
 import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
+import type { RewriteChoice, RewriteProposal } from "../../../core/brain/brain";
 import { readPlan } from "../../../core/plan/plan";
 import { COMPACTION_FAILED } from "../../../core/obs/turn";
 import { tauriObs } from "../../../core/obs/store";
@@ -28,6 +29,8 @@ export interface LiveAnswer {
   calls?: CallView[];
   modelLabel: string;
   startedAt: number;
+  /** Nothing is sent before the user has chosen the words. */
+  isAwaited?: boolean;
 }
 export interface Thread {
   load: "loading" | "ready" | "failed";
@@ -38,6 +41,14 @@ export interface Thread {
   compactions: Compaction[];
   live: LiveAnswer | null;
   notice: string;
+  /** Mini Brain's words for the question, waiting for the user's choice. */
+  rewrite?: Rewrite | null;
+}
+export interface Rewrite {
+  original: string;
+  rewritten: string;
+  /** The words are in the message box, and sending them is the choice. */
+  isEditing: boolean;
 }
 /** How the last answer a chat asked for since the app opened is going, or went. */
 export interface Round {
@@ -46,6 +57,8 @@ export interface Round {
   isToolless?: boolean;
   /** Running, and the model has nothing yet: Mini Brain still has the message. */
   isPreparing: boolean;
+  /** Running, and the user has yet to choose between the message and Mini Brain's words for it. */
+  isDeciding?: boolean;
   /** The words the chat shows under the answer; "" when there are none. */
   notice: string;
   /** What could not be saved or read back, apart from how the answer ended; "" when nothing. */
@@ -247,10 +260,17 @@ const rowsOf = (turnId: string, steps: readonly Step[], modelLabel: string, erro
     }),
   );
 
-/** `step` that says when Mini Brain is done with the message. */
-const prepared = (step: ReturnType<ReturnType<typeof createBrainStore>["stepOf"]>, done: () => void) => ({
+/** `step` that says when Mini Brain has the message and when it is done with it. */
+const prepared = (
+  step: ReturnType<ReturnType<typeof createBrainStore>["stepOf"]>,
+  setPreparing: (isPreparing: boolean) => void,
+) => ({
   ...step,
-  run: (turnId: string, isDirect: boolean) => step.run(turnId, isDirect).finally(done),
+  run: (turnId: string, isDirect: boolean) => step.run(turnId, isDirect).finally(() => setPreparing(false)),
+  rewrite: (turnId: string) => {
+    setPreparing(true);
+    return step.rewrite(turnId).finally(() => setPreparing(false));
+  },
 });
 
 /** The newest `MAX_ROUNDS`; one still running is never dropped. */
@@ -334,6 +354,8 @@ export function createChats(
     log: appLog,
   };
   const running = new Map<string, AbortController>();
+  /** By chat: takes the user's choice of words. `draft`: what the message box held before an edit. */
+  const deciding = new Map<string, { answer: (choice: RewriteChoice) => void; draft?: string }>();
   const sends = new Set<Promise<void>>();
   /** The message whose model is being asked about, until its question is stored. */
   let starting: { input: SendInput; controller: AbortController } | undefined;
@@ -547,11 +569,56 @@ export function createChats(
     return notice ? null : begin(input, signal);
   }
 
+  /** Nothing is sent until the user has chosen the words, or stops. */
+  function askWords(id: string, { original, rewritten }: RewriteProposal) {
+    setThread(id, { rewrite: { original, rewritten, isEditing: false } });
+    return new Promise<RewriteChoice>((answer) => deciding.set(id, { answer }));
+  }
+
+  /** The words are gone from the message box again, and what was there before is back. */
+  function endWords(id: string, isStopped = false) {
+    const { draft } = deciding.get(id) ?? {};
+    deciding.delete(id);
+    if (!store.get().threads[id]?.rewrite) return;
+    setThread(id, { rewrite: null });
+    // After a stop the words being edited stay, when nothing else was there.
+    if (draft || (draft === "" && !isStopped)) setDraft(id, draft);
+  }
+
+  /** `isAlways`: "ไม่ต้องถามอีก" was ticked. */
+  async function chooseWords(id: string, decision: "accept" | "reject", isAlways = false) {
+    const waiting = deciding.get(id);
+    if (!waiting) return;
+    // First, so another button pressed while the tick is being stored changes nothing.
+    waiting.answer({ decision });
+    if (isAlways) await brain.setRewriteAuto(id, true);
+  }
+
+  function editWords(id: string) {
+    const [waiting, rewrite] = [deciding.get(id), store.get().threads[id]?.rewrite];
+    if (!waiting || !rewrite) return;
+    waiting.draft = store.get().drafts[id] ?? "";
+    setDraft(id, rewrite.rewritten);
+    setThread(id, { rewrite: { ...rewrite, isEditing: true } });
+  }
+
+  /** `false` when no edited message was waiting for this. */
+  function sendWords(id: string, text: string) {
+    const [waiting, rewrite] = [deciding.get(id), store.get().threads[id]?.rewrite];
+    if (!waiting || !rewrite?.isEditing || !text.trim()) return false;
+    const editedText = text.trim();
+    waiting.answer(editedText === rewrite.original ? { decision: "reject" } : { decision: "edit", editedText });
+    return true;
+  }
+
   async function deliver(input: SendInput, onCreated: (id: string) => void) {
     const { chatId, route, chosenBy, isDirect } = input;
     const before = chatId ? upTo(store.get().threads[chatId], input.job) : EMPTY;
     if (chatId && !before && store.get().threads[chatId]) return setNotice(keyFor(input), ANOTHER_BRANCH);
     if (before?.load !== "ready" || before.live) return;
+    // An answer made again is asked for with the words its question was sent with.
+    const askedAgain = input.job?.kind === "regenerate" ? input.job.questionId : null;
+    const sentText = chatId && store.get().threads[chatId].rows.find((m) => m.id === askedAgain)?.sentText;
     if (chatId && switching.has(chatId)) return setNotice(keyFor(input), SWITCHING);
     const room = roomFor(input);
     if (room && !room.saved && !input.summarizer) return setNotice(keyFor(input), TOO_LONG);
@@ -570,7 +637,8 @@ export function createChats(
 
     const { id, turnId, messageId, job, text, isResume } = turn;
     const isApproval = job?.kind === "approve";
-    const question = row({ id: messageId, role: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
+    const contentJson = JSON.stringify([{ type: "text", text }]);
+    const question = row({ id: messageId, role: "user", contentJson, sentText });
     const { cut, sent, insertedId } = sentOf(before, question, { job, isResume });
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
@@ -629,12 +697,14 @@ export function createChats(
         partial: cut && textOf(cut),
         isDirect: isDirect || isRaw || !isSwitchKept,
         isResume,
+        // Another screen has nowhere to show it, and the rounds of a plan have a page of their own.
+        canRewrite: !isResume && !job && !input.noticeKey,
         // Comments on a plan quote the model, and what is sent again was read the first time.
         isTyped: !isResume && !input.isRetry && (!job || job.kind === "plan"),
         isToolless,
         stage: job && !isAgain ? (isApproved ? "approved" : "planning") : undefined,
       },
-      { ...deps, brain: prepared(brain.stepOf(id), () => patchOwnRound({ isPreparing: false })) },
+      { ...deps, brain: prepared(brain.stepOf(id), (isPreparing) => patchOwnRound({ isPreparing })) },
       {
         onText: (answer) => {
           show({ text: answer });
@@ -646,10 +716,21 @@ export function createChats(
           if (calls.length && store.get().threads[id]?.notice === SUMMARIZING) setThread(id, { notice: "" });
         },
         onWait: () => setThread(id, { notice: WAITING }),
+        onRewrite: async (proposal) => {
+          patchOwnRound({ isDeciding: true });
+          show({ isAwaited: true });
+          const choice = await askWords(id, proposal);
+          endWords(id);
+          patchOwnRound({ isDeciding: false });
+          show({ isAwaited: false });
+          return choice;
+        },
         onPlaceChanged: () => reread(route.connection.id),
       },
     );
     running.delete(id);
+    // Stopped before a choice.
+    endWords(id, true);
     if (route.connection.status !== statusBefore) onStatus();
     if (!result.isSent && isApproval) unbegun.set(job.planId, { turnId, modelLabel: route.modelLabel });
     const turnIds = { chatId: id, turnId, questionId: messageId };
@@ -668,7 +749,7 @@ export function createChats(
       : isClosed
         ? await settleAgain(turnIds, settled, isStopped, result.isSummaryFailed)
         : { ...settled, notice: REMAKE_NOT_CLOSED, retryLabel: null };
-    patchOwnRound({ ...ending, endedAt: Date.now(), isSeen: viewed === id });
+    patchOwnRound({ ...ending, endedAt: Date.now(), isDeciding: false, isSeen: viewed === id });
     // Beside the chat: the next message does not wait for it.
     if (!isPaused)
       void memory.write(turnId).catch((error) => appLog.error("memory not written", { code: String(error) }));
@@ -920,6 +1001,9 @@ export function createChats(
     loadList,
     open,
     send,
+    chooseWords,
+    editWords,
+    sendWords,
     stop,
     stopEverything,
     saveAgain,

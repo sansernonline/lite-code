@@ -50,6 +50,7 @@ pub const MIGRATIONS: &[Migration] = &[
     entity!(22, "message-branch"),
     entity!(23, "context-compaction"),
     entity!(24, "memory-item"),
+    entity!(25, "brain-rewrite"),
 ];
 
 // FR-CTX-20 and FR-EXEC-15 rest on these; a database missing one was tampered with.

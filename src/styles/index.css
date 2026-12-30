@@ -3091,3 +3091,49 @@ select.inp {
   font-size: 12px;
   white-space: pre-wrap;
 }
+
+/* Mini Brain's words beside the user's (mockup .r5h-diff). */
+.r5h-diff {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+  outline: none;
+}
+.r5h-diff > section {
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r);
+  padding: 12px;
+  background: var(--surface-2);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.r5h-diff b {
+  display: block;
+  font-size: 12px;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.r5h-ins {
+  background: var(--ok-wash);
+  color: var(--ok);
+  border-radius: var(--r-sm);
+  padding: 0 2px;
+  text-decoration: none;
+}
+.sentas {
+  font-size: 12px;
+  color: var(--ink-3);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+.sentas summary {
+  cursor: pointer;
+}
+@media (max-width: 900px) {
+  .r5h-diff {
+    grid-template-columns: 1fr;
+  }
+}

@@ -32,8 +32,10 @@ export function Dialog({ title, onClose, isDrawer, className = "", children }: P
     }
     if (e.key !== "Tab") return;
     const items = [...box.current!.querySelectorAll<HTMLElement>(FOCUSABLE)];
-    const edge = e.shiftKey ? items[0] : items.at(-1);
-    if (document.activeElement !== edge) return;
+    const at = document.activeElement!;
+    const isBefore = (item: HTMLElement) => at.compareDocumentPosition(item) & Node.DOCUMENT_POSITION_PRECEDING;
+    // Back from text above the first control leads out of the dialog too.
+    if (e.shiftKey ? items.some(isBefore) : at !== items.at(-1)) return;
     e.preventDefault();
     (e.shiftKey ? items.at(-1) : items[0])?.focus();
   };

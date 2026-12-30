@@ -158,8 +158,9 @@ pub async fn choose(
     }
     let saved = set_settings(store, change)?;
     brain.forget();
-    // Another model may be fast enough for the notes.
+    // Another model or a longer limit may be enough for the notes and the wording.
     brain.memory_timeouts.store(0, Ordering::Relaxed);
+    brain.rewrite_timeouts.store(0, Ordering::Relaxed);
     locked(&brain.pace).follow(&saved);
     if !saved.enabled {
         locked(&brain.pace).start_fresh();

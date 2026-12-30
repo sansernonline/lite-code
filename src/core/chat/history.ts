@@ -45,6 +45,8 @@ export interface StoredMessage {
   branch?: Branch | null;
   /** Of a question that was sent with a summary of the oldest messages. */
   compaction?: { id: string; messageCount: number } | null;
+  /** What the model was given in place of a question the user let Mini Brain adjust (FR-BRAIN-05). */
+  sentText?: string | null;
 }
 
 export interface NewCompaction {
@@ -108,7 +110,7 @@ export const toCanonical = (message: StoredMessage): CanonicalMessage => ({
   id: message.id,
   role: message.role,
   origin: message.origin,
-  blocks: blocksOf(message),
+  blocks: message.sentText ? [{ type: "text", text: message.sentText }] : blocksOf(message),
 });
 
 export function tauriHistory(invoke: Invoke) {

@@ -1,0 +1,14 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["status", "refs", "missing"],
+  "properties": {
+    "status": { "type": "string", "enum": ["ready", "unclear"] },
+    "refs": { "type": "array", "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 8 } },
+    "missing": {
+      "type": "array",
+      "maxItems": 2,
+      "items": { "type": "string", "enum": ["topic", "file", "symptom", "result", "format", "audience"] }
+    }
+  }
+}

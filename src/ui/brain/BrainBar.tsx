@@ -63,6 +63,14 @@ export function BrainQuick({ brain, chatId, money, close }: Props & { money: Mon
         <b>Mini Brain {isOn ? "เปิด" : "ปิด"}</b>
         <span className="bt">{lineText(state, key, found, money)}</span>
       </div>
+      {isOn && chatId && state.rewriteAuto[chatId] && (
+        <div className="brainline">
+          <span className="bt">แชตนี้ใช้ข้อความที่ Mini Brain ปรับให้เสมอ โดยไม่ถาม</span>
+          <button type="button" className="btn sm" onClick={() => void brain.setRewriteAuto(chatId, false)}>
+            กลับไปถามก่อน
+          </button>
+        </div>
+      )}
       <p className="hint">ส่งดิบครั้งนี้: ข้อความถัดไปไม่ผ่าน Mini Brain</p>
       {!state.config.enabled && <p className="hint">ตอนนี้ปิดทั้งระบบ — กด “เปิด” คือเปิดทั้งระบบและเปิดแชตนี้</p>}
     </>

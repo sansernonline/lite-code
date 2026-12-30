@@ -105,6 +105,8 @@ impl Importer<'_> {
                 return Err(StoreError::InvalidArchive);
             }
             "messages" => check_message(columns, &values)?,
+            // Only the person here says that an adjusted message need not be shown first.
+            "conversations" => drop_value(columns, &mut values, "rewrite_auto"),
             "memory_items" => check_memory(columns, &values)?,
             "turns" => self.drop_missing_compaction(columns, &mut values)?,
             "brain_decisions" => {
@@ -194,6 +196,13 @@ impl Importer<'_> {
     }
 }
 
+/// The column takes its default.
+fn drop_value(columns: &[Column], values: &mut [Option<Sql>], name: &str) {
+    if let Some(at) = columns.iter().position(|c| c.name == name) {
+        values[at] = None;
+    }
+}
+
 fn value_of<'a>(columns: &[Column], values: &'a [Option<Sql>], name: &str) -> Option<&'a Sql> {
     let found = columns.iter().zip(values).find(|(c, _)| c.name == name)?;
     found.1.as_ref().filter(|value| **value != Sql::Null)
@@ -211,8 +220,6 @@ fn text_of<'a>(columns: &[Column], values: &'a [Option<Sql>], name: &str) -> Opt
 fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
     let text = |name: &str| text_of(columns, values, name);
     let not_written = [
-        "rewritten_text",
-        "edited_text",
         "route_chosen_json",
         "skills_chosen_json",
         "dropped_context_json",
@@ -227,7 +234,7 @@ fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
     let is_sound = not_written
         .iter()
         .all(|name| value_of(columns, values, name).is_none())
-        && text("rewrite_result").is_none_or(|result| result == "none")
+        && is_rewrite_sound(columns, values)
         && matches!(
             value_of(columns, values, "answered_by_brain"),
             None | Some(Sql::Integer(0))
@@ -241,6 +248,19 @@ fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
         && text("connection_id").is_none_or(|id| id.len() <= MAX_ID_BYTES)
         && text("prompt_versions_json").is_none_or(is_prompt_versions);
     is_sound.then_some(()).ok_or(StoreError::InvalidArchive)
+}
+
+/// A choice needs what was offered, and only an edit has words of its own.
+fn is_rewrite_sound(columns: &[Column], values: &[Option<Sql>]) -> bool {
+    let text = |name: &str| text_of(columns, values, name);
+    let is_filled = |name: &str| text(name).is_some_and(|text| !text.trim().is_empty());
+    match text("rewrite_result") {
+        None | Some("none" | "accepted" | "rejected") if text("edited_text").is_some() => false,
+        None | Some("none") => true,
+        Some("accepted" | "rejected") => is_filled("rewritten_text"),
+        Some("edited") => is_filled("rewritten_text") && is_filled("edited_text"),
+        Some(_) => false,
+    }
 }
 
 /// A small object of prompt names, or `null` for a function that did not run.

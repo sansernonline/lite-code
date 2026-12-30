@@ -29,7 +29,7 @@ pub use archive::{ExportReport, ImportMode, ImportReport, ImportedConnection, AR
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AuditSink, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
-pub use brain::{BrainDecision, BrainTurn};
+pub use brain::{BrainDecision, BrainTurn, RewriteChoice};
 pub use branches::Branch;
 #[cfg(test)]
 pub(crate) use chat::MAX_CONTENT_BYTES;

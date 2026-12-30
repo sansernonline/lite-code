@@ -1,5 +1,5 @@
 /** One question to one model: streamed, traced, recorded, and stored as it happens. */
-import type { Brain, BrainOutcome } from "../brain/brain";
+import type { Brain, BrainOutcome, RewriteChoice, RewriteProposal } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
 import type { TraceInput } from "../obs/store";
@@ -67,6 +67,8 @@ export interface TurnInput {
   isResume?: boolean;
   /** The question is new and in the user's own words: memory may be made of it (FR-MEM-03). */
   isTyped?: boolean;
+  /** The user is there to see an adjusted message before it goes (FR-BRAIN-05). */
+  canRewrite?: boolean;
   /** No tool is offered, and a call the model makes anyway is refused. */
   isToolless?: boolean;
   /** A round of "วางแผนก่อนทำ"; left out for an ordinary one. */
@@ -86,7 +88,7 @@ export interface TurnDeps {
   saveCompaction?: History["saveCompaction"];
   useCompaction?: History["useCompaction"];
   /** The step before the turn; left out where there is no Mini Brain. */
-  brain?: Pick<Brain, "run" | "cancel">;
+  brain?: Pick<Brain, "run" | "cancel"> & Partial<Pick<Brain, "rewrite" | "decideRewrite">>;
   /** What the app remembers; left out where there is none. */
   memory?: Pick<Memory, "forTurn">;
   /** Left out where there are no tools. */
@@ -225,6 +227,8 @@ export interface TurnProgress {
   onSteps?: (steps: readonly Step[]) => void;
   /** A tool call is waiting for the user. */
   onWait?: () => void;
+  /** Mini Brain put the message more clearly; nothing is sent until this answers. */
+  onRewrite?: (proposal: RewriteProposal) => Promise<RewriteChoice>;
   /** The core found the model running elsewhere than the user was told, and sent nothing. */
   onPlaceChanged?: () => void;
 }
@@ -257,6 +261,51 @@ async function askBrain(input: TurnInput, { brain, log }: TurnDeps): Promise<Bra
   }
 }
 
+/** The text to send in place of the question; `null`: as typed, which is also what any trouble means. */
+async function adjusted(
+  { turnId, isDirect, canRewrite, signal }: TurnInput,
+  { brain, log }: TurnDeps,
+  outcome: BrainOutcome | null,
+  onRewrite: TurnProgress["onRewrite"],
+): Promise<string | null> {
+  // A model that could not tell the intent may still say what the message lacks.
+  const isAnswered = outcome?.state === "ran" || outcome?.decision?.reason === "abstain";
+  if (!canRewrite || isDirect || !isAnswered || !onRewrite || !brain?.rewrite || signal.aborted) return null;
+  let stop = () => {};
+  const stopped = new Promise<null>((resolve) => {
+    stop = () => {
+      void brain.cancel(turnId).catch((error) => log.error("mini brain not cancelled", { code: String(error) }));
+      resolve(null);
+    };
+  });
+  signal.addEventListener("abort", stop);
+  try {
+    const proposal = await Promise.race([brain.rewrite(turnId), stopped]);
+    if (!proposal) return null;
+    const choice: RewriteChoice | null = proposal.isAuto
+      ? { decision: "accept" }
+      : await Promise.race([onRewrite(proposal), stopped]);
+    if (!choice) return null;
+    // What the user chose is what is sent, also when it could not be written down.
+    await brain
+      .decideRewrite?.(turnId, choice)
+      .catch((error) => log.error("choice of words not kept", { code: String(error) }));
+    if (choice.decision === "reject") return null;
+    return choice.decision === "edit" ? choice.editedText : proposal.rewritten;
+  } catch (error) {
+    log.error("message not looked at", { code: String(error) });
+    return null;
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
+/** The question is the last message; its stored words stay as they are. */
+const withText = (messages: CanonicalMessage[], text: string): CanonicalMessage[] => [
+  ...messages.slice(0, -1),
+  { ...messages.at(-1)!, blocks: [{ type: "text", text }] },
+];
+
 /** The same for every model; a failure is told and does not hold the question back. */
 async function recall({ turnId, isTyped = false, route }: TurnInput, deps: TurnDeps, warn: (message: string) => void) {
   // Also of a turn stopped at once: an order to remember is carried out, and another's words are marked.
@@ -276,10 +325,11 @@ async function recall({ turnId, isTyped = false, route }: TurnInput, deps: TurnD
 
 /** Never throws: a failure is part of the answer, and `isSaved` says whether it reached the database. */
 export async function runTurn(
-  input: TurnInput,
+  asked: TurnInput,
   deps: TurnDeps,
-  { onText, onSteps, onWait, onPlaceChanged }: TurnProgress,
+  { onText, onSteps, onWait, onPlaceChanged, onRewrite }: TurnProgress,
 ) {
+  let input = asked;
   const { conversationId, turnId, signal, partial } = input;
   const { modelLabel } = input.route;
   const log = createTurnLog(
@@ -310,6 +360,8 @@ export async function runTurn(
   if (!(await log.push(steps[0]))) return outcome(false, false, null);
 
   brain = await askBrain(input, deps);
+  const text = await adjusted(input, deps, brain, onRewrite);
+  if (text) input = { ...input, messages: withText(input.messages, text) };
   // Before a stop closes the turn: the core reads the question of a running one only.
   const memory = await recall(input, deps, (message) => warnings.add(message));
   if (signal.aborted) {

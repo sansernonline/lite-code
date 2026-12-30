@@ -17,7 +17,7 @@ export type BrainReason =
   | "cancelled";
 
 /** Functions that do not run yet. */
-export type BrainNotRun = "rewrite" | "route" | "skill" | "context" | "risk";
+export type BrainNotRun = "route" | "skill" | "context" | "risk";
 
 export interface BrainDecision {
   turnId: string;
@@ -33,7 +33,24 @@ export interface BrainDecision {
   durationMs: number;
   promptVersions: Record<string, string | null>;
   notRun: BrainNotRun[];
+  /** Why the message was not looked at, when that was tried. */
+  rewriteReason: BrainReason | null;
+  /** What was offered instead of the message, and what the user did with it. */
+  rewrittenText: string | null;
+  editedText: string | null;
+  rewriteResult: "none" | "accepted" | "edited" | "rejected";
+  /** `null`: the message was not one to look at. */
+  rewriteMs: number | null;
 }
+
+/** A message put more clearly. It is sent only when the user takes it (FR-BRAIN-05). */
+export interface RewriteProposal {
+  original: string;
+  rewritten: string;
+  /** The user said not to ask again in this chat. */
+  isAuto: boolean;
+}
+export type RewriteChoice = { decision: "accept" } | { decision: "reject" } | { decision: "edit"; editedText: string };
 
 export interface BrainOutcome {
   /** `off`: switched off or sent raw, so there is no step to show. */
@@ -54,12 +71,14 @@ export interface BrainConfig {
   model: string | null;
   /** Of the chat asked about; `null` follows `enabled`. */
   chatEnabled: boolean | null;
+  /** Of the chat asked about: an adjusted message goes without being shown first. */
+  isRewriteAuto: boolean;
   /** From a file and not confirmed here: the default model is never looked for in them. */
   unconfirmedConnections: string[];
 }
 
 /** What is left out stays as it is. An empty `connectionId` returns to the default. */
-export type BrainChange = Partial<Omit<BrainConfig, "chatEnabled" | "unconfirmedConnections">>;
+export type BrainChange = Partial<Omit<BrainConfig, "chatEnabled" | "isRewriteAuto" | "unconfirmedConnections">>;
 
 export interface BrainStatus {
   last: BrainDecision | null;
@@ -82,6 +101,12 @@ export function tauriBrain(invoke: Invoke) {
   return {
     run: (turnId: string, directSend: boolean) =>
       invoke("brain_run", { turnId, directSend }) as Promise<BrainOutcome | null>,
+    /** `null`: the message goes as typed. */
+    rewrite: (turnId: string) => invoke("brain_rewrite", { turnId }) as Promise<RewriteProposal | null>,
+    decideRewrite: async (turnId: string, choice: RewriteChoice): Promise<void> =>
+      void (await invoke("brain_rewrite_decide", { turnId, editedText: null, ...choice })),
+    setRewriteAuto: async (conversationId: string, isAuto: boolean) =>
+      void (await invoke("brain_rewrite_auto_set", { conversationId, isAuto })),
     cancel: async (turnId: string) => void (await invoke("brain_cancel", { turnId })),
     /** Everything Mini Brain is asking or measuring. */
     cancelAll: async () => void (await invoke("brain_cancel", {})),

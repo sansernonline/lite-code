@@ -9,7 +9,7 @@ import { messageStats, type MessageStatus, type MessageUsage } from "./logic/mes
 import type { MoneySetting } from "./logic/currency";
 
 export type ChatMessage =
-  | { id: string; kind: "me"; time: string; text: string }
+  | { id: string; kind: "me"; time: string; text: string; /** What the model got instead. */ sentText?: string }
   | { id: string; kind: "switch"; text: string }
   | {
       id: string;
@@ -23,6 +23,8 @@ export type ChatMessage =
       modelLabel: string;
       usage?: MessageUsage;
       status: MessageStatus;
+      /** The message is not sent yet: the user is choosing its words. */
+      isAwaited?: boolean;
       /** What happened to an answer that did not finish. */
       notice?: string;
       /** The button beside the notice; `null` for none. */
@@ -53,6 +55,12 @@ function MessageView({ message, money, onRetry, onGo, planActions, againActions 
       <div className="msg me">
         <div className="who">คุณ · {message.time}</div>
         <div className="bub">{message.text}</div>
+        {message.sentText && (
+          <details className="sentas">
+            <summary>ส่งด้วยข้อความที่ปรับแล้ว — ดูข้อความที่โมเดลได้รับ</summary>
+            {message.sentText}
+          </details>
+        )}
       </div>
     );
   }
@@ -66,9 +74,11 @@ function MessageView({ message, money, onRetry, onGo, planActions, againActions 
       {message.calls?.length ? <ToolCalls calls={message.calls} onGo={onGo} /> : null}
       {(message.text || (message.status === "streaming" && !message.calls?.length)) && (
         <div className="bub" aria-busy={message.status === "streaming" || undefined}>
-          {(message.text || "กำลังรอคำตอบ…").split("\n\n").map((paragraph, i) => (
-            <p key={i}>{paragraph}</p>
-          ))}
+          {(message.text || (message.isAwaited ? "ยังไม่ได้ส่ง — รอคุณเลือกข้อความ" : "กำลังรอคำตอบ…"))
+            .split("\n\n")
+            .map((paragraph, i) => (
+              <p key={i}>{paragraph}</p>
+            ))}
         </div>
       )}
       {message.plan && planActions && <PlanCard plan={message.plan} actions={planActions} />}

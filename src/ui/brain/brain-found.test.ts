@@ -12,6 +12,7 @@ const config = (change: Partial<BrainConfig> = {}): BrainConfig => ({
   connectionId: null,
   model: null,
   chatEnabled: null,
+  isRewriteAuto: false,
   unconfirmedConnections: [],
   ...change,
 });

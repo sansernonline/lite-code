@@ -31,6 +31,7 @@ const ORDER: readonly WorkStatus[] = [
 export function statusOfRound(isWaiting: boolean, round: Round | undefined): WorkStatus {
   if (isWaiting) return "awaiting_approval";
   if (!round) return "idle";
+  if (round.state === "running" && round.isDeciding) return "awaiting_decision";
   if (round.state === "done") return round.isSeen ? "idle" : "done_unseen";
   return ({ running: "running", failed: "failed", stopped: "stopped_by_user" } as const)[round.state];
 }
@@ -45,6 +46,8 @@ function sayDone({ notice, isSeen }: Round) {
 function sayRound(round: Round): Pick<Job, "say" | "also"> {
   const { state, notice, storeNotice } = round;
   const also = storeNotice || undefined;
+  if (state === "running" && round.isDeciding)
+    return { say: "Mini Brain ปรับข้อความให้แล้ว — ถึงตาคุณเลือกว่าจะส่งแบบไหน" };
   if (state === "running") {
     const doing = round.isPreparing ? "กำลังเตรียมข้อความ ยังไม่ได้ส่งให้โมเดล" : "โมเดลกำลังตอบ";
     return { say: `${doing} — คุณยังไม่ต้องทำอะไร` };

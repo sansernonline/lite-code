@@ -3,7 +3,9 @@ use super::chat::text_of;
 use super::{now_ms, NewUsage, Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, OptionalExtension, Row};
+use serde::Deserialize;
 use serde_json::{json, Value};
+use std::collections::HashMap;
 
 /// The turn Mini Brain is asked about.
 pub struct BrainTurn {
@@ -31,7 +33,35 @@ pub struct BrainDecision {
     /// The check that `model` runs on this machine passed.
     pub is_on_device: bool,
     pub prompt_versions_json: String,
+    /// Why the message was not looked at, when that was tried.
+    pub rewrite_reason: Option<String>,
+    /// What was offered; sent only when `rewrite_result` says so.
+    pub rewritten_text: Option<String>,
+    pub edited_text: Option<String>,
+    pub rewrite_result: String,
+    pub rewrite_ms: Option<i64>,
 }
+
+impl BrainDecision {
+    /// Once per turn, whatever came of it.
+    pub fn is_rewrite_asked(&self) -> bool {
+        self.rewrite_ms.is_some()
+    }
+}
+
+/// What the user did with an adjusted message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RewriteChoice {
+    Accept,
+    Edit,
+    Reject,
+}
+
+/// Of what the user said before; the newest questions of a long chat are enough.
+const MAX_SAID: i64 = 4;
+/// "ลองต่อ" (src/ui/chat/live/thread-view.ts): the app's words, not the user's.
+const RESUME_TEXT: &str = "ลองต่อจากคำตอบที่ค้างไว้";
 
 impl Store {
     pub fn setting(&self, key: &str) -> Result<Option<Value>> {
@@ -147,9 +177,123 @@ impl Store {
         Ok(())
     }
 
+    /// Of the turn's chat, oldest first: Mini Brain's and the user's notes of this chat, then the last
+    /// questions before this one. Only the user's own words: none that came with a file, and not the
+    /// app's go-ahead for a plan nor comments that quote the model.
+    pub fn said_before(&self, turn_id: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT i.content_text FROM memory_items i JOIN turns t \
+             ON t.conversation_id = i.conversation_id \
+             WHERE t.id = ?1 AND i.tier = 'session' AND i.enabled = 1 AND i.is_from_file = 0 \
+             ORDER BY i.created_at, i.rowid",
+        )?;
+        let notes = stmt.query_map([turn_id], |r| r.get(0))?;
+        let mut said = notes.collect::<rusqlite::Result<Vec<String>>>()?;
+        // `UNION`: a file can hold a message that is its own parent.
+        let mut stmt = self.conn.prepare(
+            "WITH RECURSIVE before (id, parent_id) AS ( \
+               SELECT m.id, m.parent_id FROM messages m JOIN turns t ON t.user_message_id = m.id \
+                 WHERE t.id = ?1 \
+               UNION SELECT m.id, m.parent_id FROM messages m JOIN before b ON m.id = b.parent_id) \
+             SELECT m.content_json FROM before b JOIN messages m ON m.id = b.id \
+             WHERE m.role = 'user' \
+             AND m.id <> (SELECT user_message_id FROM turns WHERE id = ?1) \
+             AND NOT EXISTS (SELECT 1 FROM turns q JOIN plan_docs p ON p.conversation_id = q.conversation_id \
+               WHERE q.user_message_id = m.id AND (p.run_turn_id = q.id OR p.turn_id = q.id AND p.rev > 1)) \
+             ORDER BY m.created_at DESC, m.rowid DESC LIMIT ?2",
+        )?;
+        let asked = stmt.query_map(params![turn_id, MAX_SAID], |r| r.get::<_, String>(0))?;
+        let mut questions = Vec::new();
+        for content in asked {
+            questions.push(text_of(&content?)?);
+        }
+        questions.retain(|text| text != RESUME_TEXT);
+        said.extend(questions.into_iter().rev());
+        Ok(said)
+    }
+
+    /// What came of looking at the message: `ended` is why it was not, how long it took and the prompt.
+    pub fn save_rewrite(
+        &self,
+        turn_id: &str,
+        offered: Option<&str>,
+        (reason, took_ms, version): (Option<&str>, i64, Option<&str>),
+        usage: Option<&NewUsage>,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let _ = usage.map(|usage| self.add_usage(usage));
+        self.conn.execute(
+            "UPDATE brain_decisions SET rewritten_text = ?2, rewrite_reason = ?3, rewrite_ms = ?4, \
+             prompt_versions_json = json_set(prompt_versions_json, '$.rewrite', ?5) WHERE turn_id = ?1",
+            params![turn_id, offered.map(redact), reason, took_ms, version],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Once, and only while the turn waits to be sent.
+    pub fn decide_rewrite(
+        &self,
+        turn_id: &str,
+        choice: RewriteChoice,
+        edited_text: Option<&str>,
+    ) -> Result<()> {
+        let edited = edited_text.map(str::trim).filter(|text| !text.is_empty());
+        let (result, edited) = match (choice, edited) {
+            (RewriteChoice::Accept, None) => ("accepted", None),
+            (RewriteChoice::Reject, None) => ("rejected", None),
+            (RewriteChoice::Edit, Some(text)) => ("edited", Some(redact(text))),
+            _ => return Err(StoreError::InvalidRecord),
+        };
+        let changed = self.conn.execute(
+            "UPDATE brain_decisions SET rewrite_result = ?2, edited_text = ?3 WHERE turn_id = ?1 \
+             AND rewritten_text IS NOT NULL AND rewrite_result = 'none' \
+             AND EXISTS (SELECT 1 FROM turns WHERE id = ?1 AND status = 'running')",
+            params![turn_id, result, edited],
+        )?;
+        (changed == 1)
+            .then_some(())
+            .ok_or(StoreError::InvalidRecord)
+    }
+
+    pub fn is_rewrite_auto(&self, conversation_id: &str) -> Result<bool> {
+        let sql = "SELECT rewrite_auto FROM conversations WHERE id = ?1";
+        self.conn
+            .query_row(sql, [conversation_id], |r| r.get(0))
+            .optional()?
+            .ok_or(StoreError::InvalidRecord)
+    }
+
+    pub fn save_rewrite_auto(&self, conversation_id: &str, is_auto: bool) -> Result<()> {
+        let changed = self.conn.execute(
+            "UPDATE conversations SET rewrite_auto = ?2, revision = revision + 1 WHERE id = ?1",
+            params![conversation_id, is_auto],
+        )?;
+        (changed == 1)
+            .then_some(())
+            .ok_or(StoreError::InvalidRecord)
+    }
+
+    /// By question: what the model was given in its place. A question asked again has the words of the
+    /// first of its group, unless it has its own.
+    pub(super) fn sent_texts(&self, conversation_id: &str) -> Result<HashMap<String, String>> {
+        let mut stmt = self.conn.prepare(
+            "WITH sent (id, text) AS ( \
+               SELECT t.user_message_id, coalesce(d.edited_text, d.rewritten_text) \
+               FROM turns t JOIN brain_decisions d ON d.turn_id = t.id \
+               WHERE t.conversation_id = ?1 AND d.rewrite_result IN ('accepted', 'edited')) \
+             SELECT id, text FROM sent WHERE text IS NOT NULL \
+             UNION ALL SELECT b.message_id, s.text FROM message_branches b JOIN sent s ON s.id = b.branch_of \
+             WHERE s.text IS NOT NULL AND b.message_id NOT IN (SELECT id FROM sent)",
+        )?;
+        let rows = stmt.query_map([conversation_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn brain_decision(&self, turn_id: &str) -> Result<Option<BrainDecision>> {
         let sql = "SELECT turn_id, intent, intent_confidence, original_text, duration_ms, \
-                   schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device \
+                   schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device, \
+                   rewrite_reason, rewritten_text, edited_text, rewrite_result, rewrite_ms \
                    FROM brain_decisions WHERE turn_id = ?1";
         let row = self.conn.query_row(sql, [turn_id], read_decision);
         Ok(row.optional()?)
@@ -158,7 +302,8 @@ impl Store {
     /// Without what was typed. The ids of turns grow with time (UUID v7).
     pub fn newest_brain_decision(&self) -> Result<Option<BrainDecision>> {
         let sql = "SELECT turn_id, intent, intent_confidence, '', duration_ms, \
-                   schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device \
+                   schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device, \
+                   rewrite_reason, NULL, NULL, rewrite_result, rewrite_ms \
                    FROM brain_decisions ORDER BY turn_id DESC LIMIT 1";
         Ok(self.conn.query_row(sql, [], read_decision).optional()?)
     }
@@ -192,5 +337,10 @@ fn read_decision(r: &Row) -> rusqlite::Result<BrainDecision> {
         prompt_versions_json: r.get(9)?,
         reason: r.get(10)?,
         is_on_device: r.get(11)?,
+        rewrite_reason: r.get(12)?,
+        rewritten_text: r.get(13)?,
+        edited_text: r.get(14)?,
+        rewrite_result: r.get(15)?,
+        rewrite_ms: r.get(16)?,
     })
 }

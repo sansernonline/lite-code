@@ -4,7 +4,6 @@ import { useLoad } from "../obs/use-load";
 import { intentText, modelText, NOT_RUNNING, NOT_WAITED, REASONS, SENT_HERE, SKIPPED, wasSentHere } from "./brain-text";
 
 const NOT_RUN: Record<BrainNotRun, string> = {
-  rewrite: "ข้อความที่ปรับ",
   route: "เส้นทาง",
   skill: "Skill ที่จับคู่",
   context: "บริบทที่ตัด",
@@ -16,6 +15,22 @@ function intentLines({ reason, intent }: BrainDecision) {
   return reason ? [SKIPPED, `สาเหตุ: ${REASONS[reason]}`] : [intentText(intent ?? "other")];
 }
 
+const CHOICES: Record<BrainDecision["rewriteResult"], string> = {
+  none: "ยังไม่ได้เลือก",
+  accepted: "ส่งข้อความที่ปรับให้แล้ว",
+  edited: "คุณแก้ก่อนส่ง",
+  rejected: "คุณเลือกใช้ต้นฉบับ",
+};
+
+function rewriteLines(d: BrainDecision) {
+  if (d.rewriteMs === null) return ["ไม่ได้ปรับ"];
+  const took = `${d.rewriteMs.toLocaleString("en-US")} มิลลิวินาที`;
+  if (d.rewriteReason === "cancelled") return [REASONS.cancelled];
+  if (d.rewriteReason) return [SKIPPED, `สาเหตุ: ${REASONS[d.rewriteReason]}`, took];
+  if (!d.rewrittenText) return ["ข้อความชัดพอแล้ว จึงไม่ได้ปรับ", took];
+  return [d.editedText ?? d.rewrittenText, CHOICES[d.rewriteResult], took];
+}
+
 function facts(d: BrainDecision): [string, string[]][] {
   const where = wasSentHere(d) ? [SENT_HERE] : [];
   const notSent = d.reason === "too_slow" ? NOT_WAITED : "ไม่ได้ส่งให้โมเดล";
@@ -23,7 +38,8 @@ function facts(d: BrainDecision): [string, string[]][] {
     ["โมเดล", [modelText(d), ...where]],
     ["เจตนา", intentLines(d)],
     ["เวลาที่ใช้", [`${d.durationMs.toLocaleString("en-US")} มิลลิวินาที`]],
-    ["รุ่นของคำสั่ง", [d.promptVersions.intent ?? notSent]],
+    ["ข้อความที่ปรับ", rewriteLines(d)],
+    ["รุ่นของคำสั่ง", [d.promptVersions.intent ?? notSent, d.promptVersions.rewrite ?? ""].filter(Boolean)],
     ...d.notRun.map((name): [string, string[]] => [NOT_RUN[name], [NOT_RUNNING]]),
   ];
 }

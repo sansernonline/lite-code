@@ -32,6 +32,8 @@ export type FakeBrain = {
   isChoiceHeld?: boolean;
   /** Connections from a file that nobody confirmed here. */
   unconfirmed?: string[];
+  /** What a short message is offered as; a string that starts with "!" is why it was not looked at. */
+  rewrite?: string;
   /** The app does not wait for Mini Brain. */
   paused?: { medianMs: number; inTimeCount: number; count: number };
 };
@@ -108,6 +110,8 @@ export async function fakeCore(page: Page, options: Options = {}) {
         if (command === "provider_request") {
           const send = (m: unknown) => a.onEvent.onmessage(m);
           const { method, requestId, connectionId } = a.request;
+          if (method === "POST" && a.turnId)
+            Object.assign(window, { __sent: JSON.parse(a.request.body).messages.at(-1).content });
           const hold = () => void (cancels[requestId] = () => send({ type: "error", kind: "cancelled" }));
           if (method === "GET" && config.isListHeld) return hold();
           // As the core: a request of a turn says where the user was told that the model runs.
@@ -133,6 +137,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
           const asked = () => ({
             ...state.config,
             chatEnabled: state.chats[a.conversationId] ?? null,
+            isRewriteAuto: !!state.autos?.[a.conversationId],
             unconfirmedConnections: brain.unconfirmed ?? [],
           });
           switch (command) {
@@ -176,7 +181,12 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 isSchemaValid: reason !== "off_schema",
                 durationMs: 41,
                 promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v2" : null },
-                notRun: ["rewrite", "route", "skill", "context", "risk"],
+                notRun: ["route", "skill", "context", "risk"],
+                rewriteReason: null,
+                rewrittenText: null,
+                editedText: null,
+                rewriteResult: "none",
+                rewriteMs: null,
               };
               const isTrouble =
                 ["no_model", "unreachable", "http_status"].includes(reason ?? "") || !!brain.isKeyUnreadable;
@@ -187,6 +197,32 @@ export async function fakeCore(page: Page, options: Options = {}) {
               const isKeyUnreadable = !!brain.isKeyUnreadable;
               return { state: reason ? "skipped" : "ran", isNoticeDue, isKeyUnreadable, decision };
             }
+            case "brain_rewrite": {
+              const { conversationId } = db.turns[a.turnId];
+              if (!brain.rewrite) return null;
+              const reason = brain.rewrite.startsWith("!") ? brain.rewrite.slice(1) : null;
+              const rewrittenText = reason ? null : brain.rewrite;
+              Object.assign(state.decisions[a.turnId], { rewriteReason: reason, rewrittenText, rewriteMs: 32 });
+              state.decisions[a.turnId].promptVersions.rewrite = "PR-BRAIN-REWRITE-001 v1";
+              keep();
+              if (reason) return null;
+              const question = db.messages[conversationId].find((m: any) => m.id === `q-${a.turnId}`);
+              const original = JSON.parse(question.contentJson)[0].text;
+              return { original, rewritten: rewrittenText, isAuto: !!state.autos?.[conversationId] };
+            }
+            case "brain_rewrite_decide": {
+              const results: Record<string, string> = { accept: "accepted", edit: "edited", reject: "rejected" };
+              const made = state.decisions[a.turnId];
+              Object.assign(made, { rewriteResult: results[a.decision], editedText: a.editedText });
+              const { conversationId } = db.turns[a.turnId];
+              const question = db.messages[conversationId].find((m: any) => m.id === `q-${a.turnId}`);
+              if (a.decision !== "reject") question.sentText = a.editedText ?? made.rewrittenText;
+              save();
+              return keep();
+            }
+            case "brain_rewrite_auto_set":
+              state.autos = { ...state.autos, [a.conversationId]: a.isAuto };
+              return keep();
             case "brain_decision_get":
               return state.decisions[a.turnId] ?? null;
             case "brain_status": {

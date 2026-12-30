@@ -154,13 +154,14 @@ function answer(turn: readonly StoredMessage[], isLast: boolean, doc?: PlanDoc):
 
 /** `waiting` holds the ids of the calls the user has not answered. */
 export function liveMessage(
-  { text, calls = [], modelLabel, startedAt }: LiveAnswer,
+  { text, calls = [], modelLabel, startedAt, isAwaited }: LiveAnswer,
   waiting: ReadonlySet<string> = new Set(),
 ): ChatMessage {
   const shown = calls.map((c) =>
     c.state === "open" && waiting.has(c.callId) ? { ...c, state: "waiting" as const } : c,
   );
-  return { id: "live", kind: "ai", time: clock(startedAt), text, calls: shown, modelLabel, status: "streaming" };
+  const time = clock(startedAt);
+  return { id: "live", kind: "ai", time, text, calls: shown, modelLabel, status: "streaming", isAwaited };
 }
 
 const UNANSWERED = "unanswered-";
@@ -253,7 +254,10 @@ export function threadView(
   const turns = turnsOf(withoutResent(rows));
   const stored = turns.map((turn, i): ChatMessage => {
     const [first] = turn;
-    if (first.role === "user") return { id: first.id, kind: "me", time: clock(first.createdAt), text: textOf(first) };
+    if (first.role === "user") {
+      const { id, createdAt, sentText } = first;
+      return { id, kind: "me", time: clock(createdAt), text: textOf(first), ...(sentText && { sentText }) };
+    }
     const doc = plans.find((plan) => plan.questionId === turns[i - 1]?.[0].id);
     const shown = answer(turn, !live && i === turns.length - 1, doc);
     const again = againOf(turns[i - 1]?.[0], turn, plans);

@@ -14,3 +14,7 @@
   only points at words of the user's message, as `goal`, `constraint`, `open_task` or `decision`. Code checks
   that the words are there, leaves out what is sensitive and finds the file paths itself. No operations on
   existing items: a new goal takes the place of Mini Brain's last one, and finished work stays until deleted.
+- 2026-12-30 · PR-BRAIN-REWRITE-001 v1 (draft), from docs/PROMPT-LIBRARY.md 3.2, cut down for a small model: it
+  says only whether a message is `unclear`, which known items it points at and what is missing from a closed
+  list. The code writes the adjusted text, so no fact can come from the model. Two earlier drafts, never
+  shipped: without `status` every clear question was flagged; copying the subject missed 3 of 7 unclear ones.

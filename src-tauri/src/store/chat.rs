@@ -61,6 +61,8 @@ pub struct ChatMessage {
     pub branch: Option<Branch>,
     /// Of a question that was sent with a summary of the oldest messages.
     pub compaction: Option<TurnCompaction>,
+    /// What the model was given in place of a question the user let Mini Brain adjust.
+    pub sent_text: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -297,6 +299,7 @@ fn read_message(r: &Row) -> rusqlite::Result<(ChatMessage, Option<String>)> {
         usage: None,
         branch: None,
         compaction: None,
+        sent_text: None,
     };
     Ok((message, r.get(7)?))
 }
@@ -455,9 +458,11 @@ impl Store {
         let mut messages = with_outcomes(rows, &turns);
         let mut branches = self.branches(conversation_id)?;
         let mut compactions = self.turn_compactions(conversation_id)?;
+        let mut sent = self.sent_texts(conversation_id)?;
         for message in &mut messages {
             message.branch = branches.remove(&message.id);
             message.compaction = compactions.remove(&message.id);
+            message.sent_text = sent.remove(&message.id);
         }
         Ok(messages)
     }

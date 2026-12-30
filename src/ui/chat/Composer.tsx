@@ -42,6 +42,8 @@ type Props = {
   onSend: () => void;
   /** Given while an answer is arriving. */
   onStop?: () => void;
+  /** The round waits for the words in the box, so they can be sent beside stopping it. */
+  isAwaited?: boolean;
   /** The preview shows what loop mode will say; the app has no engine for it yet. */
   isPreview?: boolean;
   /** The options menu in the message box and what stays under it. */
@@ -132,18 +134,19 @@ export function Composer(p: Props) {
           />
           {p.options}
           <span className="spacer" />
-          {p.onStop ? (
+          {p.onStop && (
             <button
               key="stop"
               type="button"
-              className="btn pri sendbtn"
+              className={p.isAwaited ? "btn sendbtn" : "btn pri sendbtn"}
               aria-label="หยุด"
               title="หยุด"
               onClick={p.onStop}
             >
               <Icon name="stop" />
             </button>
-          ) : (
+          )}
+          {(!p.onStop || p.isAwaited) && (
             <button key="send" type="button" className="btn pri sendbtn" aria-label="ส่ง" onClick={p.onSend}>
               <ChatIcon name="send" />
             </button>

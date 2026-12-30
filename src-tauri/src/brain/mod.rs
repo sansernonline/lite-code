@@ -1,6 +1,6 @@
 //! Mini Brain: a small local model looks at the question before the turn is sent. It only advises:
-//! nothing here approves, lowers a level or skips a gate (CON-09). Of its functions only the intent
-//! one and the notes for memory (`memory.rs`) run so far.
+//! nothing here approves, lowers a level or skips a gate (CON-09). Of its functions the intent one, the
+//! rewriting of a short message (`rewrite.rs`) and the notes for memory (`memory.rs`) run so far.
 pub mod command;
 mod endpoint;
 mod intent;
@@ -9,6 +9,7 @@ mod memory;
 mod pace;
 mod pick;
 mod reason;
+mod rewrite;
 mod settings;
 mod status;
 
@@ -16,6 +17,7 @@ pub use crate::providers::is_local_model;
 pub use intent::INTENTS;
 pub use memory::{take_notes, Noted};
 pub use reason::Reason;
+pub use rewrite::{decide, propose, Proposal};
 pub use settings::{choose, settings, Change, Settings, MAX_MODEL_CHARS};
 use settings::{HOLD_LIMIT, REMOTE_CHECK_FOR};
 pub use status::{local_models, status, ListedModel, Model, Status};
@@ -36,7 +38,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-const NOT_RUN: [&str; 5] = ["rewrite", "route", "skill", "context", "risk"];
+const NOT_RUN: [&str; 4] = ["route", "skill", "context", "risk"];
 const MAX_EARLY_STOPS: usize = 16;
 /// The largest whole number every screen shows exactly.
 const MAX_FIGURE: i64 = 1 << 53;
@@ -130,6 +132,7 @@ pub struct Brain {
     /// Stops the notes being taken; a small computer runs one model call at a time.
     notes: Mutex<CancellationToken>,
     memory_timeouts: AtomicU8,
+    rewrite_timeouts: AtomicU8,
 }
 
 impl Brain {
@@ -236,7 +239,14 @@ pub struct DecisionView {
     pub duration_ms: i64,
     pub prompt_versions: Value,
     /// Functions that do not run yet.
-    pub not_run: [&'static str; 5],
+    pub not_run: [&'static str; 4],
+    /// Why the message was not looked at, when that was tried.
+    pub rewrite_reason: Option<String>,
+    /// What was offered instead of the message, and what the user did with it.
+    pub rewritten_text: Option<String>,
+    pub edited_text: Option<String>,
+    pub rewrite_result: String,
+    pub rewrite_ms: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -288,6 +298,15 @@ impl From<BrainDecision> for DecisionView {
             duration_ms: d.duration_ms,
             prompt_versions: serde_json::from_str(&d.prompt_versions_json).unwrap_or_default(),
             not_run: NOT_RUN,
+            rewrite_reason: d.rewrite_reason,
+            rewritten_text: d.rewritten_text,
+            edited_text: d.edited_text,
+            // Nothing was offered when the decision is made.
+            rewrite_result: match d.rewrite_result.as_str() {
+                "" => "none".into(),
+                _ => d.rewrite_result,
+            },
+            rewrite_ms: d.rewrite_ms,
         }
     }
 }
@@ -446,6 +465,7 @@ pub async fn run(
         model: asked.pick.as_ref().map(|p| p.model.clone()),
         is_on_device: asked.is_on_device,
         prompt_versions_json: prompt_versions(asked.is_sent),
+        ..BrainDecision::default()
     };
     let chosen = config.connection_id.as_deref();
     let is_key_unreadable = reason == Some(Reason::NoConnection)

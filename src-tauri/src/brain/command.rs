@@ -1,7 +1,7 @@
 //! What the screens and the turn loop call.
-use super::{Brain, Change, DecisionView, ListedModel, Model, Outcome, Settings, Status};
+use super::{Brain, Change, DecisionView, ListedModel, Model, Outcome, Proposal, Settings, Status};
 use crate::keychain::app_secret_store;
-use crate::store::Store;
+use crate::store::{RewriteChoice, Store};
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -15,6 +15,8 @@ pub struct Config {
     settings: Settings,
     /// The asked chat's own switch; `null` follows `enabled`.
     chat_enabled: Option<bool>,
+    /// Of the asked chat: an adjusted message goes without being shown first.
+    is_rewrite_auto: bool,
     /// From a file and not confirmed here, so the default model is never looked for in them.
     unconfirmed_connections: Vec<String>,
 }
@@ -25,13 +27,17 @@ pub(super) fn config(
     settings: Settings,
 ) -> Result<Config, String> {
     let store = super::locked(store);
-    let chat_enabled = match conversation_id {
-        Some(id) => store.chat_brain_enabled(&id).map_err(super::db_failed)?,
-        None => None,
+    let (chat_enabled, is_rewrite_auto) = match conversation_id {
+        Some(id) => (
+            store.chat_brain_enabled(&id).map_err(super::db_failed)?,
+            store.is_rewrite_auto(&id).map_err(super::db_failed)?,
+        ),
+        None => (None, false),
     };
     Ok(Config {
         settings,
         chat_enabled,
+        is_rewrite_auto,
         unconfirmed_connections: store.imported_connections().map_err(super::db_failed)?,
     })
 }
@@ -82,6 +88,47 @@ pub async fn brain_run(
         after.run(&store, &app_secret_store(), &brain).await;
     });
     Ok(outcome)
+}
+
+/// `null`: the message goes as typed.
+#[tauri::command]
+pub async fn brain_rewrite(
+    turn_id: String,
+    app: tauri::AppHandle,
+) -> Result<Option<Proposal>, String> {
+    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let secrets = app_secret_store();
+    let (proposal, hold) = super::propose(&store, &secrets, &brain, &turn_id).await?;
+    if let Some(hold) = hold {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+            hold.send(&store, &app_secret_store(), &brain).await;
+        });
+    }
+    Ok(proposal)
+}
+
+#[tauri::command(async)]
+pub fn brain_rewrite_decide(
+    turn_id: String,
+    decision: RewriteChoice,
+    edited_text: Option<String>,
+    store: Database,
+) -> Result<(), String> {
+    super::decide(&store, &turn_id, decision, edited_text.as_deref())
+}
+
+/// "ไม่ต้องถามอีก ใช้ที่ปรับให้เสมอ" of one chat.
+#[tauri::command(async)]
+pub fn brain_rewrite_auto_set(
+    conversation_id: String,
+    is_auto: bool,
+    store: Database,
+) -> Result<(), String> {
+    super::locked(&store)
+        .save_rewrite_auto(&conversation_id, is_auto)
+        .map_err(|e| e.code().into())
 }
 
 /// Without a turn: everything Mini Brain is asking, as before an import.

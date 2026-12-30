@@ -80,6 +80,9 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   brain_config_set: ["change"],
   brain_thread_set: ["conversationId", "enabled"],
   brain_run: ["turnId", "directSend"],
+  brain_rewrite: ["turnId"],
+  brain_rewrite_decide: ["turnId", "editedText", "decision"],
+  brain_rewrite_auto_set: ["conversationId", "isAuto"],
   brain_decision_get: ["turnId"],
   brain_cancel: ["turnId"],
   brain_status: [],
@@ -176,7 +179,11 @@ export function fakeCore() {
     grants: [],
   };
   /** What `brain_run` and `brain_config_get` answer; `null` as a core without Mini Brain. */
-  const brain: { outcome: unknown; config: unknown } = { outcome: null, config: null };
+  const brain: { outcome: unknown; config: unknown; proposal: unknown } = {
+    outcome: null,
+    config: null,
+    proposal: null,
+  };
   /** One chat's own items are `session`; every chat sees the others. `edited`: what an outside edit brought. */
   const memory: {
     items: (MemoryItem & { conversationId?: string })[];
@@ -478,6 +485,13 @@ export function fakeCore() {
       thread.splice(at + 1, 0, result);
     },
     brain_run: () => brain.outcome,
+    brain_rewrite: () => brain.proposal,
+    brain_rewrite_decide: (a) => {
+      const { rewritten } = brain.proposal as { rewritten: string };
+      const sentText = a.decision === "edit" ? a.editedText : a.decision === "accept" ? rewritten : null;
+      const { conversationId } = turns[a.turnId];
+      messages[conversationId].find((m) => m.id === `q-${a.turnId}`)!.sentText = sentText;
+    },
     brain_config_get: () => brain.config,
     tool_list: () => tools.list,
     tool_call: (a) => tools.call(a.call),

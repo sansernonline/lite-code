@@ -236,7 +236,7 @@ fn fr_brain_08_15f_the_reason_too_slow_is_added_and_every_decision_is_kept() {
     };
     let before = rows(&conn);
 
-    migrate(&mut conn, &dir.db(), MIGRATIONS, 0).unwrap();
+    migrate(&mut conn, &dir.db(), &MIGRATIONS[..20], 0).unwrap();
 
     assert_eq!((before.len(), rows(&conn)), (2, before));
     let add = |reason: &str| {
