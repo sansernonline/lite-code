@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { modelRoute } from "../../core/providers/connections/place";
+import { useRef, useState } from "react";
+import { modelRoute, type ListedModel } from "../../core/providers/connections/place";
 import { connectionRow } from "../../core/providers/connections/view";
 import type { Connection, ConnectionStatus } from "../../core/providers/connections/types";
 import type { ConnectionsState } from "./connections-store";
@@ -20,7 +20,7 @@ type Props = {
   onTest: (id: string) => void;
   onRemove: (connection: Connection) => void;
   onDiscover: (id: string) => void;
-  onPrices: (id: string) => void;
+  onPrices: (id: string, list: ListedModel[]) => void;
 };
 
 type CountProps = Pick<Props, "state" | "onDiscover" | "onPrices"> & { connection: Connection };
@@ -28,21 +28,29 @@ type CountProps = Pick<Props, "state" | "onDiscover" | "onPrices"> & { connectio
 function ModelCount({ state, connection, onDiscover, onPrices }: CountProps) {
   const { id, name } = connection;
   const models = state.models[id];
-  if (models?.status === "ready") {
+  /** The button stays while the list is read again, or the focus would have nowhere to go back to. */
+  const known = useRef<ListedModel[]>([]);
+  if (models?.status === "ready") known.current = models.list;
+  if (models?.status !== "failed") {
     // A model on this machine is free, so there is nothing to look up or set.
-    const hasPrices = models.list.some((m) => modelRoute(connection, m.place) !== "on_device");
+    const hasPrices = known.current.some((m) => modelRoute(connection, m.place) !== "on_device");
+    const isReady = models?.status === "ready";
     return (
       <span className="rowactions">
-        {models.list.length} ตัว
+        {isReady ? `${known.current.length} ตัว` : <span className="hint">กำลังค้นหา…</span>}
         {hasPrices && (
-          <button type="button" className="btn sm" aria-label={`ราคาโมเดลของ ${name}`} onClick={() => onPrices(id)}>
+          <button
+            type="button"
+            className="btn sm"
+            aria-label={`ราคาโมเดลของ ${name}`}
+            onClick={() => onPrices(id, known.current)}
+          >
             ราคา
           </button>
         )}
       </span>
     );
   }
-  if (models?.status !== "failed") return <span className="hint">กำลังค้นหา…</span>;
   return (
     <>
       ค้นหาไม่สำเร็จ{" "}

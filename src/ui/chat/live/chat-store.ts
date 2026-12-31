@@ -28,6 +28,7 @@ import type { CanonicalMessage, ContentBlock } from "../../../core/schema/conten
 import { appLog } from "../../app-log";
 import { createCompactNow, type NextRoute } from "./compact-now";
 import { createBrainStore } from "../../brain/brain-store";
+import { createEvalStore } from "../../brain/eval-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
@@ -424,6 +425,12 @@ export function createChats(
   const emptyIds = new Map<string, string>();
   /** Approved plans whose turn could not even store its answer's place, by plan id: not begun. */
   const unbegun = new Map<string, { turnId: string; modelLabel: string }>();
+
+  const evals = createEvalStore(core.invoke, brain.api, {
+    client: deps.client,
+    addUsage: deps.obs.addUsage,
+    refusalOf: async (route) => (isPaused ? IMPORTING : refusalOf({ chatId: null, text: "", route })),
+  });
 
   const setThread = (id: string, patch: Partial<Thread>) =>
     store.set((s) => ({ threads: { ...s.threads, [id]: { ...(s.threads[id] ?? EMPTY), ...patch } } }));
@@ -1210,6 +1217,7 @@ export function createChats(
   const stopAll = () => {
     starting?.controller.abort();
     running.forEach((controller) => controller.abort());
+    void evals.stop();
   };
   /** "หยุดทุกงาน": the core stops what it holds too, and writes it to the audit log. */
   const stopEverything = () => {
@@ -1223,7 +1231,7 @@ export function createChats(
   const pause = async () => {
     isPaused = true;
     stopAll();
-    await Promise.allSettled([...sends]);
+    await Promise.allSettled([...sends, evals.stop()]);
     await brain.stopAll();
     for (const id of new Set(store.get().unsaved.map((u) => u.chatId))) await saveAgain(id);
   };
@@ -1249,6 +1257,7 @@ export function createChats(
     tools: toolStore,
     memory,
     brain,
+    evals,
     loadList,
     open,
     send,

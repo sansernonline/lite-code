@@ -128,6 +128,9 @@ test("FR-MDL-03_typed_prices_stay_while_a_test_reads_the_list_again", async ({ p
   await release(page);
   await expect(page.locator("table")).toContainText("1 ตัว");
   await expect(drawer(page).getByLabel(/^ขาเข้า/)).toHaveValue("90");
+
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "ราคาโมเดลของ Ollama" })).toBeFocused();
 });
 
 for (const width of [1440, 1024]) {
@@ -150,9 +153,9 @@ for (const width of [1440, 1024]) {
     await openPrices(page);
 
     await expect(row(page, "openai/gpt-6.2-cyber")).toContainText(
-      "เข้า ฿1440 · ออก ฿7200 · จากผู้ให้บริการ · ส่งตั้งแต่ 272,000 โทเค็นขึ้นไปแพงกว่านี้",
+      "เข้า ฿1,440 · ออก ฿7,200 · จากผู้ให้บริการ · ส่งตั้งแต่ 272,000 โทเค็นขึ้นไปแพงกว่านี้",
     );
-    await expect(row(page, "google/lyria-4")).toContainText("ไม่ทราบราคา");
+    await expect(row(page, "google/lyria-4")).toContainText("ราคาไม่คงที่");
     await expect(row(page, "intellect-4:free")).toContainText("ฟรี · จากผู้ให้บริการ");
     await expect(drawer(page)).toContainText("เก็บเป็นดอลลาร์สหรัฐ");
 

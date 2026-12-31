@@ -11,7 +11,7 @@ export interface ListedPrice extends ModelPrice {
   /** A request of this many tokens or more costs more than the price says. */
   dearerFromTokens?: number;
 }
-export type PriceSource = "on_device" | "user" | "provider" | "unknown";
+export type PriceSource = "on_device" | "user" | "provider" | "varies" | "unknown";
 
 const MICROS = 1_000_000;
 /** 10,000 US dollars per million tokens; the core keeps nothing above it either. */
@@ -39,5 +39,6 @@ export function priceOf(
   const own = connection.userPrices?.get(model);
   if (own) return { price: own, source: "user" };
   const listed = connection.listedPrices?.get(model);
-  return listed ? { price: listed, source: "provider" } : { price: null, source: "unknown" };
+  if (listed) return { price: listed, source: "provider" };
+  return { price: null, source: connection.variablePrices?.has(model) ? "varies" : "unknown" };
 }

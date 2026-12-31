@@ -5,6 +5,7 @@ const SOURCE_TEXT: Record<PriceSource, string> = {
   on_device: "รันในเครื่องนี้",
   user: "คุณใส่เอง",
   provider: "จากผู้ให้บริการ",
+  varies: "ราคาไม่คงที่",
   unknown: "ไม่ทราบราคา",
 };
 
@@ -21,14 +22,19 @@ export function priceField(micros: number, money: MoneySetting) {
   return parsePrice(short, money) === micros ? short : String(Number(baht.toFixed(8)));
 }
 
+/** To read, not to type: decimals that only the exchange rate made are cut, but never down to 0. */
+function shownPrice(micros: number, money: MoneySetting) {
+  const exact = Number(priceField(micros, money));
+  const amount = money.currency === "THB" ? Number(exact.toFixed(4)) || exact : exact;
+  const sign = money.currency === "USD" ? "$" : "฿";
+  return sign + amount.toLocaleString("en-US", { maximumFractionDigits: 8 });
+}
+
 export function priceText({ price, source }: ReturnType<typeof priceOf>, money: MoneySetting) {
-  if (!price) return SOURCE_TEXT.unknown;
+  if (!price) return SOURCE_TEXT[source];
   const { inMicros, outMicros, dearerFromTokens } = price;
   const isFree = inMicros === 0 && outMicros === 0;
-  const sign = money.currency === "USD" ? "$" : "฿";
-  const amount = isFree
-    ? "ฟรี"
-    : `เข้า ${sign}${priceField(inMicros, money)} · ออก ${sign}${priceField(outMicros, money)}`;
+  const amount = isFree ? "ฟรี" : `เข้า ${shownPrice(inMicros, money)} · ออก ${shownPrice(outMicros, money)}`;
   const more = dearerFromTokens
     ? ` · ส่งตั้งแต่ ${dearerFromTokens.toLocaleString("en-US")} โทเค็นขึ้นไปแพงกว่านี้`
     : "";

@@ -1,5 +1,6 @@
 //! What the screens and the turn loop call.
 use super::risk::{advise, Advice, Question};
+use super::trial::{Trial, Trials};
 use super::{
     Brain, Change, DecisionView, Hold, LargeModel, ListedModel, LocalAnswer, Model, Outcome,
     Proposal, Settings, Status,
@@ -7,10 +8,24 @@ use super::{
 use crate::keychain::app_secret_store;
 use crate::store::{BrainStats, RewriteChoice, Store};
 use serde::Serialize;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{Manager, State};
 
 type Database<'a> = State<'a, Mutex<Store>>;
+
+/// Where a turn lives, and the Mini Brain that is asked about it.
+fn place_of<'a>(
+    app: &'a tauri::AppHandle,
+    trial: &'a Option<Arc<Trial>>,
+) -> (&'a Mutex<Store>, &'a Brain) {
+    match trial {
+        Some(trial) => (&trial.store, &trial.brain),
+        None => (
+            app.state::<Mutex<Store>>().inner(),
+            app.state::<Brain>().inner(),
+        ),
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,13 +98,14 @@ pub async fn brain_run(
     direct_send: bool,
     app: tauri::AppHandle,
 ) -> Result<Outcome, String> {
-    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let trial = app.state::<Trials>().of(&turn_id);
+    let (store, brain) = place_of(&app, &trial);
     let secrets = app_secret_store();
-    let (outcome, after) = super::run(&store, &secrets, &brain, &turn_id, direct_send).await?;
+    let (outcome, after) = super::run(store, &secrets, brain, &turn_id, direct_send).await?;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
-        after.run(&store, &app_secret_store(), &brain).await;
+        let (store, brain) = place_of(&app, &trial);
+        after.run(store, &app_secret_store(), brain).await;
     });
     Ok(outcome)
 }
@@ -100,11 +116,12 @@ pub async fn brain_rewrite(
     turn_id: String,
     app: tauri::AppHandle,
 ) -> Result<Option<Proposal>, String> {
-    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let trial = app.state::<Trials>().of(&turn_id);
+    let (store, brain) = place_of(&app, &trial);
     let secrets = app_secret_store();
-    let (proposal, hold) = super::propose(&store, &secrets, &brain, &turn_id).await?;
+    let (proposal, hold) = super::propose(store, &secrets, brain, &turn_id).await?;
     if let Some(hold) = hold {
-        keep_loaded(&app, hold);
+        keep_loaded(&app, trial, hold);
     }
     Ok(proposal)
 }
@@ -116,11 +133,12 @@ pub async fn brain_answer_here(
     large: LargeModel,
     app: tauri::AppHandle,
 ) -> Result<Option<LocalAnswer>, String> {
-    let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
+    let trial = app.state::<Trials>().of(&turn_id);
+    let (store, brain) = place_of(&app, &trial);
     let secrets = app_secret_store();
-    let (answer, hold) = super::answer_here(&store, &secrets, &brain, &turn_id, &large).await?;
+    let (answer, hold) = super::answer_here(store, &secrets, brain, &turn_id, &large).await?;
     if let Some(hold) = hold {
-        keep_loaded(&app, hold);
+        keep_loaded(&app, trial, hold);
     }
     Ok(answer)
 }
@@ -132,16 +150,16 @@ pub fn risk_advice(app: &tauri::AppHandle, question: &Question) -> Advice {
     let asked = advise(&store, &secrets, &brain, question);
     let (advice, hold) = tauri::async_runtime::block_on(asked);
     if let Some(hold) = hold {
-        keep_loaded(app, hold);
+        keep_loaded(app, None, hold);
     }
     advice
 }
 
-fn keep_loaded(app: &tauri::AppHandle, hold: Hold) {
+fn keep_loaded(app: &tauri::AppHandle, trial: Option<Arc<Trial>>, hold: Hold) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
-        hold.send(&store, &app_secret_store(), &brain).await;
+        let (store, brain) = place_of(&app, &trial);
+        hold.send(store, &app_secret_store(), brain).await;
     });
 }
 
@@ -150,9 +168,15 @@ pub fn brain_rewrite_decide(
     turn_id: String,
     decision: RewriteChoice,
     edited_text: Option<String>,
-    store: Database,
+    app: tauri::AppHandle,
 ) -> Result<(), String> {
-    super::decide(&store, &turn_id, decision, edited_text.as_deref())
+    let trial = app.state::<Trials>().of(&turn_id);
+    super::decide(
+        place_of(&app, &trial).0,
+        &turn_id,
+        decision,
+        edited_text.as_deref(),
+    )
 }
 
 /// "ไม่ต้องถามอีก ใช้ที่ปรับให้เสมอ" of one chat.
@@ -169,10 +193,14 @@ pub fn brain_rewrite_auto_set(
 
 /// Without a turn: everything Mini Brain is asking, as before an import.
 #[tauri::command]
-pub fn brain_cancel(turn_id: Option<String>, brain: State<Brain>) {
+pub fn brain_cancel(turn_id: Option<String>, app: tauri::AppHandle) {
+    let trials = app.state::<Trials>();
     match turn_id {
-        Some(turn_id) => brain.cancel(&turn_id),
-        None => brain.cancel_all(),
+        Some(turn_id) => place_of(&app, &trials.of(&turn_id)).1.cancel(&turn_id),
+        None => {
+            trials.end();
+            app.state::<Brain>().cancel_all();
+        }
     }
 }
 

@@ -1,0 +1,52 @@
+import { expect, test } from "vitest";
+import type { EvalAnswer, EvalRun } from "../../core/eval/evals";
+import { reportOf } from "../../core/eval/report";
+import { answerText, ASSUMED, lookedText, noBrainText, resultText } from "./eval-text";
+
+const answer = (score: number | null, isBrainUsed = false): EvalAnswer => ({
+  score,
+  errorCode: score === null ? "rate_limited" : null,
+  tokensIn: 1,
+  tokensOut: 1,
+  costUsdMicros: 1,
+  totalMs: 1,
+  isBrainUsed,
+});
+const reportWith = (isBrainUsed: boolean) =>
+  reportOf({
+    suite: "brain",
+    cases: [{ caseId: "a", base: answer(0), tested: answer(1, isBrainUsed) }],
+  } as unknown as EvalRun);
+
+test("FR-BRAIN-14_a_run_that_mini_brain_never_looked_at_concludes_nothing", () => {
+  const text = resultText("brain", reportWith(false));
+
+  expect(text).toContain("ยังสรุปไม่ได้");
+  expect(text).not.toMatch(/ดีขึ้น|แย่ลง|จุดเปอร์เซ็นต์/);
+  expect(resultText("brain", reportWith(true))).toContain("ดีขึ้น 1 ข้อ");
+  // Mini Brain has no part in the other set.
+  expect(resultText("context", reportWith(false))).toContain("ดีขึ้น 1 ข้อ");
+});
+
+test("FR-BRAIN-14_a_failed_question_is_told_in_plain_words", () => {
+  expect(answerText(answer(null))).toBe("ถามไม่สำเร็จ (ปลายทางจำกัดความถี่)");
+  expect(answerText({ ...answer(null), errorCode: "something_new" })).toBe("ถามไม่สำเร็จ (สาเหตุอื่น)");
+});
+
+test("FR-BRAIN-14_only_questions_that_were_not_looked_at_are_said_to_go_as_they_were", () => {
+  expect(lookedText(2, 3)).toContain("ข้อที่เหลือ");
+  expect(lookedText(3, 3)).not.toContain("ข้อที่เหลือ");
+  expect(lookedText(3, 3)).toContain("อาจปรับคำถามก่อนส่ง");
+  expect(lookedText(0, 3)).not.toContain("อาจปรับ");
+});
+
+test("FR-BRAIN-14_without_a_usable_model_the_page_says_what_to_do", () => {
+  expect(noBrainText("found", false)).toBeNull();
+  expect(noBrainText("none", false)).toContain("เลือกโมเดล");
+  expect(noBrainText("looking", false)).toContain("กำลังอ่าน");
+  expect(noBrainText("found", true)).toContain("กุญแจ");
+});
+
+test("FR-BRAIN-14_the_estimate_says_that_a_question_may_be_asked_twice", () => {
+  expect(ASSUMED).toContain("ถามซ้ำอีกหนึ่งครั้ง");
+});

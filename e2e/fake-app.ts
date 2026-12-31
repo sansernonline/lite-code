@@ -23,6 +23,8 @@ type Options = {
   unplaced?: string[];
   /** And those handed to a confirmed LM Studio. */
   runtime?: string[];
+  /** What the model says, by turns, to the questions of an evaluation set. */
+  evalReplies?: string[];
   /** The workspace of every chat takes only models of this machine. */
   isLocalOnly?: boolean;
 };
@@ -92,9 +94,11 @@ export async function fakeCore(page: Page, options: Options = {}) {
         remote: [] as string[],
         unplaced: [] as string[],
         runtime: [] as string[],
+        evalReplies: ["-"],
         isLocalOnly: false,
         ...initial,
       };
+      let evalCount = 0;
       const cancels: Record<string, () => void> = {};
       const bytes = (text: string) => new TextEncoder().encode(text).buffer;
       const isCloud = (model: string) => model.includes("cloud") || config.remote.includes(model);
@@ -141,7 +145,12 @@ export async function fakeCore(page: Page, options: Options = {}) {
           if (method === "GET")
             send(bytes(JSON.stringify({ data: config.models.map((id) => ({ id, pricing: config.prices[id] })) })));
           else {
-            for (const content of config.pieces)
+            const isEval = !a.turnId && !a.conversationId;
+            if (isEval) evalCount++;
+            // Not at once, so that a run can be seen going on and be stopped.
+            if (isEval) await new Promise((done) => setTimeout(done, 5));
+            const reply = config.evalReplies[(evalCount - 1) % config.evalReplies.length];
+            for (const content of isEval ? [reply] : config.pieces)
               send(bytes(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`));
             if (config.isHeld) return hold();
             send(bytes(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\n`));
@@ -149,6 +158,11 @@ export async function fakeCore(page: Page, options: Options = {}) {
           return send({ type: "end" });
         }
         const brain = config.brain;
+        // The core asks about these in a place of its own.
+        if (a.turnId === "eval-turn")
+          return command === "brain_run"
+            ? { state: "ran", isNoticeDue: false, isKeyUnreadable: false, decision: { intent: "code_edit" } }
+            : null;
         if (brain && command.startsWith("brain_")) {
           const state = loadBrain();
           const keep = () => localStorage.setItem("fake.brain", JSON.stringify(state));
@@ -289,6 +303,29 @@ export async function fakeCore(page: Page, options: Options = {}) {
             }
             default:
               return null;
+          }
+        }
+        if (command.startsWith("eval_")) {
+          const evals = JSON.parse(localStorage.getItem("fake.evals") ?? "[]");
+          const run = evals.find((r: any) => r.id === a.runId);
+          const keepEvals = () => localStorage.setItem("fake.evals", JSON.stringify(evals));
+          switch (command) {
+            case "eval_run_begin": {
+              const id = `run-${evals.length + 1}`;
+              evals.push({ ...a.run, id, startedAt: 0, finishedAt: null, cases: [] });
+              keepEvals();
+              return id;
+            }
+            case "eval_question_begin":
+              return "eval-turn";
+            case "eval_case_save":
+              run.cases.push(a.case);
+              return keepEvals();
+            case "eval_run_end":
+              if (run.cases.length === run.caseCount) run.finishedAt = 1;
+              return keepEvals();
+            default:
+              return evals.filter((r: any) => r.suite === a.suite && r.cases.length).at(-1) ?? null;
           }
         }
         switch (command) {

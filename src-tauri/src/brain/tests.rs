@@ -2,7 +2,7 @@ use super::*;
 use crate::providers::tests::{answer, Server};
 use crate::providers::{Place, LIST_LIMIT};
 use crate::store::tests::{MemoryStore, TempDir};
-use crate::store::{ConnectionRow, ImportMode, NewUsage, Store};
+use crate::store::{ConnectionRow, ImportMode, NewEvalRun, NewUsage, Store};
 use serde_json::{json, Value};
 use std::io::Write;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1901,4 +1901,50 @@ fn nfr_perf_06_tc_nfr_046_tc_nfr_029_a_hundred_long_messages_with_a_real_model()
     assert!(times[99] <= wait + Duration::from_millis(100));
     let marked = steps.iter().skip(9).step_by(10);
     assert_eq!(marked.filter(|(_, end, _)| end == "off_schema").count(), 10);
+}
+
+#[test]
+fn fr_brain_14_a_question_of_a_trial_is_asked_beside_the_chats_also_while_mini_brain_is_off() {
+    let server = endpoint(r#"{"intent":"question"}"#);
+    let rig = Rig::new("trial", &server.url);
+    rig.set(json!({ "enabled": false })).unwrap();
+    let trials = trial::Trials::default();
+    trials.start(&rig.store).unwrap();
+    let question =
+        serde_json::from_value(json!({ "memory": [], "before": [], "text": "What is 2 + 3?" }));
+
+    let turn_id = trials.ask(&question.unwrap()).unwrap();
+    let place = trials.of(&turn_id).unwrap();
+    let asked = run(&place.store, &rig.secrets, &place.brain, &turn_id, false);
+    let (outcome, _) = tauri::async_runtime::block_on(asked).unwrap();
+
+    assert_eq!(outcome.state, State::Ran);
+    assert!(rig.brain_usage().is_empty());
+    assert_eq!(
+        rig.store.lock().unwrap().brain_times(9).unwrap(),
+        Vec::<i64>::new()
+    );
+    // A turn of a chat is never taken for one of the run, and the run is gone when it ends.
+    assert!(trials.of(&rig.turn("hi")).is_none());
+    trials.end();
+    assert!(trials.of(&turn_id).is_none());
+}
+
+#[test]
+fn fr_brain_14_a_run_that_cannot_begin_leaves_no_trial() {
+    let rig = Rig::new("trial-begin", "http://127.0.0.1:9");
+    let trials = trial::Trials::default();
+    let run = NewEvalRun {
+        suite: "neither".into(),
+        dataset_version: "v".into(),
+        case_count: 1,
+        route_label: "r".into(),
+        model_label: "m".into(),
+    };
+    let question = json!({ "memory": [], "before": [], "text": "hi" });
+
+    assert!(crate::eval::begin(&run, &rig.store, &trials).is_err());
+
+    let asked = trials.ask(&serde_json::from_value(question).unwrap());
+    assert!(asked.is_err());
 }

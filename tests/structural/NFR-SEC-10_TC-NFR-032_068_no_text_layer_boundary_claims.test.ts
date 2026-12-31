@@ -20,12 +20,14 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+// Read once, before the tests: a busy machine takes seconds to open every file.
+const sources = sourceFiles("src").map((file) => ({ file, text: readFileSync(file, "utf8") }));
+
 describe("NFR-SEC-10_TC-NFR-032_068_no_text_layer_boundary_claims", () => {
   it("has 0 screen strings that call the command-text check a security boundary", () => {
-    const hits = sourceFiles("src").flatMap((file) => {
-      const text = readFileSync(file, "utf8");
-      return BOUNDARY_CLAIMS.filter((re) => re.test(text)).map((re) => `${file}: ${re}`);
-    });
+    const hits = sources.flatMap(({ file, text }) =>
+      BOUNDARY_CLAIMS.filter((re) => re.test(text)).map((re) => `${file}: ${re}`),
+    );
 
     expect(hits).toEqual([]);
   });

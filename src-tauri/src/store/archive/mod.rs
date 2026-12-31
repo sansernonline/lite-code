@@ -42,6 +42,8 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "connections",
     "model_prices",
     "usage_records",
+    "eval_runs",
+    "eval_answers",
     "audit_events",
 ];
 

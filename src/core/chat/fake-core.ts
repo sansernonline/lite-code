@@ -1,4 +1,5 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
+import type { EvalRun } from "../eval/evals";
 import type { LocalAnswer } from "../brain/brain";
 import { tokensIn } from "../context/compaction/plan";
 import type { TauriCore } from "../providers/connections/tauri-client";
@@ -110,6 +111,11 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   brain_config_get: ["conversationId"],
   brain_config_set: ["change"],
   brain_thread_set: ["conversationId", "enabled"],
+  eval_run_begin: ["run"],
+  eval_question_begin: ["question"],
+  eval_case_save: ["runId", "case"],
+  eval_run_end: ["runId"],
+  eval_run_latest: ["suite"],
   brain_run: ["turnId", "directSend"],
   brain_rewrite: ["turnId"],
   brain_answer_here: ["turnId", "large"],
@@ -234,6 +240,7 @@ export function fakeCore() {
   type Args = Record<string, any>;
   /** A code to fail with, or a function deciding from the arguments. */
   const fail: Record<string, string | ((args: Args) => string | undefined)> = {};
+  const evals: EvalRun[] = [];
   const picks: FakeFile[] = [];
   const attachments: Record<string, FakeFile> = {};
 
@@ -649,6 +656,18 @@ export function fakeCore() {
       if (group) group.enabled = a.enabled;
       return { toolSchemaTokens: 0 };
     },
+    eval_run_begin: ({ run }) => {
+      evals.push({ ...run, id: `run-${evals.length + 1}`, startedAt: 0, finishedAt: null, cases: [] });
+      return evals.at(-1)!.id;
+    },
+    eval_question_begin: () => "eval-turn",
+    eval_case_save: (a) => void evals.find((r) => r.id === a.runId)!.cases.push(a.case),
+    eval_run_end: ({ runId }) => {
+      const run = evals.find((r) => r.id === runId)!;
+      if (run.cases.length === run.caseCount) run.finishedAt = 1;
+    },
+    eval_run_latest: ({ suite }) =>
+      structuredClone(evals.filter((r) => r.suite === suite && r.cases.length).at(-1) ?? null),
     pending_list: () => structuredClone(tools.pending),
     pending_decide: (a) => {
       if (tools.decideRefusal) throw tools.decideRefusal;
@@ -767,6 +786,7 @@ export function fakeCore() {
   };
   return {
     core,
+    evals,
     calls,
     named,
     brain,

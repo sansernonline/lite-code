@@ -12,6 +12,7 @@ mod chat;
 mod compactions;
 mod context_items;
 mod encryption;
+mod evals;
 mod memory;
 mod migrations;
 mod network;

@@ -1981,6 +1981,24 @@ select.inp {
   overflow-y: auto;
 }
 
+/* Results of the evaluation sets on the page "Mini Brain". */
+.evals {
+  display: grid;
+  gap: 12px;
+  margin: 24px 0;
+}
+.evals > p,
+.evals > .g3 {
+  margin: 0;
+}
+.evals > p.hint {
+  padding: 0;
+}
+.evals > .row {
+  display: flex;
+  gap: 8px;
+}
+
 /* Stat cards of the history page (mockup .grid.g3 .stat). */
 .g3 {
   grid-template-columns: repeat(3, minmax(0, 1fr));

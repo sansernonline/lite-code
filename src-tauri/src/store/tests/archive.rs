@@ -160,6 +160,7 @@ fn fr_data_02_every_table_of_the_schema_is_in_the_export() {
 fn fr_data_02_tc_data_003_export_wipe_and_import_brings_every_table_back() {
     let a = app("data003");
     seed(&a.store);
+    add_eval(&a.store);
     // A turn still running does not come back as running: the import ends it.
     a.store.recover_interrupted().unwrap();
     let file = a.dir.0.join("all.jsonl");
@@ -1204,4 +1205,179 @@ fn fr_mdl_03_a_price_of_an_unfinished_add_does_not_spoil_the_export() {
     let text = std::fs::read_to_string(&file).unwrap();
 
     assert!(!text.contains("model_prices"), "{text}");
+}
+
+fn eval_answer(score: f64) -> EvalAnswer {
+    EvalAnswer {
+        score: Some(score),
+        error_code: None,
+        tokens_in: 1,
+        tokens_out: 1,
+        cost_usd_micros: None,
+        total_ms: 1,
+        is_brain_used: true,
+    }
+}
+
+fn eval_run(case_count: i64) -> NewEvalRun {
+    NewEvalRun {
+        suite: "context".into(),
+        dataset_version: "D-CTX v1".into(),
+        case_count,
+        route_label: "r".into(),
+        model_label: "m".into(),
+    }
+}
+
+/// One run of an evaluation set with one case.
+fn add_eval(store: &Store) {
+    let case = EvalCase {
+        case_id: "ctx-01".into(),
+        base: eval_answer(1.0),
+        tested: eval_answer(0.5),
+    };
+    let id = store.begin_eval(&eval_run(30)).unwrap();
+    store.save_eval_case(&id, &case).unwrap();
+}
+
+fn export_with_eval(name: &str) -> (App, PathBuf) {
+    let a = app(name);
+    add_eval(&a.store);
+    let file = a.dir.0.join("all.jsonl");
+    a.store.export_archive(&file).unwrap();
+    (a, file)
+}
+
+#[test]
+fn fr_brain_14_a_run_of_an_evaluation_set_travels_with_its_cases() {
+    let (from, file) = export_with_eval("eval-out");
+    let to = app("eval-in").store;
+
+    to.import_archive(&file, ImportMode::Merge, &[]).unwrap();
+
+    let run = to.latest_eval("context").unwrap();
+    assert!(run.is_some());
+    assert_eq!(run, from.store.latest_eval("context").unwrap());
+}
+
+#[test]
+fn fr_brain_14_a_score_no_run_could_give_refuses_the_file() {
+    let (_from, file) = export_with_eval("eval-bad");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replace("\"score\":0.5", "\"score\":7.5")).unwrap();
+    let to = app("eval-bad-in").store;
+
+    assert!(to.import_archive(&file, ImportMode::Merge, &[]).is_err());
+
+    assert_eq!(to.latest_eval("context").unwrap(), None);
+}
+
+/// Whether a file is taken whose run was changed by `sql` before it was written.
+fn takes_eval(name: &str, sql: &str) -> bool {
+    let from = app(name);
+    add_eval(&from.store);
+    from.store.conn().execute_batch(sql).unwrap();
+    let file = from.dir.0.join("all.jsonl");
+    from.store.export_archive(&file).unwrap();
+    let to = app(&format!("{name}-in")).store;
+    let taken = to.import_archive(&file, ImportMode::Merge, &[]).is_ok();
+    assert_eq!(to.latest_eval("context").unwrap().is_some(), taken);
+    taken
+}
+
+/// Started and finished, of the run of a file whose `sql` was written by a clock that was wrong.
+fn times_taken(name: &str, sql: &str) -> (Store, i64, Option<i64>) {
+    let from = app(name);
+    add_eval(&from.store);
+    from.store.conn().execute_batch(sql).unwrap();
+    let file = from.dir.0.join("all.jsonl");
+    from.store.export_archive(&file).unwrap();
+    let to = app(&format!("{name}-in")).store;
+    to.import_archive(&file, ImportMode::Merge, &[]).unwrap();
+    let run = to.latest_eval("context").unwrap().unwrap();
+    (to, run.started_at, run.finished_at)
+}
+
+#[test]
+fn fr_brain_14_a_run_from_a_clock_that_was_ahead_is_taken_and_a_later_one_here_wins() {
+    let (to, started, finished) = times_taken(
+        "eval-late",
+        "UPDATE eval_runs SET case_count = 1, started_at = started_at + 86400000, \
+         finished_at = started_at + 86400900",
+    );
+
+    assert!(started <= now_ms());
+    assert!((started..=now_ms()).contains(&finished.unwrap()));
+    add_eval(&to);
+    let latest = to.latest_eval("context").unwrap().unwrap();
+    assert_eq!(latest.finished_at, None);
+}
+
+#[test]
+fn fr_brain_14_a_clock_put_right_during_a_run_leaves_its_end_after_its_start() {
+    let (_to, started, finished) = times_taken(
+        "eval-clock",
+        "UPDATE eval_runs SET case_count = 1, finished_at = started_at, \
+         started_at = started_at + 86400000",
+    );
+
+    assert!(started <= now_ms());
+    assert!((started..=now_ms()).contains(&finished.unwrap()));
+}
+
+#[test]
+fn fr_brain_14_no_state_of_a_run_keeps_its_own_file_from_being_taken() {
+    let case = |id: &str| EvalCase {
+        case_id: id.into(),
+        base: eval_answer(1.0),
+        tested: eval_answer(0.5),
+    };
+    let from = app("eval-states");
+    // Only begun, cut, whole but not ended, and finished.
+    for (count, is_ended) in [(0, true), (1, true), (2, false), (2, true)] {
+        let id = from.store.begin_eval(&eval_run(2)).unwrap();
+        for id_of_case in &["ctx-01", "ctx-02"][..count] {
+            from.store.save_eval_case(&id, &case(id_of_case)).unwrap();
+        }
+        if is_ended {
+            from.store.finish_eval(&id).unwrap();
+        }
+    }
+    let file = from.dir.0.join("all.jsonl");
+    from.store.export_archive(&file).unwrap();
+    let to = app("eval-states-in").store;
+
+    to.import_archive(&file, ImportMode::Merge, &[]).unwrap();
+    // The same file once more, over what is there.
+    to.import_archive(&file, ImportMode::Replace, &[]).unwrap();
+
+    for table in ["eval_runs", "eval_answers"] {
+        assert_eq!(dump(&to, table), dump(&from.store, table));
+    }
+}
+
+#[test]
+fn fr_brain_14_a_run_with_more_cases_than_it_has_refuses_the_file() {
+    let more =
+        "INSERT INTO eval_answers SELECT run_id, 'ctx-02', side, score, error_code, tokens_in, \
+                tokens_out, cost_usd_micros, total_ms, is_brain_used FROM eval_answers;";
+    let sql = format!("{more} UPDATE eval_runs SET case_count = 1");
+    assert!(!takes_eval("eval-more", &sql));
+}
+
+#[test]
+fn fr_brain_14_a_run_said_to_be_finished_must_have_every_case() {
+    let finished = "UPDATE eval_runs SET finished_at = started_at";
+    assert!(!takes_eval("eval-unfinished", finished));
+    assert!(takes_eval(
+        "eval-finished",
+        &format!("{finished}, case_count = 1")
+    ));
+}
+
+#[test]
+fn fr_brain_14_a_case_with_one_side_refuses_the_file() {
+    let sql = "INSERT INTO eval_answers SELECT run_id, 'ctx-02', side, score, error_code, tokens_in, \
+               tokens_out, cost_usd_micros, total_ms, is_brain_used FROM eval_answers WHERE side = 'base'";
+    assert!(!takes_eval("eval-side", sql));
 }

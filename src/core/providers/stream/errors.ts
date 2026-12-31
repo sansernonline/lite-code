@@ -4,6 +4,7 @@ import type { Capability } from "../registry/types";
 import type { ErrorClass, StreamEvent } from "./events";
 
 const RETRYABLE: readonly ErrorClass[] = ["rate_limited", "server_error", "timeout", "stream_cut", "unreachable"];
+export const isRetryable = (code: string | null) => RETRYABLE.some((errorClass) => errorClass === code);
 
 const code = (status?: number) => (status ? ` (รหัส ${status})` : "");
 const refused = (status?: number) =>
@@ -46,7 +47,7 @@ export function errorEvent(errorClass: ErrorClass, status?: number, body = ""): 
   return {
     type: "error",
     errorClass,
-    isRetryable: RETRYABLE.includes(errorClass),
+    isRetryable: isRetryable(errorClass),
     message: MESSAGES[errorClass](status),
     ...(refusedFeatures.length ? { refusedFeatures } : {}),
   };

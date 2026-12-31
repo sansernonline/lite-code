@@ -87,7 +87,7 @@ export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
               onTest={(id) => void test(id)}
               onRemove={setRemoving}
               onDiscover={(id) => void connections.discover(id)}
-              onPrices={(id) => setOpened({ id, list: listOf(id) ?? [] })}
+              onPrices={(id, list) => setOpened({ id, list })}
             />
             <p className="hint foot">กุญแจเก็บในที่เก็บรหัสของระบบปฏิบัติการ แสดงแค่ 4 ตัวท้าย</p>
           </>

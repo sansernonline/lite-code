@@ -7,6 +7,7 @@ import { PageHead } from "../shell/PageHead";
 import { Loading, ReadError } from "../shell/PageState";
 import { NOT_RUNNING, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
 import { BrainAnswerMin } from "./BrainAnswerMin";
+import { BrainEvals } from "./BrainEvals";
 import { BrainModel } from "./BrainModel";
 import { BrainSavings } from "./BrainSavings";
 import { BrainTimes } from "./BrainTimes";
@@ -182,6 +183,7 @@ function Loaded({ config, status, stats, list, onChange, onGo }: LoadedProps) {
           <BrainModel config={config} list={list} onChange={onChange} onGo={onGo} />
         </BrainTimes>
       </div>
+      <BrainEvals config={config} isKeyUnreadable={status.isKeyUnreadable} />
       <details className="adv">
         <summary>
           ตั้งค่าขั้นสูง <small>สถิติ · หน้าที่แต่ละข้อ · กติกา</small>

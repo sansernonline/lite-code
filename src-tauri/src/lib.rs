@@ -4,6 +4,7 @@ mod brain;
 mod chat;
 mod data;
 mod dialog;
+mod eval;
 mod file_dialog;
 pub mod fs;
 pub mod keychain;
@@ -26,6 +27,7 @@ pub fn run() {
         .manage(proc::Runner::new(proc::RateLimits::default()))
         .manage(providers::Providers::default())
         .manage(brain::Brain::default())
+        .manage(brain::trial::Trials::default())
         .manage(memory::command::OpenFile::default())
         .setup(|app| {
             startup::open_app_data(app);
@@ -36,6 +38,7 @@ pub fn run() {
             providers::commands::on_page_load(&providers, payload.event());
             if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
                 webview.state::<brain::Brain>().cancel_all();
+                webview.state::<brain::trial::Trials>().end();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -65,6 +68,11 @@ pub fn run() {
             brain::command::brain_status,
             brain::command::brain_stats_get,
             brain::command::brain_models,
+            eval::eval_run_begin,
+            eval::eval_question_begin,
+            eval::eval_case_save,
+            eval::eval_run_end,
+            eval::eval_run_latest,
             memory::command::memory_list,
             memory::command::memory_create,
             memory::command::memory_update,

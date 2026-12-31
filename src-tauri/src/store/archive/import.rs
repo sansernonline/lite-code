@@ -10,7 +10,7 @@ use crate::memory::is_key;
 use crate::store::chat::{check_id, check_imported, end_interrupted, Interrupted};
 use crate::store::memory::clean;
 use crate::store::usage::is_bounded;
-use crate::store::{ConnectionRow, Limit, Result, Store, StoreError, IMPORTED};
+use crate::store::{now_ms, ConnectionRow, Limit, Result, Store, StoreError, IMPORTED};
 use rusqlite::types::Value as Sql;
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -73,6 +73,7 @@ struct Importer<'a> {
     new_plans: HashSet<String>,
     /// Attachments this file brought; only they may get its chunks.
     new_attachments: HashSet<String>,
+    new_evals: HashSet<String>,
     /// Connections this file brings, by their id in it; only they may get its prices.
     new_connections: HashMap<String, String>,
     store: &'a Store,
@@ -108,7 +109,9 @@ impl Importer<'_> {
             // Only the ones the caller vetted go in, after the loop.
             "connections" => return Ok(()),
             "workspaces" => self.neutral_workspace(index, &mut values)?,
-            "usage_records" if !values.iter().flatten().all(is_bounded) => {
+            "usage_records" | "eval_runs" | "eval_answers"
+                if !values.iter().flatten().all(is_bounded) =>
+            {
                 return Err(StoreError::InvalidArchive);
             }
             "messages" => check_message(columns, &values)?,
@@ -140,6 +143,7 @@ impl Importer<'_> {
             // One still waiting on screen has no question and stays out.
             "attachments" => Some(("message_id", &self.new_questions)),
             "attachment_chunks" => Some(("attachment_id", &self.new_attachments)),
+            "eval_answers" => Some(("run_id", &self.new_evals)),
             _ => None,
         };
         let is_foreign = owners.is_some_and(|(column, brought)| {
@@ -160,7 +164,9 @@ impl Importer<'_> {
         let id = text_of(columns, &values, "id").map(String::from);
         let inserted = insert(self.conn, table, columns, &values).map_err(|e| match (table, e) {
             // The table's own bounds.
-            ("model_prices", StoreError::InvalidRecord) => StoreError::InvalidArchive,
+            ("model_prices" | "eval_runs" | "eval_answers", StoreError::InvalidRecord) => {
+                StoreError::InvalidArchive
+            }
             (_, e) => e,
         });
         match inserted? {
@@ -173,6 +179,7 @@ impl Importer<'_> {
                     "turns" => self.new_turns.extend(id),
                     "plan_docs" => self.new_plans.extend(id),
                     "attachments" => self.new_attachments.extend(id),
+                    "eval_runs" => self.new_evals.extend(id),
                     _ => {}
                 }
                 self.report.imported += 1;
@@ -376,6 +383,26 @@ fn are_attachments_sound(conn: &Connection, last: i64) -> Result<bool> {
     Ok(conn.query_row(sql, [last, size, base64, text], |r| r.get(0))?)
 }
 
+/// The newest run is the one that is shown: one from a clock that was ahead would hide those made here.
+fn end_evals_by_now(conn: &Connection, last: i64) -> Result<()> {
+    conn.execute(
+        "UPDATE eval_runs SET started_at = min(started_at, ?2), \
+         finished_at = max(min(finished_at, ?2), min(started_at, ?2)) WHERE rowid > ?1",
+        [last, now_ms()],
+    )?;
+    Ok(())
+}
+
+/// No more cases than the run has, each with both sides, and all of them where it is said to be finished.
+fn are_evals_sound(conn: &Connection, last: i64) -> Result<bool> {
+    let sql = "SELECT NOT EXISTS (SELECT 1 FROM (SELECT r.*, \
+         (SELECT count(*) FROM eval_answers WHERE run_id = r.id AND side = 'base') AS base, \
+         (SELECT count(*) FROM eval_answers WHERE run_id = r.id AND side = 'tested') AS tested \
+         FROM eval_runs r WHERE r.rowid > ?1) WHERE base <> tested \
+         OR tested > case_count OR (finished_at IS NOT NULL AND tested < case_count))";
+    Ok(conn.query_row(sql, [last], |r| r.get(0))?)
+}
+
 /// As one written here: a line that can be kept, without a key, under an id of ours.
 fn check_memory(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
     let text = text_of(columns, values, "content_text").unwrap_or("");
@@ -461,6 +488,7 @@ impl Store {
         let last_memory = last_row(&tx, "memory_items")?;
         let last_turn = last_row(&tx, "turns")?;
         let last_attachment = last_row(&tx, "attachments")?;
+        let last_eval = last_row(&tx, "eval_runs")?;
         let mut importer = Importer {
             conn: &tx,
             columns: ARCHIVE_TABLES
@@ -474,6 +502,7 @@ impl Store {
             new_turns: HashSet::new(),
             new_plans: HashSet::new(),
             new_attachments: HashSet::new(),
+            new_evals: HashSet::new(),
             new_connections,
             store: self,
             chain: Chain::default(),
@@ -521,7 +550,10 @@ impl Store {
             .query_row("SELECT 1 FROM pragma_foreign_key_check", [], |_| Ok(()))
             .optional()?
             .is_some();
-        if is_broken || !are_attachments_sound(&tx, last_attachment)? {
+        end_evals_by_now(&tx, last_eval)?;
+        let is_sound =
+            are_attachments_sound(&tx, last_attachment)? && are_evals_sound(&tx, last_eval)?;
+        if is_broken || !is_sound {
             return Err(StoreError::InvalidArchive);
         }
         let details = json!({ "rows": report.imported });

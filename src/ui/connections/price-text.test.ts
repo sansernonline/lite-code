@@ -54,8 +54,20 @@ describe("FR-MDL-03_the_words_beside_a_model", () => {
     [{ price: free, source: "provider" as const }, "ฟรี · จากผู้ให้บริการ"],
     [{ price: free, source: "on_device" as const }, "ฟรี · รันในเครื่องนี้"],
     [{ price: null, source: "unknown" as const }, "ไม่ทราบราคา"],
+    [{ price: null, source: "varies" as const }, "ราคาไม่คงที่"],
+    [
+      { price: { inMicros: 40_000_000, outMicros: 200_000_000 }, source: "user" as const },
+      "เข้า ฿1,440 · ออก ฿7,200 · คุณใส่เอง",
+    ],
+    [{ price: { inMicros: 1_500_001, outMicros: 13_889 }, source: "user" as const }, "เข้า ฿54 · ออก ฿0.5 · คุณใส่เอง"],
   ])("tell the price and where it came from", (known, words) => {
     expect(priceText(known, baht)).toBe(words);
+  });
+
+  it("keep every decimal of a dollar price, with its thousands grouped", () => {
+    const known = { price: { inMicros: 1_234_567_891, outMicros: 1 }, source: "user" as const };
+
+    expect(priceText(known, dollars)).toBe("เข้า $1,234.567891 · ออก $0.000001 · คุณใส่เอง");
   });
 
   it("are not rounded in dollars", () => {

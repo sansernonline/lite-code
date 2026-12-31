@@ -51,12 +51,13 @@ export function parseWindows(body: unknown): Map<string, number> {
 
 const TOKENS_PER_PRICE = 1_000_000;
 
-/** `null` too when each request costs something beside its tokens. */
-function tokenPrice(pricing: Record<string, unknown>): ModelPrice | null {
+/** `varies`: each request costs something beside its tokens. */
+function tokenPrice(pricing: Record<string, unknown>): ModelPrice | "varies" | null {
   const inMicros = priceMicros(pricing.prompt, TOKENS_PER_PRICE);
   const outMicros = priceMicros(pricing.completion, TOKENS_PER_PRICE);
-  const hasFee = priceMicros(pricing.request ?? "0", 1) !== 0;
-  return inMicros === null || outMicros === null || hasFee ? null : { inMicros, outMicros };
+  const fee = priceMicros(pricing.request ?? "0", 1);
+  if (inMicros === null || outMicros === null || fee === null) return null;
+  return fee ? "varies" : { inMicros, outMicros };
 }
 
 /** The length an override starts at; `null` when it depends on anything else, such as the hour. */
@@ -67,20 +68,22 @@ function startOf(override: Record<string, unknown>): number | null {
   return isByLength ? Number(start) : null;
 }
 
-/** One price that is never too low without saying so: an override that breaks it makes it unknown. */
-function listedPrice(pricing: unknown): ListedPrice | null {
+/** One price that is never too low without saying so: an override that breaks it makes it one that varies. */
+function listedPrice(pricing: unknown): ListedPrice | "varies" | null {
   if (!isRecord(pricing)) return null;
   const base = tokenPrice(pricing);
   const overrides = pricing.overrides ?? [];
   if (!base || !Array.isArray(overrides)) return null;
+  if (base === "varies") return base;
   let dearerFromTokens: number | undefined;
   for (const override of overrides) {
     if (!isRecord(override)) return null;
     const price = tokenPrice({ ...pricing, ...override });
-    if (price?.inMicros === base.inMicros && price.outMicros === base.outMicros) continue;
+    if (!price || price === "varies") return price;
+    if (price.inMicros === base.inMicros && price.outMicros === base.outMicros) continue;
     const start = startOf(override);
-    const isDearer = price !== null && price.inMicros >= base.inMicros && price.outMicros >= base.outMicros;
-    if (start === null || !isDearer) return null;
+    const isDearer = price.inMicros >= base.inMicros && price.outMicros >= base.outMicros;
+    if (start === null || !isDearer) return "varies";
     dearerFromTokens = Math.min(start, dearerFromTokens ?? start);
   }
   return { ...base, dearerFromTokens };
@@ -90,8 +93,8 @@ function listedPrice(pricing: unknown): ListedPrice | null {
  * US dollars per token, as text; "-1" on a router whose price is not fixed (https://openrouter.ai/docs/api/reference/models,
  * read 2026-12-31). `overrides` as in the public list of that day.
  */
-function parseOpenRouterPrices(body: unknown): Map<string, ListedPrice> {
-  const prices = new Map<string, ListedPrice>();
+function parseOpenRouterPrices(body: unknown) {
+  const prices = new Map<string, ListedPrice | "varies">();
   if (!isRecord(body) || !Array.isArray(body.data)) return prices;
   for (const item of body.data) {
     const [id] = parseModelIds({ data: [item] });
@@ -120,7 +123,9 @@ export async function discoverModels(
   const body: unknown = JSON.parse(await readText(response, MAX_LIST_BYTES));
   const ids = parseModelIds(body);
   connection.modelWindows = parseWindows(body);
-  connection.listedPrices = listedPrices(connection, body);
+  const prices = [...(listedPrices(connection, body) ?? [])];
+  connection.listedPrices = new Map(prices.flatMap(([id, price]) => (price === "varies" ? [] : [[id, price]])));
+  connection.variablePrices = new Set(prices.flatMap(([id, price]) => (price === "varies" ? [id] : [])));
   connection.discoveredModelCount = ids.length;
   return ids;
 }

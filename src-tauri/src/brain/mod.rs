@@ -15,6 +15,7 @@ pub mod risk;
 mod route;
 mod settings;
 mod status;
+pub mod trial;
 
 pub use crate::providers::is_local_model;
 pub use intent::INTENTS;

@@ -57,6 +57,8 @@ export interface Connection {
   modelWindows?: Map<string, number>;
   /** Of each listed model, where the list says it in a form that is known. */
   listedPrices?: Map<string, ListedPrice>;
+  /** Listed models whose price depends on more than tokens, such as the hour or a fee per request. */
+  variablePrices?: Set<string>;
   /** Set by the user, by model; they win over the listed ones. */
   userPrices?: Map<string, ModelPrice>;
 }

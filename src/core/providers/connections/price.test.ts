@@ -146,6 +146,32 @@ describe("FR-MDL-03_what_the_real_list_of_2026-12-31_charges_beside_the_token_pr
   });
 });
 
+describe("FR-MDL-03_a_price_that_is_not_fixed_is_told_apart_from_an_unknown_one", () => {
+  const base = { prompt: "0.000001", completion: "0.000002" };
+  const dearer = { prompt: "0.000002", completion: "0.000004" };
+  it.each([
+    ["a fee per request", { request: "0.01" }, "varies"],
+    ["another price at some hours", { overrides: [{ utc_start: 0, utc_end: 100, ...dearer }] }, "varies"],
+    ["cheaper when long", { overrides: [{ min_prompt_tokens: 9, prompt: "0.0000001" }] }, "varies"],
+    ["a malformed fee", { request: "some" }, "unknown"],
+    ["overrides of another shape", { overrides: { prompt: "0.000002" } }, "unknown"],
+  ])("%s", async (_, more, source) => {
+    const connection = openRouter();
+
+    await read(connection, [{ id: "m", pricing: { ...base, ...more } }]);
+
+    expect(priceOf(connection, "m", "elsewhere")).toEqual({ source, price: null });
+  });
+
+  it("gives way to the user's own price", async () => {
+    const connection = openRouter();
+    await read(connection, [{ id: "m", pricing: { ...base, request: "0.01" } }]);
+    connection.userPrices = new Map([["m", { inMicros: 1, outMicros: 0 }]]);
+
+    expect(priceOf(connection, "m", "elsewhere").source).toBe("user");
+  });
+});
+
 describe("FR-MDL-03_which_price_counts", () => {
   it("puts the user's price before the provider's", async () => {
     const connection = openRouter();
