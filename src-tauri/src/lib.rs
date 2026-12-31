@@ -1,4 +1,5 @@
 mod app_folder;
+mod attachments;
 mod brain;
 mod chat;
 mod data;
@@ -90,6 +91,10 @@ pub fn run() {
             tools::command::pending_summary,
             tools::command::pending_decide,
             tools::command::grant_list,
+            tools::command::attachment_add,
+            tools::command::attachment_remove,
+            tools::command::attachment_content,
+            tools::command::attachment_held_back,
             tools::command::grant_create,
             tools::command::grant_update,
             tools::command::grant_revoke,

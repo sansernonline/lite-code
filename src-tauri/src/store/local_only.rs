@@ -20,6 +20,13 @@ impl Store {
         Ok(found.optional()?)
     }
 
+    /// The chat a running turn belongs to.
+    pub fn running_turn_chat(&self, turn_id: &str) -> Result<Option<String>> {
+        let sql = "SELECT conversation_id FROM turns WHERE id = ?1 AND status = 'running'";
+        let found = self.conn.query_row(sql, params![turn_id], |r| r.get(0));
+        Ok(found.optional()?)
+    }
+
     pub fn has_local_only_workspace(&self) -> Result<bool> {
         let sql = "SELECT EXISTS (SELECT 1 FROM workspaces WHERE local_only = 1)";
         Ok(self.conn.query_row(sql, [], |r| r.get(0))?)

@@ -4,6 +4,7 @@ use super::audit::{audit_row, data_audit, Chain};
 use super::read::{read_archive, values};
 use super::rows::{exists, free_name, insert};
 use super::{columns, Column, ARCHIVE_TABLES, MAX_CONNECTIONS};
+use crate::attachments::{MAX_BASE64_BYTES, MAX_BYTES, MAX_TEXT_BYTES};
 use crate::brain::{is_local_model, INTENTS, MAX_MODEL_CHARS};
 use crate::memory::is_key;
 use crate::store::chat::{check_id, check_imported, end_interrupted, Interrupted};
@@ -68,6 +69,8 @@ struct Importer<'a> {
     new_turns: HashSet<String>,
     /// Plans this file brought; only they may get its comments.
     new_plans: HashSet<String>,
+    /// Attachments this file brought; only they may get its chunks.
+    new_attachments: HashSet<String>,
     store: &'a Store,
     chain: Chain,
     report: ImportReport,
@@ -108,6 +111,10 @@ impl Importer<'_> {
             // Only the person here says that an adjusted message need not be shown first.
             "conversations" => drop_value(columns, &mut values, "rewrite_auto"),
             "memory_items" => check_memory(columns, &values)?,
+            "attachments" => {
+                check_attachment(columns, &values)?;
+                keep_name_only(columns, &mut values);
+            }
             "turns" => self.drop_missing_compaction(columns, &mut values)?,
             "brain_decisions" => {
                 check_decision(columns, &values)?;
@@ -119,6 +126,9 @@ impl Importer<'_> {
             "plan_comments" => Some(("plan_doc_id", &self.new_plans)),
             "context_compactions" => Some(("conversation_id", &self.new_chats)),
             "message_branches" => Some(("message_id", &self.new_questions)),
+            // One still waiting on screen has no question and stays out.
+            "attachments" => Some(("message_id", &self.new_questions)),
+            "attachment_chunks" => Some(("attachment_id", &self.new_attachments)),
             _ => None,
         };
         let is_foreign = owners.is_some_and(|(column, brought)| {
@@ -146,6 +156,7 @@ impl Importer<'_> {
                     "conversations" => self.new_chats.extend(id),
                     "turns" => self.new_turns.extend(id),
                     "plan_docs" => self.new_plans.extend(id),
+                    "attachments" => self.new_attachments.extend(id),
                     _ => {}
                 }
                 self.report.imported += 1;
@@ -305,6 +316,39 @@ fn check_message(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
     )
 }
 
+/// As one written here: a kind that can be attached, with its bytes where that kind keeps them.
+fn check_attachment(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
+    let has_data = value_of(columns, values, "data_base64").is_some();
+    let is_sound = match text_of(columns, values, "mime") {
+        Some("text/plain") => !has_data,
+        Some("image/png" | "image/jpeg" | "image/gif" | "image/webp") => has_data,
+        _ => false,
+    };
+    is_sound.then_some(()).ok_or(StoreError::InvalidArchive)
+}
+
+/// No place on disk is taken from a file: opening one can call another machine.
+fn keep_name_only(columns: &[Column], values: &mut [Option<Sql>]) {
+    for (column, value) in columns.iter().zip(values) {
+        if let ("path", Some(Sql::Text(path))) = (column.name.as_str(), value) {
+            *path = path.rsplit(['/', '\\']).next().unwrap_or("").to_string();
+        }
+    }
+}
+
+/// Of the attachments after `last`: each is in the chat of its question and within the size one
+/// can be attached with.
+fn are_attachments_sound(conn: &Connection, last: i64) -> Result<bool> {
+    let sql = "SELECT NOT EXISTS (SELECT 1 FROM attachments a \
+         JOIN messages m ON m.id = a.message_id WHERE a.rowid > ?1 AND ( \
+         a.conversation_id IS NOT m.conversation_id OR a.size_bytes > ?2 \
+         OR length(a.data_base64) > ?3 OR (SELECT sum(length(CAST(c.text AS BLOB))) \
+         FROM attachment_chunks c WHERE c.attachment_id = a.id) > ?4))";
+    let limits = [MAX_BYTES, MAX_BASE64_BYTES, MAX_TEXT_BYTES].map(|n| n as i64);
+    let [size, base64, text] = limits;
+    Ok(conn.query_row(sql, [last, size, base64, text], |r| r.get(0))?)
+}
+
 /// As one written here: a line that can be kept, without a key, under an id of ours.
 fn check_memory(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
     let text = text_of(columns, values, "content_text").unwrap_or("");
@@ -379,6 +423,7 @@ impl Store {
         };
         let last_memory = last_row(&tx, "memory_items")?;
         let last_turn = last_row(&tx, "turns")?;
+        let last_attachment = last_row(&tx, "attachments")?;
         let mut importer = Importer {
             conn: &tx,
             columns: ARCHIVE_TABLES
@@ -391,6 +436,7 @@ impl Store {
             new_chats: HashSet::new(),
             new_turns: HashSet::new(),
             new_plans: HashSet::new(),
+            new_attachments: HashSet::new(),
             store: self,
             chain: Chain::default(),
             report: ImportReport::default(),
@@ -437,7 +483,7 @@ impl Store {
             .query_row("SELECT 1 FROM pragma_foreign_key_check", [], |_| Ok(()))
             .optional()?
             .is_some();
-        if is_broken {
+        if is_broken || !are_attachments_sound(&tx, last_attachment)? {
             return Err(StoreError::InvalidArchive);
         }
         let details = json!({ "rows": report.imported });

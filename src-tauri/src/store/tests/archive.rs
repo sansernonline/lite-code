@@ -33,6 +33,16 @@ fn seed(store: &Store) {
              INSERT INTO plan_docs (id, conversation_id, turn_id, created_at) VALUES ('p1', '{conv}', '{turn}', 1);
              INSERT INTO plan_comments (id, plan_doc_id, rev, quote, text) VALUES ('k1', 'p1', 1, 'ก', 'ข');
              UPDATE turns SET memory_read_at = started_at;
+             INSERT INTO attachments (id, conversation_id, message_id, kind, path, mime, size_bytes,
+                 token_estimate, created_at)
+               SELECT 'at1', '{conv}', user_message_id, 'path', 'a.txt', 'text/plain', 2, 1, 1
+               FROM turns WHERE id = '{turn}';
+             INSERT INTO attachments (id, conversation_id, message_id, kind, path, mime, size_bytes,
+                 token_estimate, created_at, data_base64)
+               SELECT 'at2', '{conv}', user_message_id, 'path', 'b.png', 'image/png', 3, 1600, 1, 'iVBO'
+               FROM turns WHERE id = '{turn}';
+             INSERT INTO attachment_chunks (id, attachment_id, seq, text, tokens)
+               VALUES ('ch1', 'at1', 0, 'กข', 2);
              INSERT INTO memory_items (id, tier, conversation_id, category, content_text, author,
                  token_estimate, is_from_file, created_at, updated_at)
                VALUES ('0198a000-0000-7000-8000-0000000000a1', 'session', '{conv}', 'goal', 'เป้าหมาย', 'mini_brain', 5, 1, 1, 1);"

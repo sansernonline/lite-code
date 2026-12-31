@@ -2,7 +2,7 @@
 import type { ContextPart } from "../../obs/store";
 import type { CanonicalRequest, ContentBlock } from "../../schema/content";
 import { LEDGER_CATEGORIES, type LedgerCategory } from "../../schema/context-item";
-import { tokensIn } from "../compaction/plan";
+import { fileTokens, tokensIn } from "../compaction/plan";
 
 export const CONTEXT_MAY_BE_OFF =
   "ตัวเลขบริบทอาจคลาดเคลื่อน — ระบบจะใช้ตัวนับของผู้ให้บริการเมื่อมี และทำเครื่องหมายว่าเป็นค่าประมาณ";
@@ -14,6 +14,7 @@ export interface SystemParts {
 }
 
 const CATEGORY_OF: Partial<Record<ContentBlock["type"], LedgerCategory>> = {
+  attachment: "attachments",
   image: "attachments",
   reasoning: "reasoning_trace",
 };
@@ -28,9 +29,10 @@ function textOf(block: ContentBlock): string {
 /** Estimated from the text; only the kinds the request has, in the order they are shown. */
 export function partsOf(request: CanonicalRequest, { preset, memory }: SystemParts): ContextPart[] {
   const found = new Map<LedgerCategory, ContextPart>();
-  const add = (category: LedgerCategory, text: string, itemCount: number) => {
+  const add = (category: LedgerCategory, text: string | number, itemCount: number) => {
+    const tokens = typeof text === "number" ? text : tokensIn(text);
     const part = found.get(category) ?? { category, tokens: 0, itemCount: 0 };
-    found.set(category, { category, tokens: part.tokens + tokensIn(text), itemCount: part.itemCount + itemCount });
+    found.set(category, { category, tokens: part.tokens + tokens, itemCount: part.itemCount + itemCount });
   };
   if (preset) add("system_preset", preset, 1);
   if (memory?.text) add("memory_items", memory.text, memory.itemCount);
@@ -40,7 +42,8 @@ export function partsOf(request: CanonicalRequest, { preset, memory }: SystemPar
     add("history", "", 1);
     for (const block of blocks) {
       const category = CATEGORY_OF[block.type];
-      add(category ?? "history", textOf(block), category ? 1 : 0);
+      const sent = block.type === "attachment" ? fileTokens(block) : textOf(block);
+      add(category ?? "history", sent, category ? 1 : 0);
     }
   }
   return LEDGER_CATEGORIES.flatMap((category) => found.get(category) ?? []);

@@ -22,6 +22,8 @@ getrandom = "0.3"
 # Audit hash chain (FR-EXEC-15), audit details and secret masking; all already in the tree via tauri.
 sha2 = "0.10"
 serde_json = "1"
+# Image bytes of attachments; already in the tree through tauri.
+base64 = "0.22"
 regex = "1"
 # Provider calls (row 12b). native-tls is Windows SChannel: the OS certificate store, and no second
 # crypto library to build. reqwest, tokio, tokio-util and url are already in the tree through tauri.

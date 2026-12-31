@@ -11,6 +11,7 @@ mod target;
 
 pub use client::{Limits, Providers, Reply, Request};
 pub use fetch::{Fetch, FetchError};
+pub use local_only::{run_here, ModelRef};
 pub use place::{
     is_local_model, is_on_this_machine, local_target, Listing, Place, LIST_LIMIT, MAX_LIST_BODY,
 };

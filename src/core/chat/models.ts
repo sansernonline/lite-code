@@ -46,6 +46,7 @@ export function modelChoices(connections: readonly Connection[], listed: Record<
           modelLabel,
           routeId: route.id,
           dataRoute: route.dataRoute,
+          canSeeImages: route.capabilities.vision !== "unsupported",
           place,
           quirks,
           contextWindow: connection.modelWindows?.get(route.upstreamModelId) ?? null,

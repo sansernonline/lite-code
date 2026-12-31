@@ -1,4 +1,5 @@
 /** Stored messages and the arriving answer, as the thread shows them. */
+import { attachmentsOf } from "../../../core/chat/attachments";
 import { blocksOf, textOf, type PlanDoc, type StoredMessage } from "../../../core/chat/history";
 import { readPlan } from "../../../core/plan/plan";
 import { callsOf } from "../../../core/tools/calls";
@@ -58,6 +59,12 @@ const isUnsent = (m: StoredMessage | undefined) =>
 /** The summary that had to go first failed, so the question never left either. */
 const isHeldBack = (m: StoredMessage | undefined) => m?.role === "assistant" && m.errorCode === "compaction_failed";
 
+/** Every file of `question` is also with `again`. */
+function bringsFilesOf(question: StoredMessage, again: StoredMessage) {
+  const brought = attachmentsOf(blocksOf(again)).map((a) => a.attachmentId);
+  return attachmentsOf(blocksOf(question)).every((a) => brought.includes(a.attachmentId));
+}
+
 /** Without the unsent tries of a question that was then asked again, so it is there once. */
 export const withoutResent = (rows: readonly StoredMessage[]) =>
   rows.reduce<StoredMessage[]>((kept, message) => {
@@ -66,7 +73,8 @@ export const withoutResent = (rows: readonly StoredMessage[]) =>
       message.role === "user" &&
       question?.role === "user" &&
       (isUnsent(stopped) || isHeldBack(stopped)) &&
-      textOf(question) === textOf(message);
+      textOf(question) === textOf(message) &&
+      bringsFilesOf(question, message);
     return [...(isAgain ? kept.slice(0, -2) : kept), message];
   }, []);
 
@@ -258,7 +266,9 @@ export function threadView(
     const [first] = turn;
     if (first.role === "user") {
       const { id, createdAt, sentText } = first;
-      return { id, kind: "me", time: clock(createdAt), text: textOf(first), ...(sentText && { sentText }) };
+      const files = attachmentsOf(blocksOf(first)).map((a) => a.name);
+      const question = { id, kind: "me", time: clock(createdAt), text: textOf(first) } as const;
+      return { ...question, ...(files.length && { files }), ...(sentText && { sentText }) };
     }
     const doc = plans.find((plan) => plan.questionId === turns[i - 1]?.[0].id);
     const shown = answer(turn, !live && i === turns.length - 1, doc);

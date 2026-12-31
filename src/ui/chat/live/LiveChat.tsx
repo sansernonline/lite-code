@@ -15,16 +15,19 @@ import { ChatBanner } from "./ChatBanner";
 import { PlanDrawer } from "../plan/PlanDrawer";
 import { focusBranch, type AgainActions } from "../AnswerActions";
 import type { PlanActions } from "../plan/PlanCard";
+import { fileTokensToSend, isImage, type AttachmentBlock } from "../../../core/chat/attachments";
+import { toCanonical } from "../../../core/chat/history";
 import type { ModelChoice } from "../../../core/chat/models";
 import { appChats, type Job, type Room, type SendInput, keyOf, NO_COMMENT, retryOf, UNSETTLED } from "./chat-store";
 import { liveMeter } from "./live-meter";
 import { NO_MODEL, summarizerOf } from "./model-choice";
-import { hasOnlyRead, isUnanswered, liveMessage, threadView, withSwitchTo } from "./thread-view";
+import { hasOnlyRead, isUnanswered, liveMessage, threadView, withoutResent, withSwitchTo } from "./thread-view";
 import { useModels } from "./use-models";
 
 /** The chat on screen, which outlives the page: it is mounted again for every chat. */
 let shownKey: string | undefined;
 
+const NO_FILES: AttachmentBlock[] = [];
 const EDITING = "แก้ในช่องพิมพ์ได้เลย แล้วส่งอีกครั้ง";
 const STILL_ANSWERING = "กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน";
 
@@ -66,6 +69,12 @@ export function LiveChat(props: ChatPageProps) {
       ),
     [stored],
   );
+  const attached = state.attachments[key] ?? NO_FILES;
+  const contextWindow = models.choice?.route.contextWindow ?? null;
+  const fileTokens = useMemo(() => {
+    const messages = withoutResent(rows ?? []).map(toCanonical);
+    return fileTokensToSend(messages, attached, contextWindow, thread?.compactions);
+  }, [rows, attached, contextWindow, thread?.compactions]);
   const isAvailable = composer.mode !== "loop" && permId === "ask";
 
   // Also when an import cleared the thread that is on screen.
@@ -303,6 +312,7 @@ export function LiveChat(props: ChatPageProps) {
         draft,
         historyChars: chatId ? historyChars : null,
         route: threadLoad === "ready" ? models.choice?.route : undefined,
+        fileTokens,
       })}
       banner={
         <ChatBanner
@@ -340,6 +350,16 @@ export function LiveChat(props: ChatPageProps) {
         onStop: live && chatId ? () => chats.stop(chatId) : undefined,
         isAwaited: rewrite?.isEditing,
         isPreview: false,
+        files: attached.map(({ attachmentId, name, mime }) => ({
+          id: attachmentId,
+          name,
+          offBecause:
+            isImage(mime) && models.choice?.route.canSeeImages === false
+              ? `${models.choice.route.modelLabel} ไม่รับภาพ`
+              : undefined,
+        })),
+        onAttach: () => void chats.attach(chatId, models.choice?.route),
+        onDetach: (id) => chats.detach(chatId, id),
         options: (
           <OptionsMenu
             quick={(close) => <BrainQuick brain={chats.brain} chatId={chatId} money={money} close={close} />}

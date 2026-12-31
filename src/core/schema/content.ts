@@ -10,6 +10,16 @@ export interface Signed {
 export type ResultState = "done" | "refused" | "failed" | "unknown";
 
 export type ContentBlock =
+  /** A file the user attached (FR-CTX-09). Stored without `text`, which is put in for one request. */
+  | {
+      type: "attachment";
+      attachmentId: string;
+      name: string;
+      mime: string;
+      tokens: number;
+      text?: string;
+      isPartial?: boolean;
+    }
   | ({ type: "text"; text: string } & Signed)
   | { type: "image"; mime: string; blobId: string }
   /** `isRedacted`: `opaque` is the whole encrypted block and there is no text. */
@@ -61,6 +71,13 @@ export interface CanonicalRequest {
 }
 
 /** The conversation as exported: the canonical fields and nothing else (FR-MDL-02). */
+/** A file's name as a model reads it: one line that cannot close the label it stands in. */
+export const nameForModel = (name: string) =>
+  name
+    .replace(/[[\]<>]/g, "")
+    .replace(/[\s\p{Cc}]+/gu, " ")
+    .trim();
+
 export function toCanonicalJson(messages: readonly CanonicalMessage[]): string {
   return JSON.stringify(messages.map(({ id, role, origin, blocks }) => ({ id, role, origin, blocks })));
 }

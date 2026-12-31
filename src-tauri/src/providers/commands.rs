@@ -6,6 +6,7 @@ use super::{
 use crate::dialog;
 use crate::keychain::{app_secret_store, SecretStore};
 use crate::store::Store;
+use crate::tools::Toolbox;
 use serde_json::{json, Value};
 use std::sync::Mutex;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -109,6 +110,11 @@ pub async fn provider_request(
         turn_id: turn_id.as_deref(),
         conversation_id: conversation_id.as_deref(),
         place,
+        has_local_only_file: app.state::<Toolbox>().has_local_only_file(
+            &store,
+            turn_id.as_deref(),
+            conversation_id.as_deref(),
+        ),
     };
     relay_allowed(&store, &secrets, &providers, &request, &origin, |message| {
         on_event.send(message).map_err(|_| CallError::Cancelled)

@@ -114,11 +114,17 @@ export const textOf = (message: StoredMessage) =>
     .map((block) => (block.type === "text" ? block.text : ""))
     .join("");
 
+/** `blocks` with `text` in the place of their words; what was attached stays. */
+export const withWords = (blocks: readonly ContentBlock[], text: string): ContentBlock[] => [
+  ...blocks.filter((block) => block.type === "attachment"),
+  { type: "text", text },
+];
+
 export const toCanonical = (message: StoredMessage): CanonicalMessage => ({
   id: message.id,
   role: message.role,
   origin: message.origin,
-  blocks: message.sentText ? [{ type: "text", text: message.sentText }] : blocksOf(message),
+  blocks: message.sentText ? withWords(blocksOf(message), message.sentText) : blocksOf(message),
 });
 
 export function tauriHistory(invoke: Invoke) {

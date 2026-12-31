@@ -9,7 +9,16 @@ import { messageStats, type MessageStatus, type MessageUsage } from "./logic/mes
 import type { MoneySetting } from "./logic/currency";
 
 export type ChatMessage =
-  | { id: string; kind: "me"; time: string; text: string; /** What the model got instead. */ sentText?: string }
+  | {
+      id: string;
+      kind: "me";
+      time: string;
+      text: string;
+      /** Names of what was attached. */
+      files?: string[];
+      /** What the model got instead. */
+      sentText?: string;
+    }
   | { id: string; kind: "switch"; text: string }
   | {
       id: string;
@@ -56,6 +65,15 @@ function MessageView({ message, money, onRetry, onGo, planActions, againActions 
     return (
       <div className="msg me">
         <div className="who">คุณ · {message.time}</div>
+        {message.files && (
+          <ul className="att" aria-label="ไฟล์ที่แนบ">
+            {message.files.map((name, i) => (
+              <li className="chip" key={i}>
+                {name}
+              </li>
+            ))}
+          </ul>
+        )}
         <div className="bub">{message.text}</div>
         {message.sentText && (
           <details className="sentas">

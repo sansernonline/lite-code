@@ -27,6 +27,8 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "thread_toggles",
     "messages",
     "message_branches",
+    "attachments",
+    "attachment_chunks",
     "context_compactions",
     "turns",
     "context_items",

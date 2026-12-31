@@ -46,6 +46,10 @@ type Props = {
   isAwaited?: boolean;
   /** The preview shows what loop mode will say; the app has no engine for it yet. */
   isPreview?: boolean;
+  /** Attached to the message being written; left out where files cannot be attached. */
+  files?: { id: string; name: string; offBecause?: string }[];
+  onAttach?: () => void;
+  onDetach?: (id: string) => void;
   /** The options menu in the message box and what stays under it. */
   options?: ReactNode;
   below?: ReactNode;
@@ -97,6 +101,19 @@ export function Composer(p: Props) {
     <div className="hcomp">
       <div className="cbox">
         <ModeNote composer={p.composer} onComposer={p.onComposer} isPreview={p.isPreview} />
+        {p.files?.length ? (
+          <ul className="att" aria-label="ไฟล์ที่แนบ">
+            {p.files.map((file) => (
+              <li className={file.offBecause ? "chip w" : "chip"} key={file.id}>
+                {file.name}
+                {file.offBecause && ` · ปิด (${file.offBecause})`}
+                <button type="button" aria-label={`เอา ${file.name} ออก`} onClick={() => p.onDetach?.(file.id)}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         <label className="vh" htmlFor="cin">
           ข้อความ
         </label>
@@ -132,6 +149,11 @@ export function Composer(p: Props) {
             onPick={p.onPerm}
             isIconOnly
           />
+          {p.onAttach && (
+            <button type="button" className="btn ghost sm" onClick={p.onAttach}>
+              แนบไฟล์
+            </button>
+          )}
           {p.options}
           <span className="spacer" />
           {p.onStop && (

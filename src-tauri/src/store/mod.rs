@@ -1,6 +1,7 @@
 //! Encrypted local store (NFR-SEC-03, FR-DATA-01): SQLCipher, key only in the OS keychain.
 //! Opens no socket and makes no network call (FR-DATA-05, FR-OBS-05).
 mod archive;
+mod attachments;
 mod audit_log;
 mod autosave;
 mod brain;
@@ -25,6 +26,7 @@ mod working_context;
 #[cfg(test)]
 pub(crate) use archive::NOT_EXPORTED;
 pub use archive::{ExportReport, ImportMode, ImportReport, ImportedConnection, ARCHIVE_TABLES};
+pub use attachments::{Attachment, NewAttachment};
 #[cfg(test)]
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AuditSink, AUDIT_KEY};

@@ -1,6 +1,6 @@
 use super::{answer, request, wait_for, Server};
 use crate::providers::commands::relay_allowed;
-use crate::providers::local_only::{chat_is_local_only, model_places, Origin};
+use crate::providers::local_only::{chat_is_local_only, model_places, run_here, ModelRef, Origin};
 use crate::providers::{Place, Providers, Request};
 use crate::store::tests::{MemoryStore, TempDir};
 use crate::store::{ConnectionRow, Store};
@@ -449,4 +449,53 @@ fn fr_conn_07_fr_ctx_14_a_request_of_no_turn_is_held_to_the_rule_of_the_chat_it_
         LOCAL_ONLY
     );
     assert_ne!(asked_by(&open, CLOUD, &chat, "gpt", None), LOCAL_ONLY);
+}
+
+#[test]
+fn fr_ctx_09_fr_fs_13_models_run_here_only_when_the_runtime_says_so_of_every_one() {
+    let server = ollama();
+    let rig = Rig::new("run-here", &server.url, "ollama");
+    let run = |models: &[(&str, &str)]| {
+        let models: Vec<ModelRef> = models
+            .iter()
+            .map(|(id, model)| ModelRef {
+                connection_id: id.to_string(),
+                model: model.to_string(),
+            })
+            .collect();
+        let asked = run_here(&rig.store, &rig.secrets, &rig.providers, &models);
+        tauri::async_runtime::block_on(asked)
+    };
+
+    assert!(run(&[(LOCAL, "llama3")]));
+    assert!(!run(&[(LOCAL, "llama3"), (CLOUD, "llama3")]));
+    assert!(!run(&[(LOCAL, "mine")]));
+    assert!(!run(&[(LOCAL, "gpt-oss:120b-cloud")]));
+    assert!(!run(&[("unknown", "llama3")]));
+    assert!(!run(&[]));
+}
+
+#[test]
+fn fr_ctx_09_fr_fs_13_a_chat_with_a_local_only_file_sends_nothing_to_a_model_elsewhere() {
+    let server = ollama();
+    let rig = Rig::new("place-of-file", &server.url, "ollama");
+    let send = |id: &str, model: &str, place| {
+        let mut asked = request("1", "POST", "/chat/completions");
+        asked.connection_id = id.into();
+        asked.body = Some(format!(r#"{{"model":"{model}"}}"#));
+        let origin = Origin {
+            turn_id: Some(&rig.turn),
+            place,
+            has_local_only_file: true,
+            ..Origin::default()
+        };
+        rig.relayed(&asked, &origin)
+    };
+
+    assert_eq!(send(CLOUD, "gpt", None), LOCAL_ONLY);
+    let away = Some(Place::Elsewhere);
+    assert_eq!(send(LOCAL, "gpt-oss:120b-cloud", away), LOCAL_ONLY);
+    assert_eq!(chats(&server), 0);
+    send(LOCAL, "llama3", Some(Place::Here));
+    assert_eq!(chats(&server), 1);
 }

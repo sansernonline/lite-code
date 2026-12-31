@@ -19,7 +19,7 @@ import { definitionsOf, readingOnly } from "../tools/commands";
 import { memoryText, type MemoryText } from "../memory/context";
 import type { Memory, TurnMemory } from "../memory/memory";
 import { ARE_TOOLS_OFFERED } from "../tools/offered";
-import type { BrainAnswer, History } from "./history";
+import { withWords, type BrainAnswer, type History } from "./history";
 import { summaryBy } from "./summary";
 import { toolLoop, type LoopInput, type ToolAccess } from "./tool-loop";
 import { createTurnLog, type Step } from "./turn-log";
@@ -32,6 +32,8 @@ export interface ChatRoute {
   routeId: string;
   /** Of the model, which may run elsewhere than its connection points. */
   dataRoute: DataRoute;
+  /** `false` only when the model is known not to read images; unknown counts as able. */
+  canSeeImages?: boolean;
   /** As the user was told. */
   place: ModelPlace;
   quirks: Record<string, unknown>;
@@ -58,6 +60,10 @@ export interface TurnInput {
   turnId: string;
   /** The conversation so far, in order, ending with the question. */
   messages: CanonicalMessage[];
+  /** What the user has to know of what is sent. */
+  warnings?: readonly string[];
+  /** The bytes of the images among them. */
+  blobs?: CanonicalRequest["blobs"];
   route: ChatRoute;
   chosenBy?: Chooser;
   signal: AbortSignal;
@@ -152,7 +158,8 @@ function plan(input: TurnInput, deps: TurnDeps, memory: MemoryText | null) {
   const { turnId, messages, route, chosenBy, signal, stage } = input;
   const parts: SystemParts = { preset: stage && PLAN_PROMPTS[stage], memory };
   const system = [parts.preset, memory?.text].filter(Boolean).join("\n\n");
-  const request: CanonicalRequest = { ...(system && { system }), messages, params: {} };
+  const { blobs } = input;
+  const request: CanonicalRequest = { ...(system && { system }), messages, ...(blobs && { blobs }), params: {} };
   return {
     turnId,
     routingRule: chosenBy ? ROUTING_RULES[chosenBy] : CHOOSER_UNKNOWN,
@@ -315,7 +322,7 @@ const answerTrace = ({ confidence, min }: LocalAnswer): TraceInput => ({
 /** The question is the last message; its stored words stay as they are. */
 const withText = (messages: CanonicalMessage[], text: string): CanonicalMessage[] => [
   ...messages.slice(0, -1),
-  { ...messages.at(-1)!, blocks: [{ type: "text", text }] },
+  { ...messages.at(-1)!, blocks: withWords(messages.at(-1)!.blocks, text) },
 ];
 
 /** The same for every model; a failure is told and does not hold the question back. */
@@ -352,7 +359,7 @@ export async function runTurn(
     (error) => deps.log.error("answer not saved", { code: String(error) }),
   );
   const steps: Step[] = [{ kind: "answer", round: 1, blocks: [], status: "streaming" }];
-  const warnings = new Set<string>();
+  const warnings = new Set(input.warnings);
   let brain: BrainOutcome | null = null;
   let isSummaryFailed = false;
   let label = modelLabel;

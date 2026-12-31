@@ -17,8 +17,12 @@ export function CompactNow({ chatId }: { chatId: string }) {
   const [said, setSaid] = useState("");
   // Not while an answer arrives, which changes the thread many times a second.
   const [rows, compactions, load] = [thread?.rows, thread?.compactions, thread?.load];
-  const plan = useMemo(() => chats.compact.preview(chatId), [chatId, rows, compactions, load]);
-  const inUse = useMemo(() => chats.compact.inUse(chatId), [chatId, rows, compactions]);
+  const contextWindow = summarizer?.route.contextWindow ?? null;
+  const plan = useMemo(
+    () => chats.compact.preview(chatId, contextWindow),
+    [chatId, rows, compactions, load, contextWindow],
+  );
+  const inUse = useMemo(() => chats.compact.inUse(chatId, contextWindow), [chatId, rows, compactions, contextWindow]);
 
   const run = async () => {
     if (!summarizer) return;

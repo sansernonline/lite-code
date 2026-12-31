@@ -1,5 +1,6 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
 import type { LocalAnswer } from "../brain/brain";
+import { tokensIn } from "../context/compaction/plan";
 import type { TauriCore } from "../providers/connections/tauri-client";
 import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
 import type { Compaction } from "../context/compaction/plan";
@@ -46,6 +47,19 @@ export interface FakeRound {
   body?: string;
 }
 
+/** What the file box hands to core next. */
+export interface FakeFile {
+  name: string;
+  /** Of a text file. */
+  text?: string;
+  /** Of an image: its bytes as base64. */
+  data?: string;
+  /** Core refuses it with this code. */
+  refused?: string;
+  /** Its folder is local-only: core gives it to no model elsewhere. */
+  isLocalOnly?: boolean;
+}
+
 export interface FakeTools {
   /** `null`: no tool is offered. */
   list: ToolList | null;
@@ -59,6 +73,10 @@ export interface FakeTools {
 
 /** The arguments of each command, as the Rust signatures name them; an unknown name is refused. */
 export const COMMAND_ARGS: Record<string, string[]> = {
+  attachment_add: ["conversationId", "takesImages"],
+  attachment_remove: ["attachmentId"],
+  attachment_content: ["wanted"],
+  attachment_held_back: ["conversationId", "attachmentIds", "models"],
   connection_list: [],
   connection_add: ["name", "dialect", "baseUrl", "presetId"],
   connection_set_secret: ["connectionId", "secret"],
@@ -206,6 +224,8 @@ export function fakeCore() {
   type Args = Record<string, any>;
   /** A code to fail with, or a function deciding from the arguments. */
   const fail: Record<string, string | ((args: Args) => string | undefined)> = {};
+  const picks: FakeFile[] = [];
+  const attachments: Record<string, FakeFile> = {};
 
   const row = (id: string, role: string, contentJson: string, status: string, modelLabel: string | null) =>
     ({
@@ -409,6 +429,36 @@ export function fakeCore() {
       a.models.map((id: string) =>
         provider.remote.includes(id) ? "elsewhere" : provider.unplaced.includes(id) ? "unknown" : "here",
       ),
+    attachment_add: (a) => {
+      const file = picks.shift();
+      if (!file) return null;
+      const { name, text, data } = file;
+      const isUnseen = data !== undefined && !a.takesImages;
+      const code = file.refused ?? (isUnseen ? "attachment_no_vision" : undefined);
+      if (code) return { status: "refused", name, code };
+      const attachmentId = `att-${Object.keys(attachments).length + 1}`;
+      attachments[attachmentId] = file;
+      const tokens = data === undefined ? tokensIn(text!) : 1600;
+      return { status: "added", attachmentId, name, mime: data === undefined ? "text/plain" : "image/png", tokens };
+    },
+    attachment_remove: (a) => void delete attachments[a.attachmentId],
+    attachment_held_back: ({ conversationId, attachmentIds, models }) => {
+      const asked = (messages[conversationId] ?? []).map((m) => m.contentJson).join();
+      const isGoing = (id: string) => attachmentIds.includes(id) || asked.includes(`"${id}"`);
+      const held = Object.keys(attachments).find((id) => attachments[id].isLocalOnly && isGoing(id));
+      const isAway = (m: { model: string }) => provider.remote.includes(m.model) || provider.unplaced.includes(m.model);
+      return held && models.some(isAway) ? attachments[held].name : null;
+    },
+    attachment_content: ({ wanted }) => {
+      const { text, data } = attachments[wanted.attachmentId];
+      if (data !== undefined) return { text: null, data, isPartial: false, tokens: 1600 };
+      const isPartial = wanted.maxTokens !== null && tokensIn(text!) > wanted.maxTokens;
+      // Far simpler than core's retrieval, which its own tests cover.
+      const words: string[] = wanted.question.split(" ");
+      const found = text!.split("\n").filter((line) => words.some((word) => line.includes(word)));
+      const sent = isPartial ? found.join("\n") : text!;
+      return { text: sent, data: null, isPartial, tokens: tokensIn(sent) };
+    },
     chat_is_local_only: () => provider.isLocalOnly,
     connection_remove: (a) =>
       void connections.splice(
@@ -664,6 +714,7 @@ export function fakeCore() {
     messages,
     plans,
     fail,
+    picks,
     tools,
     emit,
     endTurns,

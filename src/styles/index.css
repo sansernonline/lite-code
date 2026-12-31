@@ -1282,6 +1282,31 @@ select.inp {
   background: var(--signal-wash);
   color: var(--signal-ink);
 }
+.att {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+.msg.me .att {
+  justify-content: flex-end;
+}
+.att .chip {
+  gap: 4px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.att .chip button {
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
 .ag-ctx {
   margin-top: 16px;
   padding-top: 12px;

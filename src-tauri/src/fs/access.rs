@@ -234,6 +234,12 @@ impl FileAccess {
         Ok(())
     }
 
+    /// `is_kept_local` for content already copied out of the file (FR-CTX-09). `real` was resolved
+    /// then: it is only compared, as asking the disk about a stored path could call another machine.
+    pub(crate) fn keeps_local(&self, real: &Path, conversation: Option<&str>, now: i64) -> bool {
+        self.grants.is_local_only(real, conversation, now)
+    }
+
     /// FR-FS-13: `path` is under a grant that says local-only.
     pub(super) fn is_kept_local(&self, path: &Path, conversation: Option<&str>, now: i64) -> bool {
         let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());

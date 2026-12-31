@@ -20,11 +20,17 @@ pub fn open_text(owner: isize) -> Result<Option<PathBuf>, &'static str> {
     pick(Kind::OpenText, owner)
 }
 
+/// A file to attach to a message (FR-CTX-09). Core still checks it against the folder grants.
+pub fn pick_attachment(owner: isize) -> Result<Option<PathBuf>, &'static str> {
+    pick(Kind::OpenAttachment, owner)
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
     SaveArchive,
     OpenArchive,
     OpenText,
+    OpenAttachment,
 }
 
 /// The folder box of the grants (FR-FS-01); `Ok(None)` when the user closes it.
@@ -141,6 +147,10 @@ fn show(kind: Kind, owner: isize) -> Result<Option<PathBuf>, &'static str> {
     let wide = |s: &str| s.encode_utf16().collect::<Vec<u16>>();
     let is_save = kind == Kind::SaveArchive;
     let (filter, extension) = match kind {
+        Kind::OpenAttachment => (
+            "ข้อความและรูป\0*.txt;*.md;*.csv;*.json;*.log;*.png;*.jpg;*.jpeg;*.gif;*.webp\0ทุกไฟล์\0*.*\0\0",
+            "\0",
+        ),
         Kind::OpenText => ("Text (*.md;*.txt)\0*.md;*.txt\0\0", "txt\0"),
         _ => ("Lite Code archive (*.jsonl)\0*.jsonl\0\0", "jsonl\0"),
     };

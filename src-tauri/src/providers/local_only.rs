@@ -34,6 +34,35 @@ pub async fn model_places(
     models.iter().map(|m| listing.place_of(m)).collect()
 }
 
+/// A model as the web view names it.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ModelRef {
+    pub connection_id: String,
+    pub model: String,
+}
+
+/// Every one is confirmed to run on this machine.
+pub async fn run_here(
+    store: &Mutex<Store>,
+    secrets: &(dyn SecretStore + Sync),
+    providers: &Providers,
+    models: &[ModelRef],
+) -> bool {
+    for ModelRef {
+        connection_id,
+        model,
+    } in models
+    {
+        let names = std::slice::from_ref(model);
+        let places = model_places(store, secrets, providers, connection_id, names).await;
+        if !places[0].is_local() {
+            return false;
+        }
+    }
+    !models.is_empty()
+}
+
 /// `None` asks about a chat that is not created yet.
 pub fn chat_is_local_only(
     store: &Mutex<Store>,
@@ -59,6 +88,8 @@ pub struct Origin<'a> {
     pub conversation_id: Option<&'a str>,
     /// Where the user was told that the model runs.
     pub place: Option<Place>,
+    /// That chat holds a file of a local-only folder (FR-CTX-09). Found by core.
+    pub has_local_only_file: bool,
 }
 
 /// Before each request, tool rounds included: the model still runs where the user was told (75), and in
@@ -116,7 +147,7 @@ fn rules(
     };
     let row = store.connection(connection_id)?;
     Ok((
-        is_local_only,
+        is_local_only || origin.has_local_only_file,
         row.is_some_and(|row| row.data_route == "on_device"),
     ))
 }

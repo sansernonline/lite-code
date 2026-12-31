@@ -110,6 +110,13 @@ enum Block {
         state: Option<ResultState>,
         page: Option<String>,
     },
+    /// A file the user attached; its content is in `attachments` (FR-CTX-09).
+    Attachment {
+        attachment_id: String,
+        name: String,
+        mime: String,
+        tokens: u32,
+    },
 }
 
 #[derive(Deserialize)]
@@ -143,6 +150,13 @@ fn is_result(block: &Block) -> bool {
     matches!(block, Block::ToolResult { .. })
 }
 
+fn attachment_of(block: &Block) -> Option<&str> {
+    match block {
+        Block::Attachment { attachment_id, .. } => Some(attachment_id),
+        _ => None,
+    }
+}
+
 /// A result lives in a tool message and nowhere else, so it is never the user's or the model's words.
 fn is_well_placed(role: &str, origin: &str, blocks: &[Block]) -> bool {
     match role {
@@ -150,7 +164,12 @@ fn is_well_placed(role: &str, origin: &str, blocks: &[Block]) -> bool {
             TOOL_ORIGINS.contains(&origin) && !blocks.is_empty() && blocks.iter().all(is_result)
         }
         "user" => origin == "user" && !blocks.iter().any(is_result),
-        "assistant" => origin == "model" && !blocks.iter().any(is_result),
+        "assistant" => {
+            origin == "model"
+                && !blocks
+                    .iter()
+                    .any(|b| is_result(b) || attachment_of(b).is_some())
+        }
         _ => false,
     }
 }
@@ -581,6 +600,8 @@ impl Store {
             origin: "user",
             content_json,
         })?;
+        let attached: Vec<&str> = question.iter().filter_map(attachment_of).collect();
+        self.take_attachments(conversation_id, &message_id, &attached)?;
         let turn_id = self.begin_turn(conversation_id, &message_id)?;
         Ok(TurnStarted {
             turn_id,
@@ -650,6 +671,8 @@ impl Store {
     pub fn recover_interrupted(&self) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
         end_interrupted(&tx, Interrupted::Here)?;
+        // Files that were waiting on screen: what showed them is gone.
+        tx.execute("DELETE FROM attachments WHERE message_id IS NULL", [])?;
         tx.commit()?;
         Ok(())
     }

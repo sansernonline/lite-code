@@ -1,5 +1,5 @@
 /** Which of the oldest turns a model's window has no room for (FR-CTX-03, 04). */
-import type { CanonicalMessage } from "../../schema/content";
+import type { CanonicalMessage, ContentBlock } from "../../schema/content";
 
 /** A summary the core keeps; the messages it stands for are never touched. */
 export interface Compaction {
@@ -24,7 +24,7 @@ export interface CompactionPlan {
 }
 
 // The rest is for the answer, the tools and what the estimate misses.
-const USABLE_SHARE = 0.75;
+export const USABLE_SHARE = 0.75;
 // Well below what fits, so the next questions do not each need a new summary.
 const KEPT_SHARE = 0.5;
 
@@ -36,7 +36,15 @@ export function tokensIn(text: string) {
   return Math.ceil(ascii / 4 + (text.length - ascii) / 1.5);
 }
 
-const tokensOf = ({ blocks }: CanonicalMessage) => tokensIn(JSON.stringify(blocks));
+/** An attached file counts for what of it is sent, not for the few words that name it. */
+export const fileTokens = (block: Extract<ContentBlock, { type: "attachment" }>) =>
+  block.text === undefined ? block.tokens : tokensIn(block.text);
+
+function tokensOf({ blocks }: CanonicalMessage) {
+  const words = blocks.filter((b) => b.type !== "attachment");
+  const files = blocks.reduce((n, b) => n + (b.type === "attachment" ? fileTokens(b) : 0), 0);
+  return tokensIn(JSON.stringify(words)) + files;
+}
 
 /** Where whole turns begin, the first left out: a summary ends just before one of these. */
 function turnStarts(messages: readonly CanonicalMessage[], insertedId?: string) {
@@ -92,6 +100,12 @@ export function planCompaction(
   const count = starts.find((start) => after[start] <= window * KEPT_SHARE) ?? starts.at(-1)!;
   const base = usable.filter((u) => u.count < count).at(-1)?.compaction;
   return { count, tokens, ...(base && { base }) };
+}
+
+/** How many of `messages` a kept summary already stands for, so nothing reads them again. */
+export function readBefore(messages: readonly CanonicalMessage[], plan: CompactionPlan | null) {
+  if (plan?.saved) return plan.count;
+  return plan?.base ? messages.findIndex((m) => m.id === plan.base!.throughMessageId) + 1 : 0;
 }
 
 // Less than this is not worth a request to a model.

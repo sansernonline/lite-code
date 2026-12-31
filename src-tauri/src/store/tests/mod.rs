@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 mod archive;
+mod attachments;
 mod autosave;
 mod branches;
 mod chat;

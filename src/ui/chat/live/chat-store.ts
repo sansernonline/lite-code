@@ -1,4 +1,16 @@
 /** The app's chats: what is stored, and what is arriving right now. */
+import {
+  attachmentsOf,
+  contentsOf,
+  filled,
+  isImage,
+  noVision,
+  refusalText,
+  sized,
+  tauriAttachments,
+  type AttachmentBlock,
+  type Content,
+} from "../../../core/chat/attachments";
 import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
@@ -19,7 +31,12 @@ import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
-import { planCompaction, type Compaction, type CompactionPlan } from "../../../core/context/compaction/plan";
+import {
+  planCompaction,
+  readBefore,
+  type Compaction,
+  type CompactionPlan,
+} from "../../../core/context/compaction/plan";
 import type { Mode } from "../logic/composer";
 import { hasSomethingToKeep, RESUME_TEXT, threadView, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
@@ -93,6 +110,8 @@ export interface ChatsState {
   threads: Record<string, Thread>;
   /** Unsent text, by `keyOf` the chat. */
   drafts: Record<string, string>;
+  /** Files waiting in the message box, by `keyOf` the chat. */
+  attachments: Record<string, AttachmentBlock[]>;
   /** The way of working picked in the message box, by `keyOf` the chat; left out, it is "ถามตอบ". */
   modes: Record<string, Mode>;
   /** Why the last send of a chat did not happen, by `keyOf` the chat. */
@@ -179,6 +198,7 @@ const TOO_LONG =
 const WAITING = "โมเดลขอใช้เครื่องมือและกำลังรออนุมัติ — กดหยุดเพื่อยกเลิก";
 export const NO_COMMENT = "ยังไม่มีความเห็น — เลือกข้อความในแผน หรือกด “แสดงความเห็น” ที่หัวข้อก่อน";
 export const UNSETTLED = "แผนนี้ยังไม่ได้ปรับตามความเห็นของคุณ — ส่งความเห็นให้ปรับแผน หรือลบความเห็นก่อน";
+const NOT_ATTACHED = "แนบไฟล์ไม่สำเร็จ — ปิดหน้าต่างเลือกไฟล์ที่เปิดค้างอยู่ แล้วลองใหม่";
 const TITLE_CHARS = 80;
 export const MAX_ROUNDS = 100;
 const EMPTY: Thread = { load: "ready", rows: [], plans: [], compactions: [], live: null, notice: "" };
@@ -226,7 +246,15 @@ const commentText = ({ rev, comments }: PlanDoc) =>
     ...comments.map((c, i) => `${i + 1}. “${c.quote}”\n${c.text}`),
   ].join("\n\n");
 
-const goAheadText = ({ rev }: PlanDoc) => `ดำเนินการต่อตามแผนรุ่น ${rev}`;
+const GO_AHEAD = "ดำเนินการต่อตามแผนรุ่น ";
+const goAheadText = ({ rev }: PlanDoc) => `${GO_AHEAD}${rev}`;
+
+/** What the user last asked in words of their own; the app words "ลองต่อ" and the go-ahead of a plan. */
+function typedIn(rows: readonly StoredMessage[], text: string) {
+  const isTyped = (words: string) => words !== RESUME_TEXT && !words.startsWith(GO_AHEAD);
+  const typed = rows.filter((m) => m.role === "user").map(textOf);
+  return [...typed, text].filter(isTyped).at(-1) ?? text;
+}
 
 /** `plans` as they are once the round has begun, until the database is read again. */
 const begun = (plans: PlanDoc[], job: Job | undefined) =>
@@ -252,6 +280,14 @@ function upTo(thread: Thread | undefined, job: Job | undefined) {
   const at = thread.rows.findIndex((m) => m.id === job.questionId);
   // Another branch was opened while the model was being asked about.
   return at < 0 ? undefined : { ...thread, rows: thread.rows.slice(0, at) };
+}
+
+/** The chat as it goes to a model, and the plan put in for this send only. */
+interface Asked {
+  before: Thread;
+  sent: CanonicalMessage[];
+  insertedId?: string;
+  text: string;
 }
 
 type TurnResult = Awaited<ReturnType<typeof runTurn>>;
@@ -345,12 +381,14 @@ export function createChats(
     list: { load: "loading", items: [] },
     threads: {},
     drafts: {},
+    attachments: {},
     modes: {},
     notices: {},
     unsaved: [],
     rounds: {},
   });
   const history = tauriHistory(core.invoke);
+  const files = tauriAttachments(core.invoke);
   const toolStore = createToolStore(core);
   const brain = createBrainStore(core);
   const memory = tauriMemory(core.invoke);
@@ -495,13 +533,14 @@ export function createChats(
     return say(placeLabel(connection, now));
   }
 
-  /** FR-CONN-07: why this model may not be sent to from this chat; `null` when it may. */
-  async function refusalOf({ chatId, route }: SendInput) {
+  /** FR-CONN-07, FR-FS-13: why this chat, with the files `waiting`, may not go to this model; `null` when it may. */
+  async function refusalOf({ chatId, route }: SendInput, waiting: AttachmentBlock[] = []) {
     try {
       const isLocalOnly = (await core.invoke("chat_is_local_only", { conversationId: chatId })) as boolean;
-      // A folder's own rule needs no check here: the core gives its content to no model.
+      // The core keeps a folder's own rule: for what tools read there, and for the files below.
       const gate = gateRoute(route, { workspaceLocalOnly: isLocalOnly, folderLocalOnly: false }, []);
-      return gate.allowed ? await moved(route) : gate.reason;
+      if (!gate.allowed) return gate.reason;
+      return (await moved(route)) ?? (await files.refusal(chatId, waiting, route));
     } catch (error) {
       appLog.error("local-only not read", { code: String(error) });
       return LOCAL_ONLY_NOT_READ;
@@ -529,8 +568,51 @@ export function createChats(
     return { ...asked, job: { kind: isResume ? "continue" : "approve", planId: approved.id } satisfies Job };
   }
 
-  async function beginTurn(id: string, text: string, job: Job | undefined) {
-    const blocks: ContentBlock[] = [{ type: "text", text }];
+  const setAttached = (key: string, change: (held: AttachmentBlock[]) => AttachmentBlock[]) =>
+    store.set((s) => ({ attachments: { ...s.attachments, [key]: change(s.attachments[key] ?? []) } }));
+
+  /** The core's file box; a refused file is not attached and the reason is told. */
+  async function attach(chatId: string | null, route: ChatRoute | undefined) {
+    const key = keyOf(chatId);
+    setNotice(key, "");
+    try {
+      const got = await files.add(chatId, route?.canSeeImages !== false);
+      if (!got) return;
+      if (got.status === "refused") {
+        const isUnseen = got.code === "attachment_no_vision";
+        return setNotice(key, isUnseen ? noVision(route!.modelLabel) : refusalText(got.code, got.name));
+      }
+      const { attachmentId, name, mime, tokens } = got;
+      setAttached(key, (held) => [...held, { type: "attachment", attachmentId, name, mime, tokens }]);
+    } catch (error) {
+      appLog.error("file not attached", { code: String(error) });
+      setNotice(key, NOT_ATTACHED);
+    }
+  }
+
+  function detach(chatId: string | null, attachmentId: string) {
+    const key = keyOf(chatId);
+    setAttached(key, (held) => held.filter((a) => a.attachmentId !== attachmentId));
+    setNotice(key, "");
+    void files.remove(attachmentId).catch((error) => appLog.error("file not removed", { code: String(error) }));
+  }
+
+  /** What goes with the words: those waiting in the box, or those of the question asked again. */
+  function filesFor({ chatId, job, isRetry, isResume, noticeKey }: SendInput): AttachmentBlock[] {
+    const rows = chatId ? (store.get().threads[chatId]?.rows ?? []) : [];
+    if (isResume) return [];
+    if (job?.kind === "regenerate" || isRetry) {
+      const isAsked = (m: StoredMessage) =>
+        job?.kind === "regenerate" ? m.id === job.questionId : m.role === "user" && textOf(m) !== RESUME_TEXT;
+      const question = rows.filter(isAsked).at(-1);
+      return question ? attachmentsOf(blocksOf(question)) : [];
+    }
+    const isTyped = !noticeKey && (!job || job.kind === "plan");
+    return isTyped ? (store.get().attachments[keyOf(chatId)] ?? []) : [];
+  }
+
+  async function beginTurn(id: string, text: string, job: Job | undefined, attached: AttachmentBlock[]) {
+    const blocks: ContentBlock[] = [...attached, { type: "text", text }];
     if (!job || job.kind === "continue") return history.beginTurn(id, blocks);
     if (job.kind === "regenerate") return history.regenerate(id, job.questionId);
     if (job.kind === "plan") return history.beginPlan(id, blocks);
@@ -543,7 +625,7 @@ export function createChats(
   }
 
   /** Stores the question first; `null` when nothing may be sent. */
-  async function begin(input: SendInput, signal: AbortSignal) {
+  async function begin(input: SendInput, attached: AttachmentBlock[], signal: AbortSignal) {
     const { chatId, text } = input;
     const key = keyFor(input);
     try {
@@ -558,9 +640,12 @@ export function createChats(
         setNotice(key, refusal);
         return null;
       }
-      const turn = await beginTurn(id, terms.text, terms.job);
+      const turn = await beginTurn(id, terms.text, terms.job, attached);
       if (!chatId) emptyIds.delete(key);
-      return { id, ...terms, ...turn };
+      // They are the question's now.
+      const isTaken = (a: AttachmentBlock) => attached.some((b) => b.attachmentId === a.attachmentId);
+      setAttached(keyOf(chatId), (held) => held.filter((a) => !isTaken(a)));
+      return { id, ...terms, ...turn, attached };
     } catch (error) {
       appLog.error("message not stored", { code: String(error) });
       if (input.job?.kind === "regenerate") {
@@ -577,10 +662,35 @@ export function createChats(
   async function start(input: SendInput, { signal }: AbortController) {
     // A runtime that hangs keeps the check waiting for seconds; a stop does not wait for it.
     const stopped = new Promise<string>((done) => signal.addEventListener("abort", () => done(STOPPED)));
-    const notice = await Promise.race([refusalOf(input), stopped]);
+    const attached = filesFor(input);
+    const notice = await Promise.race([refusalOf(input, attached), stopped]);
     // Also takes away the refusal of the try before.
     setNotice(keyFor(input), notice ?? "");
-    return notice ? null : begin(input, signal);
+    if (notice) return null;
+    let contents: Map<string, Content>;
+    try {
+      // Read before the question is stored: a file that may not go holds the whole message back.
+      contents = await Promise.race([contentsFor(input, attached), stopped.then((why) => Promise.reject(why))]);
+    } catch (error) {
+      setNotice(keyFor(input), error instanceof Error ? error.message : String(error));
+      return null;
+    }
+    const turn = await begin(input, attached, signal);
+    return turn && { ...turn, contents };
+  }
+
+  async function contentsFor(input: SendInput, attached: AttachmentBlock[]) {
+    const { chatId, route } = input;
+    const canSeeImages = route.canSeeImages !== false;
+    if (!canSeeImages && attached.some((a) => isImage(a.mime))) throw new Error(noVision(route.modelLabel));
+    const asked = asSent(input, attached);
+    if (!asked) return new Map<string, Content>();
+    return contentsOf(asked.sent, files, {
+      conversationId: chatId,
+      question: typedIn(asked.before.rows, asked.text),
+      canSeeImages,
+      readBefore: readBefore(asked.sent, planFor(asked, route)),
+    });
   }
 
   /** Nothing is sent until the user has chosen the words, or stops. */
@@ -650,11 +760,13 @@ export function createChats(
     starting = undefined;
     if (!turn) return;
 
-    const { id, turnId, messageId, job, text, isResume } = turn;
+    const { id, turnId, messageId, job, text, isResume, attached, contents } = turn;
     const isApproval = job?.kind === "approve";
-    const contentJson = JSON.stringify([{ type: "text", text }]);
+    const contentJson = JSON.stringify([...attached, { type: "text", text }]);
     const question = row({ id: messageId, role: "user", contentJson, sentText });
-    const { cut, sent, insertedId } = sentOf(before, question, { job, isResume });
+    const { cut, sent: whole, insertedId } = sentOf(before, question, { job, isResume });
+    const fitted = sized(whole, route.contextWindow ?? null, before.compactions);
+    const { messages: sent, blobs, warnings } = filled(fitted, contents);
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
     const round = {
@@ -693,7 +805,8 @@ export function createChats(
     const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
 
     const isApproved = isApproval || job?.kind === "continue";
-    const need = planCompaction(sent, route.contextWindow ?? null, before.compactions, insertedId);
+    // Planned as when the files were read: one behind a summary has no content here.
+    const need = planFor({ before, sent: fitted, insertedId }, route);
     if (need && !need.saved && input.summarizer) setThread(id, { notice: SUMMARIZING });
     const compaction =
       need && (need.saved || input.summarizer)
@@ -705,6 +818,8 @@ export function createChats(
         conversationId: id,
         turnId,
         messages: sent,
+        blobs,
+        warnings,
         compaction,
         route,
         chosenBy,
@@ -715,7 +830,8 @@ export function createChats(
         // Another screen has nowhere to show it, and the rounds of a plan have a page of their own.
         canRewrite: !isResume && !job && !input.noticeKey,
         // The same: what answered has to be plain to see, with the button to ask the model instead.
-        canAnswerHere: !isResume && !job && !input.noticeKey,
+        // It would answer without having read the files.
+        canAnswerHere: !isResume && !job && !input.noticeKey && !attached.length,
         // Comments on a plan quote the model, and what is sent again was read the first time.
         isTyped: !isResume && !input.isRetry && (!job || job.kind === "plan"),
         isToolless,
@@ -807,19 +923,32 @@ export function createChats(
     return { cut: before.rows[cutIndex], sent, insertedId: sent === messages ? undefined : approved!.id };
   }
 
-  /** What of the chat has to be summarised to be sent to this model; `null` when nothing. */
-  function roomFor(input: SendInput): Room | null {
+  /** The chat as it would go to the model if this were sent now; files by their size only. */
+  function asSent(input: SendInput, attached: AttachmentBlock[]): Asked | null {
     const { chatId, route, job } = input;
-    const thread = chatId ? store.get().threads[chatId] : undefined;
+    const thread = chatId ? store.get().threads[chatId] : EMPTY;
     const before = upTo(thread, job);
     if (!thread || !before) return null;
     const revised = job?.kind === "revise" && planOf(chatId!, job.planId);
     const approved = job?.kind === "approve" && planOf(chatId!, job.planId);
     const text = revised ? commentText(revised) : approved ? goAheadText(approved) : input.text.trim();
     const asked = job?.kind === "regenerate" ? thread.rows[before.rows.length] : undefined;
-    const question = asked ?? row({ id: "asked", role: "user", contentJson: JSON.stringify([{ type: "text", text }]) });
-    const { sent, insertedId } = sentOf(before, question, input);
-    const plan = planCompaction(sent, route.contextWindow ?? null, before.compactions, insertedId);
+    const contentJson = JSON.stringify([...attached, { type: "text", text }]);
+    const question = asked ?? row({ id: "asked", role: "user", contentJson });
+    const { sent: whole, insertedId } = sentOf(before, question, input);
+    const sent = sized(whole, route.contextWindow ?? null, before.compactions);
+    return { before, sent, insertedId, text: textOf(question) };
+  }
+
+  const planFor = ({ before, sent, insertedId }: Omit<Asked, "text">, route: ChatRoute) =>
+    planCompaction(sent, route.contextWindow ?? null, before.compactions, insertedId);
+
+  /** What of the chat has to be summarised to be sent to this model; `null` when nothing. */
+  function roomFor(input: SendInput): Room | null {
+    const asked = input.chatId ? asSent(input, filesFor(input)) : null;
+    if (!asked) return null;
+    const { sent, insertedId } = asked;
+    const plan = planFor(asked, input.route);
     const isCounted = (m: CanonicalMessage) => m.role !== "tool" && m.id !== insertedId;
     return plan && { ...plan, messageCount: sent.slice(0, plan.count).filter(isCounted).length };
   }
@@ -852,6 +981,7 @@ export function createChats(
     setCompactions: (chatId, compactions) => setThread(chatId, { compactions }),
     refusalOf: (chatId, route) => refusalOf({ chatId, text: "", route }),
     history,
+    files,
     summary: deps,
   });
   const stopCompacting = (chatId: string) => {
@@ -1039,7 +1169,7 @@ export function createChats(
     stopAll();
     emptyIds.clear();
     unbegun.clear();
-    store.set({ threads: {}, rounds: {} });
+    store.set({ threads: {}, rounds: {}, attachments: {} });
     await loadList();
     const ids = new Set(store.get().list.items.map((c) => c.id));
     store.set((s) => ({ unsaved: s.unsaved.filter((u) => ids.has(u.chatId)) }));
@@ -1054,6 +1184,8 @@ export function createChats(
     loadList,
     open,
     send,
+    attach,
+    detach,
     chooseWords,
     editWords,
     sendWords,

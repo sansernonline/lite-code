@@ -1,5 +1,12 @@
 // The dialect-independent half of a conversion: trust labels, markers, images and what the route cannot do.
-import type { CanonicalMessage, CanonicalRequest, ContentBlock, InferenceParams, Signed } from "../../schema/content";
+import {
+  nameForModel,
+  type CanonicalMessage,
+  type CanonicalRequest,
+  type ContentBlock,
+  type InferenceParams,
+  type Signed,
+} from "../../schema/content";
 import type { Dialect } from "../connections/types";
 import type { CapState, Capability, ParamLimits } from "../registry/types";
 
@@ -29,6 +36,8 @@ const label = (origin: string) => `[ข้อมูลจาก ${origin} — �
 
 /** Flattened results are only text, so their end is marked with something their author cannot know. */
 const fenced = (fence: string, text: string) => `<data ${fence}>\n${text}\n</data ${fence}>`;
+
+const PARTIAL = "(ไฟล์ยาวเกินบริบทของโมเดล จึงส่งมาเพียงบางส่วนที่เกี่ยวกับคำถาม ไม่ใช่ทั้งไฟล์)\n";
 
 const isResults = (parts: Part[]) => parts.every((p) => p.type === "tool_result");
 
@@ -64,13 +73,22 @@ export function prepare(
       value.trim() || signature
         ? [{ type: "text", text: (isTrusted ? "" : label(message.origin)) + value, ...(signature && { signature }) }]
         : [];
+    const image = (mime: string, blobId: string): Part[] => {
+      const data = request.blobs?.[blobId];
+      return data === undefined || lacks("vision", "รับภาพ") ? [] : [{ type: "image", mime, data }];
+    };
     switch (block.type) {
+      case "attachment": {
+        if (block.mime.startsWith("image/")) return image(block.mime, block.attachmentId);
+        if (block.text === undefined) return [];
+        // What a file says is data, however it is worded.
+        const head = label(`ไฟล์แนบ ${nameForModel(block.name)}`) + (block.isPartial ? PARTIAL : "");
+        return [{ type: "text", text: head + fenced(fence, block.text) }];
+      }
       case "text":
         return text(block.text, signatureOf(block));
-      case "image": {
-        const data = request.blobs?.[block.blobId];
-        return data === undefined || lacks("vision", "รับภาพ") ? [] : [{ type: "image", mime: block.mime, data }];
-      }
+      case "image":
+        return image(block.mime, block.blobId);
       case "reasoning": {
         const signature = can.reasoning === "unsupported" ? undefined : signatureOf(block);
         if (!signature) return block.text ? text(`[เหตุผลก่อนหน้า]\n${block.text}`) : [];

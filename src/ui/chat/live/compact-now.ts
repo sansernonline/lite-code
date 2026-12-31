@@ -1,4 +1,5 @@
 /** "ย่อบริบทตอนนี้" and "คืนต้นฉบับ": the user's own summary of a chat, between two messages (FR-CTX-14). */
+import { contentsOf, filled, sized, type Attachments } from "../../../core/chat/attachments";
 import type { History, StoredMessage } from "../../../core/chat/history";
 import { summaryBy } from "../../../core/chat/summary";
 import type { ChatRoute } from "../../../core/chat/turn";
@@ -28,28 +29,31 @@ interface Deps {
   /** Why this model may not be sent this chat. */
   refusalOf: (chatId: string, route: ChatRoute) => Promise<string | null>;
   history: Pick<History, "compactions" | "saveUserCompaction" | "revertCompaction">;
+  files: Pick<Attachments, "content">;
   summary: Parameters<typeof summaryBy>[1];
 }
 
 export function createCompactNow(deps: Deps) {
-  const { threadOf, toCanonical, whileHeld, setCompactions, refusalOf, history, summary } = deps;
+  const { threadOf, toCanonical, whileHeld, setCompactions, refusalOf, history, files, summary } = deps;
   /** As it is sent: a summary that ends at a message left out there would never be used. */
-  const sentOf = ({ rows }: Held) => withoutResent(rows).map(toCanonical);
-  const planOf = (thread: Held) => planUserCompaction(sentOf(thread), thread.compactions);
+  const sentOf = ({ rows, compactions }: Held, contextWindow: number | null) =>
+    sized(withoutResent(rows).map(toCanonical), contextWindow, compactions);
+  const planOf = (thread: Held, contextWindow: number | null) =>
+    planUserCompaction(sentOf(thread, contextWindow), thread.compactions);
   const readAgain = async (chatId: string) => setCompactions(chatId, await history.compactions(chatId));
 
   return {
     /** What it would do; `null` when the chat is too short for it. */
-    preview(chatId: string) {
+    preview(chatId: string, contextWindow: number | null = null) {
       const thread = threadOf(chatId);
-      return thread?.load === "ready" ? planOf(thread) : null;
+      return thread?.load === "ready" ? planOf(thread, contextWindow) : null;
     },
 
     /** The summary the next message is sent with. */
-    inUse(chatId: string) {
+    inUse(chatId: string, contextWindow: number | null = null) {
       const thread = threadOf(chatId);
       if (!thread) return undefined;
-      const messages = sentOf(thread);
+      const messages = sentOf(thread, contextWindow);
       const countOf = (c: Compaction) => messages.findIndex((m) => m.id === c.throughMessageId) + 1;
       // The one that stands for the most, as `planCompaction` chooses.
       const last = thread.compactions
@@ -69,15 +73,19 @@ export function createCompactNow(deps: Deps) {
     /** The model of `route` writes the summary; `null` when it is kept, or the reason. */
     run: (chatId: string, route: ChatRoute) =>
       whileHeld(chatId, async (thread, signal) => {
-        const plan = planOf(thread);
+        const contextWindow = route.contextWindow ?? null;
+        const plan = planOf(thread, contextWindow);
         if (!plan) return NOT_COMPACTED;
         const refusal = await refusalOf(chatId, route);
         if (refusal || signal.aborted) return refusal ?? STOPPED;
-        const messages = sentOf(thread);
+        const messages = sentOf(thread, contextWindow);
         const { count, base, maxSummaryTokens: maxTokens, tokensBefore } = plan;
         const from = base ? messages.findIndex((m) => m.id === base.throughMessageId) + 1 : 0;
-        const covered = messages.slice(from, count);
+        const part = messages.slice(from, count);
         try {
+          const to = { conversationId: chatId, question: "", canSeeImages: false };
+          const contents = await contentsOf(part, files, to);
+          const { messages: covered } = filled(part, contents);
           const text = await summaryBy(
             { conversationId: chatId, route, messages: covered, before: base?.summary, maxTokens, signal },
             summary,

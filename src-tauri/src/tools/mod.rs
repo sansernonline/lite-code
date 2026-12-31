@@ -2,6 +2,7 @@
 //! come in through `tool_call`; only the user's `pending_decide` can approve one, and core then
 //! runs the arguments it stored itself. Commands and code run only through the gate, the sandbox
 //! and `proc::Runner`.
+mod attachments;
 pub mod command;
 mod decide;
 mod engine;

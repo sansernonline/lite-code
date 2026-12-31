@@ -1,15 +1,18 @@
 //! The web view's side of the tools. `tool_call` carries what the model asked; `pending_decide`
 //! and the settings commands carry the user's own clicks.
+use super::attachments::{Attached, Sent, Wanted};
 use super::engine::{Answer, ApprovalPolicy, Call, Host, Outcome, Scope};
 use super::events;
 use super::grants::{CreateGrant, UpdateGrant};
 use super::messages;
 use super::state::{Pending, Toolbox};
 use crate::fs::{Grant, GrantExpiry, GrantLevel, GrantView};
+use crate::keychain::app_secret_store;
 use crate::policy::command::PolicyState;
 use crate::policy::ActorType;
 use crate::policy::{tidy, CautionLevel, PolicyConfig, Rule, RuleError};
 use crate::proc::Runner;
+use crate::providers::{run_here, ModelRef, Providers};
 use crate::store::{AuditEntry, Store};
 use crate::{dialog, file_dialog};
 use serde::{Deserialize, Serialize};
@@ -181,6 +184,64 @@ pub async fn grant_list(
     work(app, move |tools, host, _| {
         let chat = conversation_id.as_deref();
         tools.grant_list(host, workspace_id.as_deref(), chat)
+    })
+    .await
+}
+
+/// The file is chosen in a box core opens; there is no argument for a path. `None`: cancelled.
+#[tauri::command]
+pub async fn attachment_add(
+    conversation_id: Option<String>,
+    takes_images: bool,
+    app: AppHandle,
+) -> Result<Option<Attached>, String> {
+    work(app, move |tools, host, app| {
+        let Some(path) = file_dialog::pick_attachment(crate::data::window_of(app))? else {
+            return Ok(None);
+        };
+        tools
+            .attach(host, conversation_id.as_deref(), &path, takes_images)
+            .map(Some)
+    })
+    .await
+}
+
+/// Only one that was not sent yet.
+#[tauri::command]
+pub async fn attachment_remove(attachment_id: String, app: AppHandle) -> Result<(), String> {
+    work(app, move |_, host, _| {
+        host.db()
+            .remove_attachment(&attachment_id)
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// The name of the file that keeps this chat, with the files waiting to go, away from one of `models`.
+#[tauri::command]
+pub async fn attachment_held_back(
+    conversation_id: Option<String>,
+    attachment_ids: Vec<String>,
+    models: Vec<ModelRef>,
+    app: AppHandle,
+) -> Result<Option<String>, String> {
+    work(app, move |tools, host, app| {
+        let chat = conversation_id.as_deref();
+        let found = tools.local_only_file(&host.db(), chat, &attachment_ids);
+        let Some(name) = found.map_err(|e| e.to_string())? else {
+            return Ok(None);
+        };
+        let (providers, secrets) = (app.state::<Providers>(), app_secret_store());
+        let asked = run_here(host.store, &secrets, &providers, &models);
+        Ok((!tauri::async_runtime::block_on(asked)).then_some(name))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn attachment_content(wanted: Wanted, app: AppHandle) -> Result<Sent, String> {
+    work(app, move |tools, host, _| {
+        tools.attachment_content(host, &wanted)
     })
     .await
 }

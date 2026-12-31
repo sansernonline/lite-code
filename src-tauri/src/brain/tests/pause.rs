@@ -37,6 +37,8 @@ impl Slow {
     fn paused_with(name: &str, fake: Fake) -> Self {
         let slow = Self::new(name, fake);
         assert_eq!([(); 3].map(|_| slow.reason()), ["timeout"; 3]);
+        // On a busy machine the server notes a request after its caller gave up on it.
+        std::thread::sleep(Duration::from_millis(WAIT_MS * 2));
         slow
     }
 

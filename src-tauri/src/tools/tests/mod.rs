@@ -18,6 +18,7 @@ use std::sync::Mutex;
 mod advice;
 mod allowance;
 mod approval;
+mod attachments;
 mod command_line;
 mod grants;
 mod network;

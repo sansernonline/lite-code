@@ -103,3 +103,20 @@ describe("FR-EXEC-16_a_stop_before_the_model_was_asked", () => {
     expect(withoutResent([question("q1", "หนึ่ง"), question("q2", "หนึ่ง")])).toHaveLength(2);
   });
 });
+
+describe("FR-CTX-09_a_question_typed_again_after_a_stop_before_sending", () => {
+  const block = { type: "attachment", attachmentId: "f", name: "a.txt", mime: "text/plain", tokens: 1 };
+  const words = { type: "text", text: "q" };
+  const question = (id: string, blocks: object[]) =>
+    answer({ id, role: "user", origin: "user", contentJson: JSON.stringify(blocks) });
+  const unsent = answer({ turnStatus: "cancelled", errorCode: null, contentJson: "[]" });
+  const idsOf = (rows: StoredMessage[]) => withoutResent(rows).map((m) => m.id);
+
+  it("keeps_the_first_question_when_its_file_is_not_with_the_second", () => {
+    expect(idsOf([question("q1", [block, words]), unsent, question("q2", [words])])).toEqual(["q1", "a", "q2"]);
+  });
+
+  it("is_there_once_when_the_file_came_along", () => {
+    expect(idsOf([question("q1", [block, words]), unsent, question("q2", [block, words])])).toEqual(["q2"]);
+  });
+});
