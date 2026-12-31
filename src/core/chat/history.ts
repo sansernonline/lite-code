@@ -56,6 +56,8 @@ export interface StoredMessage {
   isRestored?: boolean;
   /** Of a question that went without some of the turns before it (FR-CTX-18). */
   hasCut?: boolean;
+  /** Of a question that went without the turn closest to it, for lack of room; the name is masked. */
+  closestCut?: { itemRef: string; name: string } | null;
 }
 
 export interface BrainAnswer {

@@ -102,3 +102,23 @@ test("FR-CTX-18_TC-CTX-048_one_that_would_not_fit_stays_out_and_says_what_to_do"
   await expect(panel(page).getByText(before!, { exact: true })).toBeVisible();
   expect(await asked(page, "context_item_restore")).toHaveLength(2);
 });
+
+test("FR-CTX-18_the_closest_turn_that_had_no_room_is_named_in_the_chat_at_1024", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 900 });
+  const script = ["one", "two", "three", "four", "five", "six"].map((text) => ({ pieces: [`answer ${text}`] }));
+  await toolCore(page, { hasTraces: true, models: ["big"], windows: { big: 200_000 }, script });
+  await ask(page, "สวัสดีครับ", "answer one");
+  const document = "เอกสารที่ส่งให้ทีม สรุปขั้นตอนไว้หน่อย ".repeat(600);
+  await ask(page, `ช่วยอ่านเอกสารนี้ครับ\n${document}`, "answer two");
+  await ask(page, "ปรับเมนู", "answer three");
+  await ask(page, "เปลี่ยนสีปุ่ม", "answer four");
+  await ask(page, "ขอตัวอย่าง", "answer five");
+
+  await ask(page, "สรุปเอกสารที่ส่งให้หน่อยครับ", "answer six");
+
+  const note = thread(page).getByText(/^ไม่ได้ส่ง “ช่วยอ่านเอกสารนี้ครับ .*…” .*“ดึงกลับ”/);
+  await expect(note).toBeVisible();
+  await note.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "../_to_delete/2026-12-31-row20d/closest-1024.png" });
+  expect(await thread(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});

@@ -212,6 +212,25 @@ describe("FR-CTX-18_what_was_left_out_can_be_brought_back", () => {
     expect(size()).toBeLessThanOrEqual(before);
   });
 
+  it("names the closest turn that had no room, also after a restart, and not for ordinary cuts", async () => {
+    const { fake, chats, route, thread, send } = setup();
+    const lines = () => threadView(thread().rows, null).flatMap((m) => (m.kind === "switch" ? [m.text] : []));
+    fake.provider.script = [{ pieces: ["hi"] }];
+    await send("hello");
+    await send(`อ่านเอกสารนี้\n${"เอกสารที่ส่งให้ทีม สรุปขั้นตอนไว้หน่อย ".repeat(600)}`);
+    for (const text of ["one", "two", "three"]) await send(text);
+
+    await send("สรุปเอกสารที่ส่งให้หน่อยครับ");
+    expect(lines()).toEqual([expect.stringMatching(/^ไม่ได้ส่ง “อ่านเอกสารนี้ .*ดึงกลับ/)]);
+    const shown = lines();
+
+    await chats.reload();
+    await chats.open("chat-1");
+    expect(lines()).toEqual(shown);
+    await chats.send({ chatId: "chat-1", text: "xyz", route }, () => {});
+    expect(lines()).toEqual([]);
+  });
+
   it("takes no turn back while a message is being prepared, and a cleared chat stays cleared", async () => {
     const { fake, chats, send, items, thread } = await longChat();
     await send("why so");

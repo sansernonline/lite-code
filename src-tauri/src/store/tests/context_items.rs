@@ -1,4 +1,5 @@
-use super::super::{ContextItem, NewCompaction, TraceInput};
+use super::super::working_context::CLOSEST_NO_ROOM;
+use super::super::{ContextItem, ContextPart, NewCompaction, TraceInput};
 use super::*;
 use serde_json::json;
 
@@ -177,32 +178,85 @@ fn fr_ctx_18_a_summary_knows_what_it_was_made_without_before_the_items_are_kept(
     assert_eq!(kept[0].without, [s.first.message_id]);
 }
 
+fn save_trace(store: &Store, turn: &TurnStarted, destination: Option<&str>, has_context: bool) {
+    let context = ContextPart {
+        category: "history".into(),
+        tokens: 210,
+        item_count: 2,
+    };
+    let trace = TraceInput {
+        routing_rule: "r".into(),
+        destinations: destination.map(Into::into).into_iter().collect(),
+        context: has_context.then_some(context).into_iter().collect(),
+        masking: vec![],
+        status: "cancelled".into(),
+        error_code: None,
+    };
+    store.save_turn_trace(&turn.turn_id, &trace).unwrap();
+}
+
+fn assert_whole_list(s: &Sent) {
+    let lists = s.store.context_lists(&s.last.turn_id).unwrap();
+    assert_eq!((lists.sent.len(), lists.dropped.len()), (2, 1));
+}
+
 #[test]
 fn fr_ctx_18_a_turn_that_never_left_takes_no_list_from_the_one_that_went() {
     let s = sent("items-refused-send");
-    let trace = |destinations: Vec<String>, status: &str| TraceInput {
-        routing_rule: "r".into(),
-        destinations,
-        context: vec![],
-        masking: vec![],
-        status: status.into(),
-        error_code: None,
-    };
     end(&s.store, &s.last);
-    let went = trace(vec!["host".into()], "done");
-    s.store.save_turn_trace(&s.last.turn_id, &went).unwrap();
+    save_trace(&s.store, &s.last, Some("host"), true);
     let refused = ask_leaving_the_rest(&s.store, &s.chat);
-    s.store
-        .save_turn_trace(&refused.turn_id, &trace(vec![], "error"))
-        .unwrap();
+    save_trace(&s.store, &refused, None, true);
 
     let next = ask_leaving_the_rest(&s.store, &s.chat);
-    s.store
-        .save_turn_trace(&next.turn_id, &trace(vec![], "cancelled"))
-        .unwrap();
+    save_trace(&s.store, &next, None, true);
 
-    let lists = s.store.context_lists(&s.last.turn_id).unwrap();
-    assert_eq!((lists.sent.len(), lists.dropped.len()), (2, 1));
+    assert_whole_list(&s);
+}
+
+#[test]
+fn fr_ctx_18_a_turn_stopped_while_it_was_summed_up_takes_no_list_from_the_one_that_went() {
+    let s = sent("items-stopped-summary");
+    end(&s.store, &s.last);
+    save_trace(&s.store, &s.last, Some("host"), true);
+    let stopped = s.store.start_turn(&s.chat, &text("สี่")).unwrap();
+    save_trace(&s.store, &stopped, Some("host"), true);
+
+    ask_leaving_the_rest(&s.store, &s.chat);
+
+    assert_whole_list(&s);
+}
+
+#[test]
+fn fr_ctx_18_a_turn_stopped_right_after_its_summary_takes_no_list_from_the_one_that_went() {
+    let s = sent("items-stopped-later");
+    end(&s.store, &s.last);
+    save_trace(&s.store, &s.last, Some("host"), true);
+    let stopped = ask_leaving_the_rest(&s.store, &s.chat);
+    save_trace(&s.store, &stopped, Some("host"), false);
+
+    ask_leaving_the_rest(&s.store, &s.chat);
+
+    assert_whole_list(&s);
+}
+
+#[test]
+fn fr_ctx_18_a_question_names_the_closest_turn_that_had_no_room_without_its_secret() {
+    let s = sent("items-closest");
+    let closest = |reason: &str| {
+        let items = vec![item(&s.first.message_id, 9_000, Some(reason))];
+        s.store.save_context_items(&s.last.turn_id, items).unwrap();
+        let messages = s.store.chat_messages(&s.chat).unwrap();
+        let question = messages.into_iter().find(|m| m.id == s.last.message_id);
+        question.unwrap().closest_cut
+    };
+
+    assert_eq!(closest(REASON), None);
+    let cut = closest(CLOSEST_NO_ROOM).unwrap();
+
+    assert_eq!(cut.item_ref, s.first.message_id);
+    assert!(cut.name.starts_with("ฐานข้อมูลใช้"));
+    assert!(!cut.name.contains("placeholder"));
 }
 
 fn rows(store: &Store) -> i64 {

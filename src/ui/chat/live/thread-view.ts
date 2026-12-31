@@ -224,6 +224,14 @@ const summarized = (count: number) => `สรุปย่อข้อควา�
 /** With turns left out, those it stands for are not simply the oldest. */
 const SUMMARIZED_SOME = "สรุปย่อข้อความเก่าแล้ว · ฉบับเต็มอยู่ในประวัติ";
 
+const MAX_NAME_CHARS = 40;
+function closestCutText({ closestCut }: StoredMessage, rows: readonly StoredMessage[]) {
+  if (!closestCut || rows.some((m) => m.id === closestCut.itemRef && m.isRestored)) return false;
+  const letters = [...closestCut.name.replace(/\s+/g, " ").trim()];
+  const name = letters.slice(0, MAX_NAME_CHARS).join("") + (letters.length > MAX_NAME_CHARS ? "…" : "");
+  return `ไม่ได้ส่ง “${name || "ข้อความที่ไม่มีชื่อ"}” ที่ตรงกับคำถามที่สุด เพราะรวมกับรายการที่ส่งแล้วเกินที่ใส่ได้ · กด “ดึงกลับ” ได้ที่ “รายการที่ส่ง / ที่ตัดออก” ในแผงภาพรวม`;
+}
+
 const authorOf = (turn: readonly StoredMessage[]) => turn.find((m) => m.modelLabel)?.modelLabel ?? null;
 const isFinished = (turn: readonly StoredMessage[]) => turn.some((m) => m.turnStatus === "done");
 
@@ -237,35 +245,34 @@ export const lastAuthor = (rows: readonly StoredMessage[]) =>
 /**
  * With a line before each question that another model than the one before answered (FR-MDL-06), or
  * that was sent with a new summary or again without one (FR-CTX-03, 04). Only the latest one points to the list
- * of what was left out, which shows that one's.
+ * of what was left out, which shows that one's, and names the closest turn that had no room (FR-CTX-18).
  */
 function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessage[][]) {
   let author: string | null = null;
   let before: StoredMessage["compaction"];
+  let switchBefore: string | false = false;
   const latest = turns.map(([first]) => first.role).lastIndexOf("user");
   return shown.reduce<ChatMessage[]>((all, message, i) => {
     const label = authorOf(turns[i]);
     if (message.kind === "ai" && !message.brainAnswer) {
       const at = shown[i - 1]?.kind === "me" ? all.length - 1 : all.length;
       const isReceived = isFinished(turns[i]);
-      const { compaction: summary, hasCut } = turns[i - 1]?.[0] ?? {};
+      const question = turns[i - 1]?.[0];
+      const { compaction: summary, hasCut } = question ?? {};
       const isSwitched = !!author && !!label && author !== label;
+      const switchText = isSwitched && switched(author!, label!);
+      // A model that keeps failing is not a new switch each time.
+      const isNewSwitch = !!switchText && switchText !== switchBefore;
       const sent = summary
-        ? (isSwitched || summary.id !== before?.id) && (hasCut ? SUMMARIZED_SOME : summarized(summary.messageCount))
+        ? (isNewSwitch || summary.id !== before?.id) && (hasCut ? SUMMARIZED_SOME : summarized(summary.messageCount))
         : isReceived && (before ? (hasCut ? PICKED_AGAIN : WHOLE_AGAIN) : isSwitched && (hasCut ? PICKED : WHOLE));
-      if (isSwitched || sent)
-        all.splice(
-          at,
-          0,
-          line(
-            message.id,
-            isSwitched && switched(author!, label!),
-            sent,
-            !!sent && !!hasCut && i - 1 === latest && SEE_CUT,
-          ),
-        );
+      const isLatest = !!question && i - 1 === latest;
+      const closest = isLatest && isReceived && closestCutText(question, turns.flat());
+      const seeCut = closest || (!!sent && !!hasCut && isLatest && SEE_CUT);
+      if (isNewSwitch || sent || seeCut) all.splice(at, 0, line(message.id, isNewSwitch && switchText, sent, seeCut));
       if (isReceived) author = label;
       before = summary;
+      switchBefore = switchText;
     }
     return [...all, message];
   }, []);

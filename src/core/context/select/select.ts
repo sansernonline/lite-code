@@ -25,6 +25,8 @@ export interface DroppedTurn {
 
 const NOTHING_SHARED = "ไม่มีเนื้อหาตรงกับคำถาม";
 const NO_ROOM = "ใส่ไม่พอ: รวมกับรายการที่ส่งแล้วเกิน 12,000 โทเค็น";
+/** The core looks for these words to name the turn in the chat (`store/working_context.rs`). */
+export const CLOSEST_NO_ROOM = `ตรงกับคำถามที่สุด แต่${NO_ROOM}`;
 export const NOT_IN_SUMMARY = "ไม่ได้อยู่ในบทสรุปที่ส่งแทนข้อความเก่า";
 
 const isQuestion = ({ role }: CanonicalMessage) => role === "user";
@@ -112,12 +114,14 @@ export function dropTurns(older: readonly Turn[], { question, budget, keep, hasF
   const scoreOf = (turn: Turn) => byTurn.get(turn)!.score;
   // Of equals the newer goes first.
   const ranked = [...optional].reverse().sort((a, b) => scoreOf(b) - scoreOf(a));
+  /** Not when one that is sent matches better, or as well. */
+  const isClosest = (turn: Turn) => older.every((other) => other === turn || scoreOf(other) < scoreOf(turn));
   const reasons = new Map<Turn, string>();
   for (const turn of ranked) {
     // The one the question is about goes also above the budget; the window is checked after this.
     const canExceed = turn === ranked[0] && byTurn.get(turn)!.isAbout;
     if (scoreOf(turn) === 0) reasons.set(turn, NOTHING_SHARED);
-    else if (turn.tokens > left && !canExceed) reasons.set(turn, NO_ROOM);
+    else if (turn.tokens > left && !canExceed) reasons.set(turn, isClosest(turn) ? CLOSEST_NO_ROOM : NO_ROOM);
     else left -= turn.tokens;
   }
   return older

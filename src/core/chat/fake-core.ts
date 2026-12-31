@@ -6,6 +6,7 @@ import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome }
 import type { Compaction } from "../context/compaction/plan";
 import type { MemoryItem, TurnMemory } from "../memory/memory";
 import type { ContextItem } from "../schema/context-item";
+import { CLOSEST_NO_ROOM } from "../context/select/select";
 import { textOf, type PlanDoc, type StoredMessage } from "./history";
 
 export interface FakeProvider {
@@ -253,6 +254,14 @@ export function fakeCore() {
   const contextItems: Record<string, (ContextItem & { isRestored?: boolean })[]> = {};
   const itemsOfChat = (chat: string) =>
     Object.keys(contextItems).flatMap((id) => (turns[id].conversationId === chat ? contextItems[id] : []));
+  const nameOf = (id: string | null, rows: StoredMessage[]) => {
+    const question = rows.find((m) => m.id === id);
+    return question ? textOf(question).slice(0, 80) : "";
+  };
+  function closestCutOf(items: ContextItem[] = [], rows: StoredMessage[]) {
+    const refId = items.find((i) => i.exclusionReason === CLOSEST_NO_ROOM)?.refId;
+    return refId ? { closestCut: { itemRef: refId, name: nameOf(refId, rows) } } : {};
+  }
   /** As the core: the questions the chat goes through, and the branches of each. */
   function pathOf(chat: string) {
     const all = messages[chat] ?? [];
@@ -487,6 +496,7 @@ export function fakeCore() {
         ...m,
         ...(restored.includes(m.id) && { isRestored: true }),
         ...(contextItems[m.id.slice(2)]?.some((i) => !i.included) && { hasCut: true }),
+        ...closestCutOf(contextItems[m.id.slice(2)], rows),
       }));
     },
     context_items_save: ({ turnId, items }) => {
@@ -496,8 +506,7 @@ export function fakeCore() {
     context_items_get: ({ turnId }) => {
       const all = messages[turns[turnId].conversationId];
       const shown = (contextItems[turnId] ?? []).map((i) => {
-        const question = all.find((m) => m.id === i.refId);
-        const name = question ? textOf(question).slice(0, 80) : "";
+        const name = nameOf(i.refId, all);
         const { refId: itemRef, itemType, tokens, exclusionReason: reason, isRestored = false } = i;
         return { included: i.included, item: { itemRef, itemType, name, tokens, reason, isRestored } };
       });

@@ -85,7 +85,34 @@ describe("FR-CTX-01_only_a_model_that_finished_an_answer_is_the_last_author", ()
     const rows = [...turn("1", "A"), row("user", "2"), failed(), ...turn("3", "B")];
 
     expect(lastAuthor(rows.slice(0, 4))).toBe("A");
-    expect(shape(threadView(rows, null)).at(-3)).toBe(TO_B + ALL_SENT);
+    expect(shape(threadView(rows, null)).at(-3)).toBe("ส่งบทสนทนาเดิมต่อครบ");
+  });
+
+  it("says the same switch once while the new model keeps failing", () => {
+    const rows = [...turn("1", "A"), row("user", "2"), failed(), row("user", "3"), failed(), ...turn("4", "B")];
+
+    expect(shape(threadView(rows, null))).toEqual([
+      ...["คุณ", "A", TO_B, "คุณ", "B", "คุณ", "B"],
+      ...["ส่งบทสนทนาเดิมต่อครบ", "คุณ", "B"],
+    ]);
+  });
+
+  it("says it once also with a saved summary, which stays the same", () => {
+    const asked = (text: string) => ({ ...row("user", text), compaction: { id: "S", messageCount: 2 } });
+    const rows = [
+      ...turn("1", "A"),
+      asked("2"),
+      failed(),
+      asked("3"),
+      failed(),
+      asked("4"),
+      row("assistant", "ตอบ", "B"),
+    ];
+
+    expect(shape(threadView(rows, null))).toEqual([
+      ...["คุณ", "A", `${TO_B} · สรุปย่อข้อความเก่าสุด 2 ข้อความ · ฉบับเต็มอยู่ในประวัติ`],
+      ...["คุณ", "B", "คุณ", "B", "คุณ", "B"],
+    ]);
   });
 
   it("goes back to the model before it without a line", () => {
@@ -93,5 +120,29 @@ describe("FR-CTX-01_only_a_model_that_finished_an_answer_is_the_last_author", ()
 
     expect(withSwitchTo(view, "A")).toBe(view);
     expect(withSwitchTo(view, "B")).toBe(view);
+  });
+});
+
+describe("FR-CTX-18_the_turn_closest_to_the_question_is_named_when_it_had_no_room", () => {
+  const LONG_NAME = `ช่วยอ่านเอกสารนี้ครับ\n# RUNBOOK ${"ก".repeat(60)}`;
+  const chat = (name = LONG_NAME) => {
+    const old = turn("เอกสาร", "A");
+    const question = { ...row("user", "สรุปให้หน่อย"), hasCut: true, closestCut: { itemRef: old[0].id, name } };
+    return [...old, question, row("assistant", "ตอบ", "A")];
+  };
+  const lines = (rows: StoredMessage[]) => threadView(rows, null).flatMap((m) => (m.kind === "switch" ? [m.text] : []));
+
+  it("names it on one short line and says where to bring it back", () => {
+    expect(lines(chat())).toEqual([
+      `ไม่ได้ส่ง “ช่วยอ่านเอกสารนี้ครับ # RUNBOOK ${"ก".repeat(8)}…” ที่ตรงกับคำถามที่สุด เพราะรวมกับรายการที่ส่งแล้วเกินที่ใส่ได้ · กด “ดึงกลับ” ได้ที่ “รายการที่ส่ง / ที่ตัดออก” ในแผงภาพรวม`,
+    ]);
+    expect(lines(chat(""))[0]).toContain("“ข้อความที่ไม่มีชื่อ”");
+  });
+
+  it("says nothing of it once it is brought back or another question was asked", () => {
+    const [first, ...rest] = chat();
+
+    expect(lines([{ ...first, isRestored: true }, ...rest])).toEqual([]);
+    expect(lines([first, ...rest, ...turn("ต่อ", "A")])).toEqual([]);
   });
 });

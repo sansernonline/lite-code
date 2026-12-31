@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { withSummary, type Compaction } from "../context/compaction/plan";
 import type { CanonicalMessage } from "../schema/content";
+import { CLOSEST_NO_ROOM } from "../context/select/select";
 import { assemble } from "./assemble";
 
 const words = [
@@ -102,12 +104,26 @@ describe("FR-CTX-17_a_long_turn_does_not_win_by_its_length", () => {
     expect(dropped.map((t) => [t.id, t.reason])).toEqual([["log", NO_ROOM]]);
   });
 
+  it("does not call the log the closest when a turn that was sent matches the question better", () => {
+    const { messages, dropped } = put(withLog(log, "what does topic x print"), 200_000);
+
+    expect(questions(messages)).toContain("x");
+    expect(dropped.find((t) => t.id === "log")?.reason).toBe(NO_ROOM);
+  });
+
+  it("gives the closest turn left out the reason the core looks for", () => {
+    const rust = readFileSync(new URL("../../../src-tauri/src/store/working_context.rs", import.meta.url), "utf8");
+
+    expect(rust).toContain(`"${CLOSEST_NO_ROOM}"`);
+  });
+
   it.each([
     ["thanks, please continue", log],
     ["ขอบคุณครับ ทำต่อได้เลย", thaiLog],
   ])("does not send the log for small talk: %s", (question, line) => {
-    const { messages } = put(withLog(line, question), 200_000);
+    const { messages, dropped } = put(withLog(line, question), 200_000);
 
     expect(questions(messages)).not.toContain("log");
+    expect(dropped.find((t) => t.id === "log")?.reason).toBe(CLOSEST_NO_ROOM);
   });
 });

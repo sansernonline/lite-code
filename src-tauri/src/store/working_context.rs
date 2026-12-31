@@ -4,9 +4,12 @@ use super::{Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, Row};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 const MAX_NAME_CHARS: usize = 80;
+/// The reason `select.ts` gives for the closest turn; a test there compares the two.
+pub(super) const CLOSEST_NO_ROOM: &str =
+    "ตรงกับคำถามที่สุด แต่ใส่ไม่พอ: รวมกับรายการที่ส่งแล้วเกิน 12,000 โทเค็น";
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -33,6 +36,15 @@ pub struct ContextEntry {
     pub is_restored: bool,
 }
 
+/// The turn closest to a question that did not fit beside the rest of what went with it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosestCut {
+    pub item_ref: String,
+    /// As in `ContextEntry`.
+    pub name: String,
+}
+
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct ContextLists {
     pub sent: Vec<ContextEntry>,
@@ -52,15 +64,19 @@ pub struct RestoredContext {
     pub ledger: Vec<LedgerSum>,
 }
 
-fn read_entry(r: &Row) -> rusqlite::Result<(bool, ContextEntry)> {
+fn short_name(question: &str) -> String {
     // Masked before it is cut: half a secret would not be recognised.
-    let name = redact(&r.get::<_, String>(6)?);
+    let masked = redact(question);
+    masked.trim().chars().take(MAX_NAME_CHARS).collect()
+}
+
+fn read_entry(r: &Row) -> rusqlite::Result<(bool, ContextEntry)> {
     let entry = ContextEntry {
         item_ref: r.get(1)?,
         item_type: r.get(2)?,
         category: r.get(3)?,
         tokens: r.get(4)?,
-        name: name.trim().chars().take(MAX_NAME_CHARS).collect(),
+        name: short_name(&r.get::<_, String>(6)?),
         reason: r.get(5)?,
         is_restored: r.get(7)?,
     };
@@ -125,12 +141,15 @@ impl Store {
 
     /// Whole lists of every turn would grow with the square of the chat. Of the older turns this leaves what
     /// was brought back, one row that says something was left out, and the whole list of the newest one that
-    /// went, which the web view shows when the latest is refused.
+    /// went, which the web view shows (`latestSent`) when the latest is refused. One whose summary alone left
+    /// has no ledger.
     fn thin_out_older_items(&self, chat: &str, latest_turn: &str) -> Result<()> {
         self.conn.execute(
             "WITH older (id) AS (SELECT id FROM turns WHERE conversation_id = ?1 AND id <> ?2), \
              went (id) AS (SELECT id FROM turns WHERE id IN (SELECT id FROM older) \
-                           AND destination_summary IS NOT NULL AND error_code IS NOT 'compaction_failed' \
+                           AND destination_summary IS NOT NULL \
+                           AND id IN (SELECT turn_id FROM context_items WHERE included = 1) \
+                           AND id IN (SELECT turn_id FROM context_ledger_entries) \
                            ORDER BY started_at DESC, rowid DESC LIMIT 1) \
              DELETE FROM context_items WHERE turn_id IN (SELECT id FROM older) AND user_restored = 0 \
              AND turn_id NOT IN (SELECT id FROM went) \
@@ -204,6 +223,28 @@ impl Store {
                SELECT 1 FROM context_items i WHERE i.turn_id = t.id AND i.included = 0)",
         )?;
         let rows = stmt.query_map([conversation_id], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// By question, the turn closest to it that had no room.
+    pub(super) fn closest_cuts(
+        &self,
+        conversation_id: &str,
+    ) -> Result<HashMap<String, ClosestCut>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT t.user_message_id, i.ref_id, \
+             coalesce((SELECT b.value ->> 'text' FROM json_each(m.content_json) b \
+                       WHERE b.value ->> 'type' = 'text' LIMIT 1), '') \
+             FROM context_items i JOIN turns t ON t.id = i.turn_id JOIN messages m ON m.id = i.ref_id \
+             WHERE t.conversation_id = ?1 AND i.included = 0 AND i.exclusion_reason = ?2",
+        )?;
+        let rows = stmt.query_map([conversation_id, CLOSEST_NO_ROOM], |r| {
+            let cut = ClosestCut {
+                item_ref: r.get(1)?,
+                name: short_name(&r.get::<_, String>(2)?),
+            };
+            Ok((r.get(0)?, cut))
+        })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 

@@ -46,7 +46,7 @@ pub use plans::{PlanComment, PlanDoc};
 pub use raw_log::{Message, NewMessage};
 pub use trace::{ContextPart, MaskCount, TraceInput, TurnTrace};
 pub use usage::{ModelCost, NewUsage, UsageRow};
-pub use working_context::{ContextItem, ContextLists, RestoredContext};
+pub use working_context::{ClosestCut, ContextItem, ContextLists, RestoredContext};
 
 use crate::keychain::{Secret, SecretStore};
 use rusqlite::Connection;

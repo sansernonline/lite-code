@@ -4,6 +4,7 @@ use super::brain::BrainAnswer;
 use super::branches::{Branch, BRANCHES};
 use super::compactions::TurnCompaction;
 use super::raw_log::new_id;
+use super::working_context::ClosestCut;
 use super::{now_ms, NewMessage, Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, Connection, OptionalExtension, Row};
@@ -70,6 +71,8 @@ pub struct ChatMessage {
     pub is_restored: bool,
     /// Of a question that went without some of the turns before it.
     pub has_cut: bool,
+    /// Of a question that went without the turn closest to it.
+    pub closest_cut: Option<ClosestCut>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -329,6 +332,7 @@ fn read_message(r: &Row) -> rusqlite::Result<(ChatMessage, Option<String>)> {
         brain_answer: None,
         is_restored: false,
         has_cut: false,
+        closest_cut: None,
     };
     Ok((message, r.get(7)?))
 }
@@ -541,8 +545,10 @@ impl Store {
         let mut answered = self.brain_answers(conversation_id)?;
         let restored = self.restored_refs(conversation_id)?;
         let with_cuts = self.questions_with_cuts(conversation_id)?;
+        let mut closest = self.closest_cuts(conversation_id)?;
         let mut question = String::new();
         for message in &mut messages {
+            message.closest_cut = closest.remove(&message.id);
             message.is_restored = restored.contains(&message.id);
             message.has_cut = with_cuts.contains(&message.id);
             message.branch = branches.remove(&message.id);
