@@ -101,6 +101,23 @@ describe("FR-OBS-06_a_trace_records_only_what_happened", () => {
     expect(saved[0][1]).toMatchObject({ status: "cancelled", destinations: [] });
   });
 
+  it("FR-CTX-02_holds_no_context_when_only_the_request_for_the_summary_left", async () => {
+    const stop = new AbortController();
+    const summing = plan(async (onSend) => {
+      onSend("the one that sums up");
+      stop.abort();
+      return request;
+    });
+    const { saved } = await run({ ...summing, signal: stop.signal }, answered);
+    expect(saved[0][1]).toMatchObject({ destinations: ["the one that sums up"], context: [] });
+
+    const refused = await run(
+      plan(async (onSend) => (onSend("the one that sums up"), request)),
+      chat(AbortSignal.abort()),
+    );
+    expect(refused.saved[0][1].context).toEqual([]);
+  });
+
   const chat = (signal?: AbortSignal) => (req: CanonicalRequest, onSend: () => void) =>
     streamChat({ connection: { dialect: "openai_compat" } as ChatTarget["connection"], model: "m" }, req, {
       client: async () => Promise.reject(new Error("down")),

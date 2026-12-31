@@ -97,6 +97,7 @@ pub fn params_save(
 pub async fn provider_request(
     request: Request,
     turn_id: Option<String>,
+    conversation_id: Option<String>,
     place: Option<Place>,
     on_event: Channel<InvokeResponseBody>,
     app: tauri::AppHandle,
@@ -106,6 +107,7 @@ pub async fn provider_request(
     let secrets = app_secret_store();
     let origin = Origin {
         turn_id: turn_id.as_deref(),
+        conversation_id: conversation_id.as_deref(),
         place,
     };
     relay_allowed(&store, &secrets, &providers, &request, &origin, |message| {

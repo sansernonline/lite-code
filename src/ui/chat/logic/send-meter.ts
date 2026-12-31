@@ -1,3 +1,5 @@
+import { CONTEXT_MAY_BE_OFF } from "../../../core/context/ledger/ledger";
+
 export type MeterModel = { name: string; contextTokens: number; inputUsdMicrosPerM: number };
 type Ledger = { sentTokens: number; entriesTotal: number };
 type MeterInput = {
@@ -8,8 +10,6 @@ type MeterInput = {
   warn?: (message: string) => void;
 };
 
-export const CONTEXT_MAY_BE_OFF =
-  "ตัวเลขบริบทอาจคลาดเคลื่อน — ระบบจะใช้ตัวนับของผู้ให้บริการเมื่อมี และทำเครื่องหมายว่าเป็นค่าประมาณ";
 const CHARS_PER_TOKEN = 4;
 
 // Rough count before send; the provider's own counter replaces it once it reports.
@@ -19,6 +19,7 @@ export function sendMeter({ draft, usedTokens, model, ledger, warn }: MeterInput
   if (isMismatch) warn?.(CONTEXT_MAY_BE_OFF);
   return {
     tokens,
+    model: { label: model.name, window: model.contextTokens },
     contextPct: ((usedTokens + tokens) / model.contextTokens) * 100,
     costUsdMicros: Math.round(((usedTokens + tokens) * model.inputUsdMicrosPerM) / 1_000_000),
     isEstimate: true,

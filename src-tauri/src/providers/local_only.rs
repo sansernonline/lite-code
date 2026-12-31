@@ -55,6 +55,8 @@ pub fn chat_is_local_only(
 pub struct Origin<'a> {
     /// The running turn whose words it carries.
     pub turn_id: Option<&'a str>,
+    /// The chat whose words it carries when no turn runs, as for the user's own summary (FR-CTX-14).
+    pub conversation_id: Option<&'a str>,
     /// Where the user was told that the model runs.
     pub place: Option<Place>,
 }
@@ -72,15 +74,16 @@ pub async fn check(
         return Ok(());
     }
     let (is_local_only, is_on_device) =
-        rules(store, origin.turn_id, &request.connection_id).map_err(|_| CallError::Refused)?;
+        rules(store, origin, &request.connection_id).map_err(|_| CallError::Refused)?;
     if !is_on_device {
         return match is_local_only {
             true => Err(CallError::LocalOnly),
             false => Ok(()),
         };
     }
-    let is_of_turn = origin.turn_id.is_some() || origin.place.is_some();
-    if !is_local_only && !is_of_turn {
+    let is_of_chat =
+        origin.turn_id.is_some() || origin.conversation_id.is_some() || origin.place.is_some();
+    if !is_local_only && !is_of_chat {
         return Ok(());
     }
     let place = match request.body.as_deref().and_then(model_of) {
@@ -92,7 +95,7 @@ pub async fn check(
     match origin.place {
         Some(told) if told != place => Err(CallError::PlaceChanged),
         _ if is_local_only && !place.is_local() => Err(CallError::LocalOnly),
-        None if is_of_turn => Err(CallError::PlaceChanged),
+        None if is_of_chat => Err(CallError::PlaceChanged),
         _ => Ok(()),
     }
 }
@@ -100,15 +103,16 @@ pub async fn check(
 /// Whether the words must stay on this machine, and whether the connection says that it does.
 fn rules(
     store: &Mutex<Store>,
-    turn_id: Option<&str>,
+    origin: &Origin<'_>,
     connection_id: &str,
 ) -> Result<(bool, bool), StoreError> {
     let store = locked(store);
-    let is_local_only = match turn_id {
-        // A turn that is not running is held to the stricter rule.
-        Some(id) => store.running_turn_local_only(id)?.unwrap_or(true),
+    let is_local_only = match (origin.turn_id, origin.conversation_id) {
+        // A turn that is not running, or an unknown chat, is held to the stricter rule.
+        (Some(id), _) => store.running_turn_local_only(id)?.unwrap_or(true),
+        (None, Some(id)) => store.conversation_local_only(id)?.unwrap_or(true),
         // A request of no turn could carry the words of any chat.
-        None => store.has_local_only_workspace()?,
+        (None, None) => store.has_local_only_workspace()?,
     };
     let row = store.connection(connection_id)?;
     Ok((

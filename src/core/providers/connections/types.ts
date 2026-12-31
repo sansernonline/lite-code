@@ -57,6 +57,8 @@ export interface ProviderRequest {
   connectionId: string;
   /** The running turn whose words it carries: the core finds the chat, and its local-only rule, by it. */
   turnId?: string;
+  /** The chat whose words it carries when no turn runs. */
+  conversationId?: string;
   /** Where the user was told that the model runs; the core refuses when that has changed. */
   place?: ModelPlace;
   /** Starts with a single "/", added to the stored base URL. */

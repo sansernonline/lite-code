@@ -110,3 +110,49 @@ fn fr_ctx_03_a_turn_stopped_while_summing_up_does_not_look_sent() {
     let answer = store.chat_messages(&chat).unwrap().pop().unwrap();
     assert_eq!(answer.usage, None);
 }
+
+#[test]
+fn fr_ctx_14_tc_ctx_015_the_user_sums_up_between_messages_and_takes_it_back() {
+    let (_dir, store, chat) = open("compaction-user");
+    ask(&store, &chat, "หนึ่ง");
+    ask(&store, &chat, "สอง");
+    let before = store.chat_messages(&chat).unwrap();
+
+    let through = summary_through(&before[1].id);
+    let id = store.save_user_compaction(&chat, &through).unwrap();
+    let kept = store.compactions(&chat).unwrap();
+    assert_eq!((kept[0].is_by_user, kept[0].message_count), (true, 2));
+    assert_eq!(store.chat_messages(&chat).unwrap(), before);
+
+    let turn = store.start_turn(&chat, &text("สาม")).unwrap();
+    store.use_compaction(&turn.turn_id, &id).unwrap();
+    store
+        .save_answer(&turn.turn_id, &text("ตอบ"), "complete", "A")
+        .unwrap();
+
+    store.revert_compaction(&id).unwrap();
+    assert_eq!(store.compactions(&chat).unwrap(), []);
+    assert_eq!(store.chat_messages(&chat).unwrap()[..4], before[..]);
+    let next = store.start_turn(&chat, &text("สี่")).unwrap();
+    assert!(store.use_compaction(&next.turn_id, &id).is_err());
+    assert!(store.revert_compaction(&id).is_err());
+}
+
+#[test]
+fn fr_ctx_14_a_users_summary_stands_only_for_messages_shown_in_its_own_chat() {
+    let (_dir, store, chat) = open("compaction-user-refused");
+    ask(&store, &chat, "หนึ่ง");
+    let other = store.new_conversation("อื่น").unwrap();
+    let foreign = ask(&store, &other, "อื่น");
+    let mine = store.chat_messages(&chat).unwrap()[1].id.clone();
+
+    for id in [foreign.message_id.as_str(), "no-such-message"] {
+        assert!(store
+            .save_user_compaction(&chat, &summary_through(id))
+            .is_err());
+    }
+    let mut empty = summary_through(&mine);
+    empty.summary = " ".into();
+    assert!(store.save_user_compaction(&chat, &empty).is_err());
+    assert_eq!(store.compactions(&chat).unwrap(), []);
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CanonicalMessage } from "../../schema/content";
-import { planCompaction, tokensIn, withSummary, type Compaction } from "./plan";
+import { planCompaction, planUserCompaction, tokensIn, withSummary, type Compaction } from "./plan";
 
 /** `turns` questions with answers of about `size` tokens each, and one more question. */
 function chat(turns: number, size: number): CanonicalMessage[] {
@@ -72,5 +72,36 @@ describe("FR-CTX-03_17c_a_summary_is_used_again", () => {
     const plan = planCompaction(messages, 32_000, [kept("a14-of-another-branch", 28)])!;
     expect(plan).not.toHaveProperty("saved");
     expect(plan).not.toHaveProperty("base");
+  });
+});
+
+describe("FR-CTX-14_the_user_sums_up_when_they_like", () => {
+  const whole = chat(6, 10_000).slice(0, -1);
+  const byUser = { ...kept("a4", 8), isByUser: true };
+
+  it("TC-CTX-015_tells_60k_before_and_about_how_much_after_and_keeps_the_last_turn", () => {
+    const plan = planUserCompaction(whole)!;
+
+    expect(plan).toMatchObject({ count: 10, messageCount: 10 });
+    expect(plan.tokensBefore).toBeGreaterThan(60_000);
+    expect(plan.tokensAfter).toBeLessThan(plan.tokensBefore / 2);
+    expect(planUserCompaction(chat(1, 10_000).slice(0, -1))).toBeNull();
+    expect(planUserCompaction(chat(4, 100).slice(0, -1))).toBeNull();
+  });
+
+  it("TC-CTX-015_is_used_also_when_everything_would_fit_or_the_window_is_unknown", () => {
+    const messages = chat(6, 10_000);
+    for (const window of [1_000_000, null])
+      expect(planCompaction(messages, window, [byUser])).toMatchObject({ count: 8, saved: byUser });
+    expect(planCompaction(messages, null, [kept("a4", 8)])).toBeNull();
+    // Too long for this model even so: the oldest of the rest are summed up as well.
+    expect(planCompaction(messages, 20_000, [byUser])?.saved).toBeUndefined();
+  });
+
+  it("goes on from the summary there is", () => {
+    const again = planUserCompaction(whole, [byUser])!;
+    expect(again).toMatchObject({ count: 10, base: byUser });
+    expect(again.tokensBefore).toBeLessThan(30_000);
+    expect(planUserCompaction(whole, [{ ...kept("a5", 10), isByUser: true }])).toBeNull();
   });
 });

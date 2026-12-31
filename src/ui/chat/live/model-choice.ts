@@ -119,8 +119,8 @@ export function createModelMemory(storage: Pick<Storage, "getItem" | "setItem">)
 /** Picks being checked, by the key of their chat: they outlive the page, and only the last one counts. */
 export const checkingPicks = createStore<{ byChat: Record<string, string | undefined> }>({ byChat: {} });
 
-/** The connection of the model the open chat would send to, for the chip. */
-export const activeModel = createStore<{ connectionId?: string }>({});
+/** The connection of the model the open chat would send to, for the chip, and who would sum the chat up. */
+export const activeModel = createStore<{ connectionId?: string; summarizer?: ModelChoice }>({});
 
 /** The last answer of the chat's model, not one of Mini Brain's own. */
 export const lastOfModel = (rows: readonly StoredMessage[]) =>

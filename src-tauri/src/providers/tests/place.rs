@@ -78,7 +78,12 @@ impl Rig {
         let mut asked = request("1", "POST", "/chat/completions");
         asked.connection_id = id.into();
         asked.body = Some(body.into());
-        self.relayed(&asked, &Origin { turn_id, place })
+        let origin = Origin {
+            turn_id,
+            place,
+            ..Origin::default()
+        };
+        self.relayed(&asked, &origin)
     }
 
     fn relayed(&self, asked: &Request, origin: &Origin) -> String {
@@ -407,4 +412,41 @@ fn fr_conn_07_15d_the_screen_is_told_which_chats_are_local_only() {
     assert!(!told(&open, None) && !told(&open, Some(&open.chat)));
     assert!(told(&kept, None) && told(&kept, Some(&kept.chat)));
     assert!(told(&open, Some("no-such-chat")));
+}
+
+#[test]
+fn fr_conn_07_fr_ctx_14_a_request_of_no_turn_is_held_to_the_rule_of_the_chat_it_names() {
+    let server = ollama();
+    let asked_by = |rig: &Rig, id: &str, chat: &str, model: &str, place| {
+        let mut asked = request("1", "POST", "/chat/completions");
+        asked.connection_id = id.into();
+        asked.body = Some(format!(r#"{{"model":"{model}"}}"#));
+        let origin = Origin {
+            conversation_id: Some(chat),
+            place,
+            ..Origin::default()
+        };
+        rig.relayed(&asked, &origin)
+    };
+    let rig = Rig::new("place-of-chat", &server.url, "ollama").keep_local();
+    let chat = rig.chat.clone();
+    assert_eq!(asked_by(&rig, CLOUD, &chat, "gpt", None), LOCAL_ONLY);
+    let away = Some(Place::Elsewhere);
+    let cloud_model = "gpt-oss:120b-cloud";
+    assert_eq!(asked_by(&rig, LOCAL, &chat, cloud_model, away), LOCAL_ONLY);
+    assert_eq!(chats(&server), 0);
+    asked_by(&rig, LOCAL, &chat, "llama3", Some(Place::Here));
+    assert_eq!(chats(&server), 1);
+
+    // Another workspace is local-only, this chat's is not: only this chat's counts.
+    let open = Rig::new("place-of-open-chat", &server.url, "ollama");
+    let sql = "INSERT INTO workspaces (id, name, local_only, created_at, updated_at) \
+               VALUES ('other', 'other', 1, 0, 0)";
+    open.store.lock().unwrap().conn().execute(sql, []).unwrap();
+    let chat = open.chat.clone();
+    assert_eq!(
+        asked_by(&open, CLOUD, "no-such-chat", "gpt", None),
+        LOCAL_ONLY
+    );
+    assert_ne!(asked_by(&open, CLOUD, &chat, "gpt", None), LOCAL_ONLY);
 }

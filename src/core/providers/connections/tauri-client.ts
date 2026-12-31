@@ -28,7 +28,10 @@ export function tauriClient(core: TauriCore): ProviderClient {
   };
 }
 
-function startCall(core: TauriCore, { signal, turnId, place, ...call }: ProviderRequest): Promise<ProviderResponse> {
+function startCall(
+  core: TauriCore,
+  { signal, turnId, conversationId, place, ...call }: ProviderRequest,
+): Promise<ProviderResponse> {
   const requestId = crypto.randomUUID();
   const tell = (command: string, args = {}) => void core.invoke(command, { requestId, ...args }).catch(() => {});
   const body = bodyQueue(
@@ -58,7 +61,7 @@ function startCall(core: TauriCore, { signal, turnId, place, ...call }: Provider
     };
     signal?.addEventListener("abort", abort, { once: true });
     core
-      .invoke("provider_request", { request: { requestId, ...call }, turnId, place, onEvent: channel })
+      .invoke("provider_request", { request: { requestId, ...call }, turnId, conversationId, place, onEvent: channel })
       .catch(() => fail(new ProviderCallError("refused")));
   });
 }

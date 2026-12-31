@@ -107,6 +107,8 @@ pub fn run() {
             chat::compaction_list,
             chat::compaction_save,
             chat::compaction_use,
+            chat::compaction_save_by_user,
+            chat::compaction_revert,
             chat::message_save,
             chat::tool_message_save,
             chat::plan_get,

@@ -80,9 +80,12 @@ export function ChatView({
   const last = messages.at(-1);
   const arriving = last?.kind === "ai" && last.status === "streaming" ? last.text.length : 0;
 
-  const { tokens, contextPct, costUsdMicros } = meter;
+  const { tokens, contextPct, costUsdMicros, model } = meter;
 
-  useEffect(() => sendEstimate.set({ tokens, contextPct, costUsdMicros }), [tokens, contextPct, costUsdMicros]);
+  useEffect(
+    () => sendEstimate.set({ tokens, contextPct, costUsdMicros, model }),
+    [tokens, contextPct, costUsdMicros, model?.label, model?.window],
+  );
   useEffect(toEnd, [messages.length, requests.length]);
   useEffect(follow, [arriving]);
 

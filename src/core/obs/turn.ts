@@ -30,12 +30,17 @@ export interface TraceDeps {
 
 export async function* tracedTurn(
   plan: TurnPlan,
-  /** `onSend` is called when a request really leaves (`ChatDeps.onSend`). */
-  send: (request: CanonicalRequest, onSend: () => void) => AsyncIterable<StreamEvent>,
+  /** `onSend` is called when a request really leaves (`ChatDeps.onSend`), `onContext` with what the latest holds. */
+  send: (
+    request: CanonicalRequest,
+    onSend: () => void,
+    onContext: (context: ContextPart[]) => void,
+  ) => AsyncIterable<StreamEvent>,
   { saveTrace, log }: TraceDeps,
 ): AsyncGenerator<StreamEvent> {
   const { turnId, routingRule, context, masking, signal } = plan;
   const trace: TraceInput = { routingRule, destinations: [], context, masking, status: "cancelled", errorCode: null };
+  let hasLeft = false;
   const sentTo = (destination: string) => {
     if (!trace.destinations.includes(destination)) trace.destinations = [...trace.destinations, destination];
   };
@@ -51,8 +56,12 @@ export async function* tracedTurn(
       return;
     }
     if (signal?.aborted) return void (yield { type: "cancelled" });
-    const onSend = () => sentTo(plan.destination);
-    for await (const event of send(request, onSend)) {
+    const onSend = () => {
+      hasLeft = true;
+      sentTo(plan.destination);
+    };
+    const onContext = (parts: ContextPart[]) => void (trace.context = parts);
+    for await (const event of send(request, onSend, onContext)) {
       if (event.type === "done") trace.status = "done";
       if (event.type === "done" && CUT_SHORT.includes(event.stopReason)) trace.errorCode = event.stopReason;
       if (event.type === "error") [trace.status, trace.errorCode] = ["error", event.errorClass];
@@ -63,6 +72,8 @@ export async function* tracedTurn(
     [trace.status, trace.errorCode] = ["error", "bad_response"];
     throw error;
   } finally {
+    // Only the summary's own request left: the chat's context went nowhere. A failed summary keeps it, to show why.
+    if (!hasLeft && trace.destinations.length && trace.errorCode !== "compaction_failed") trace.context = [];
     await saveTrace(turnId, trace).catch((error) => log.error("turn trace not saved", { code: String(error) }));
   }
 }

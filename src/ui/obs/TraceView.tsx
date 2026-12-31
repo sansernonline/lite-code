@@ -2,22 +2,11 @@ import { useState } from "react";
 import { tauriBrain } from "../../core/brain/brain";
 import { COMPACTION_FAILED } from "../../core/obs/turn";
 import type { TurnTrace } from "../../core/obs/store";
-import type { LedgerCategory } from "../../core/schema/context-item";
 import { BrainStep } from "../brain/BrainStep";
 import { liveCore } from "../app-source";
 import type { MoneySetting } from "../chat/logic/currency";
-import { TERMS, usageCells } from "./format";
+import { CATEGORY, TERMS, usageCells } from "./format";
 
-const CATEGORY: Record<LedgerCategory, string> = {
-  system_preset: "คำสั่งระบบ / ชุดตั้งค่า",
-  long_term_memory: "ความจำระยะยาว",
-  memory_items: "รายการความจำ",
-  skill_instructions: "ทักษะ (skill) ที่โหลด",
-  tool_schemas: "คำอธิบายเครื่องมือ (schema)",
-  attachments: "ไฟล์แนบ",
-  reasoning_trace: "ร่องรอยเหตุผล",
-  history: "ประวัติแชต",
-};
 const MASK = { api_key: "กุญแจ", email: "อีเมล", thai_national_id: "เลขบัตร", other: "อื่น ๆ" };
 
 function facts(trace: TurnTrace, money: MoneySetting): [string, string[]][] {

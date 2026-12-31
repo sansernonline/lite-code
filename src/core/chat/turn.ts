@@ -3,7 +3,7 @@ import { BRAIN_LABEL, type Brain, type BrainOutcome, type LocalAnswer } from "..
 import type { RewriteChoice, RewriteProposal } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
-import type { TraceInput } from "../obs/store";
+import type { ContextPart, TraceInput } from "../obs/store";
 import { COMPACTION_FAILED, tracedTurn } from "../obs/turn";
 import type { Connection, DataRoute, ProviderClient } from "../providers/connections/types";
 import type { ModelPlace } from "../providers/connections/place";
@@ -12,14 +12,15 @@ import { errorEvent } from "../providers/stream/errors";
 import { recordOutcome } from "../providers/stream/readiness";
 import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
 import type { MessageStatus } from "../schema/message";
-import { tokensIn, withSummary, type CompactionPlan } from "../context/compaction/plan";
-import { summarize } from "../context/compaction/summarize";
+import { tokensOfAll, withSummary, type CompactionPlan } from "../context/compaction/plan";
+import { partsOf, scaledTo, type SystemParts } from "../context/ledger/ledger";
 import { PLAN_PROMPTS, type PlanStage } from "../plan/prompts";
 import { definitionsOf, readingOnly } from "../tools/commands";
 import { memoryText, type MemoryText } from "../memory/context";
 import type { Memory, TurnMemory } from "../memory/memory";
 import { ARE_TOOLS_OFFERED } from "../tools/offered";
 import type { BrainAnswer, History } from "./history";
+import { summaryBy } from "./summary";
 import { toolLoop, type LoopInput, type ToolAccess } from "./tool-loop";
 import { createTurnLog, type Step } from "./turn-log";
 
@@ -109,11 +110,6 @@ const NOT_KEPT: Record<NonNullable<TurnMemory["refusal"]>, string> = {
 const memoryCut = (dropped: number) =>
   `ความจำยาวกว่าที่ส่งให้โมเดลนี้ได้ จึงไม่ได้ส่ง ${dropped} รายการ — ดูและลบรายการที่ไม่ใช้ได้ที่หน้า “ความจำ”`;
 const TOOLS_NOT_READ = "อ่านรายการเครื่องมือไม่ได้ จึงส่งโดยไม่มีเครื่องมือ";
-// simple: 4 characters per token, as `estimateTokens`; the trace shows it as the context's size.
-const CHARS_PER_TOKEN = 4;
-
-const tokensOf = (text: string) => Math.ceil(text.length / CHARS_PER_TOKEN);
-
 // Of the window: the room between what is kept as it was and what can be used.
 const SUMMARY_SHARE = 0.2;
 
@@ -128,72 +124,46 @@ async function compacted(input: TurnInput, deps: TurnDeps, onSend: (destination:
     await deps.useCompaction!(turnId, saved.id);
     return withSummary(messages, count, saved.summary);
   }
-  const { connection, model, quirks, place, modelLabel, routeId, priceInMicros, priceOutMicros } = summarizer;
   const from = base ? messages.findIndex((m) => m.id === base.throughMessageId) + 1 : 0;
-  const summary = await summarize(
+  const summary = await summaryBy(
     {
+      conversationId,
+      turnId,
+      route: summarizer,
       messages: messages.slice(from, count),
       before: base?.summary,
-      target: { connection, model, quirks, place },
-      window: summarizer.contextWindow ?? null,
       maxTokens: Math.floor(route.contextWindow! * SUMMARY_SHARE),
-    },
-    {
-      client: deps.client,
       signal,
       onSend: () => onSend(destinationOf(summarizer)),
-      record: {
-        kind: "summary",
-        conversationId,
-        turnId,
-        routeId,
-        routeLabel: connection.name,
-        modelLabel,
-        priceInMicros,
-        priceOutMicros,
-        save: deps.obs.addUsage,
-        log: deps.log,
-      },
     },
+    deps,
   );
   const kept = withSummary(messages, count, summary);
   await deps.saveCompaction!(turnId, {
     throughMessageId: messages[count - 1].id,
     summary,
     tokensBefore: tokens,
-    tokensAfter: kept.reduce((n, m) => n + tokensIn(JSON.stringify(m.blocks)), 0),
+    tokensAfter: tokensOfAll(kept),
   });
   return kept;
 }
 
 function plan(input: TurnInput, deps: TurnDeps, memory: MemoryText | null) {
   const { turnId, messages, route, chosenBy, signal, stage } = input;
-  const preset = stage && PLAN_PROMPTS[stage];
-  const system = [preset, memory?.text].filter(Boolean).join("\n\n");
+  const parts: SystemParts = { preset: stage && PLAN_PROMPTS[stage], memory };
+  const system = [parts.preset, memory?.text].filter(Boolean).join("\n\n");
   const request: CanonicalRequest = { ...(system && { system }), messages, params: {} };
-  const sizeOf = (sent: readonly CanonicalMessage[]) => ({
-    tokens: tokensOf(JSON.stringify(sent.map((m) => m.blocks))),
-    itemCount: sent.length,
-  });
-  const history = { category: "history" as const, ...sizeOf(messages) };
   return {
     turnId,
     routingRule: chosenBy ? ROUTING_RULES[chosenBy] : CHOOSER_UNKNOWN,
     destination: destinationOf(route),
-    context: [
-      ...(preset ? [{ category: "system_preset" as const, tokens: tokensOf(preset), itemCount: 1 }] : []),
-      ...(memory?.text
-        ? [{ category: "memory_items" as const, tokens: tokensOf(memory.text), itemCount: memory.itemCount }]
-        : []),
-      history,
-    ],
+    parts,
+    context: partsOf(request, parts),
     masking: [],
-    compact: async (onSend: (destination: string) => void) => {
-      const sent = await compacted(input, deps, onSend);
-      // The trace, saved at the end, says what was really sent.
-      Object.assign(history, sizeOf(sent));
-      return { ...request, messages: sent };
-    },
+    compact: async (onSend: (destination: string) => void) => ({
+      ...request,
+      messages: await compacted(input, deps, onSend),
+    }),
     signal,
   };
 }
@@ -214,11 +184,18 @@ function events(input: TurnInput, deps: TurnDeps, memory: MemoryText | null, loo
     save: deps.obs.addUsage,
     log: deps.log,
   };
+  const planned = plan(input, deps, memory);
   return tracedTurn(
-    plan(input, deps, memory),
-    (request, onSend) => {
+    planned,
+    async function* (request, onSend, onContext) {
       const chat: ChatDeps = { client: deps.client, signal, record, onSend };
-      return toolLoop({ ...loop, target, chat }, request);
+      let parts: ContextPart[] = [];
+      const onRequest = (sent: CanonicalRequest) => onContext((parts = partsOf(sent, planned.parts)));
+      for await (const event of toolLoop({ ...loop, target, chat, onRequest }, request)) {
+        // The ledger's sum is what was sent (FR-CTX-02).
+        if (event.type === "usage") onContext(scaledTo(parts, event.inputTokens));
+        yield event;
+      }
     },
     { saveTrace: deps.obs.saveTrace, log: deps.log },
   );

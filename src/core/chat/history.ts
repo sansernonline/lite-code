@@ -139,6 +139,9 @@ export function tauriHistory(invoke: Invoke) {
       void (await invoke("compaction_save", { turnId, compaction })),
     useCompaction: async (turnId: string, compactionId: string) =>
       void (await invoke("compaction_use", { turnId, compactionId })),
+    saveUserCompaction: async (conversationId: string, compaction: NewCompaction) =>
+      void (await invoke("compaction_save_by_user", { conversationId, compaction })),
+    revertCompaction: async (compactionId: string) => void (await invoke("compaction_revert", { compactionId })),
     /** Oldest first. */
     plans: (conversationId: string) => invoke("plan_get", { conversationId }) as Promise<PlanDoc[]>,
     beginPlan: (conversationId: string, blocks: ContentBlock[]) =>

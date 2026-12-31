@@ -4,6 +4,8 @@ import { liveCore } from "../app-source";
 import { ToolSwitches } from "../tools/ToolSwitches";
 import { appObs } from "./app-obs";
 import { CostTable } from "./CostTable";
+import { CompactNow } from "./CompactNow";
+import { ContextFold } from "./ContextFold";
 import { TraceView } from "./TraceView";
 import { useLoad, useReloadOn } from "./use-load";
 
@@ -21,6 +23,12 @@ export function ChatDetail({ chatId, money, models, isFailed, onGo }: Props) {
   useReloadOn(TRACE_SAVED, traces.reload);
   return (
     <>
+      <details className="fold">
+        <summary>บริบทที่ใช้อยู่</summary>
+        {traces.isFailed && <p className="hint">อ่านบัญชีบริบทไม่ได้</p>}
+        {traces.data && <ContextFold traces={traces.data} />}
+        {liveCore() && <CompactNow key={chatId} chatId={chatId} />}
+      </details>
       {liveCore() && <ToolSwitches chatId={chatId} onGo={onGo} />}
       <details className="fold">
         <summary>ค่าใช้จ่ายแชต</summary>

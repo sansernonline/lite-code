@@ -1740,6 +1740,18 @@ select.inp {
 .fold .btn {
   margin-top: 8px;
 }
+.fold .meter {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.fold .meter i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 4px;
+}
 .kv {
   font-size: 14px;
 }
@@ -1812,6 +1824,9 @@ select.inp {
 .fold .tbl-scroll th,
 .fold .tbl-scroll td {
   padding: 4px 8px;
+}
+.fold .tbl-scroll th {
+  white-space: nowrap;
 }
 .ag-ctx .btn {
   margin-left: auto;
@@ -3026,6 +3041,14 @@ select.inp {
   line-height: 1.6;
   color: var(--ink);
   font-weight: 600;
+}
+.est + .kv {
+  margin-top: 16px;
+}
+.fold-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .est b.say {
   font-family: var(--fb);

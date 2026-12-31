@@ -38,6 +38,8 @@ export interface FakeRound {
   calls?: [string, string, string][];
   status?: number;
   finishReason?: string;
+  /** Tokens the provider says the request had; left out, it does not count them. */
+  tokensIn?: number;
   /** Anthropic only. */
   stopReason?: string;
   /** A whole response body, such as an error's. */
@@ -62,7 +64,7 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   connection_set_secret: ["connectionId", "secret"],
   connection_confirm: ["connectionId", "status"],
   connection_remove: ["connectionId"],
-  provider_request: ["request", "turnId", "place", "onEvent"],
+  provider_request: ["request", "turnId", "conversationId", "place", "onEvent"],
   model_places: ["connectionId", "models"],
   chat_is_local_only: ["conversationId"],
   provider_cancel: ["requestId"],
@@ -76,6 +78,8 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   compaction_list: ["conversationId"],
   compaction_save: ["turnId", "compaction"],
   compaction_use: ["turnId", "compactionId"],
+  compaction_save_by_user: ["conversationId", "compaction"],
+  compaction_revert: ["compactionId"],
   message_save: ["turnId", "contentJson", "status", "modelLabel"],
   brain_config_get: ["conversationId"],
   brain_config_set: ["change"],
@@ -220,7 +224,7 @@ export function fakeCore() {
   /** By question: the one its turn follows, the first of its group, and how late it was chosen. */
   const places: Record<string, { after: string | null; first: string; chosen: number }> = {};
   let choices = 0;
-  const compactions: (Compaction & { conversationId: string })[] = [];
+  const compactions: (Compaction & { conversationId: string; isReverted?: boolean })[] = [];
   /** As the core: the questions the chat goes through, and the branches of each. */
   function pathOf(chat: string) {
     const all = messages[chat] ?? [];
@@ -421,8 +425,28 @@ export function fakeCore() {
     message_list: (a) => structuredClone(visible(a.conversationId).map(withOutcome)),
     compaction_list: (a) =>
       compactions
-        .filter((c) => c.conversationId === a.conversationId)
-        .map(({ id, throughMessageId, messageCount, summary }) => ({ id, throughMessageId, messageCount, summary })),
+        .filter((c) => c.conversationId === a.conversationId && !c.isReverted)
+        .map(({ id, throughMessageId, messageCount, summary, isByUser = false }) => ({
+          id,
+          throughMessageId,
+          messageCount,
+          summary,
+          isByUser,
+        })),
+    compaction_save_by_user: ({ conversationId, compaction }) => {
+      const shown = visible(conversationId);
+      const at = shown.findIndex((m) => m.id === compaction.throughMessageId);
+      if (at < 0 || !compaction.summary.trim()) throw "invalid_record";
+      const messageCount = shown.slice(0, at + 1).filter((m) => m.role !== "tool").length;
+      const id = `compaction-${compactions.length + 1}`;
+      compactions.push({ id, conversationId, messageCount, ...compaction, isByUser: true });
+      return id;
+    },
+    compaction_revert: ({ compactionId }) => {
+      const kept = compactions.find((c) => c.id === compactionId && !c.isReverted);
+      if (!kept) throw "invalid_record";
+      kept.isReverted = true;
+    },
     compaction_save: ({ turnId, compaction }) => {
       const { conversationId, status } = turns[turnId];
       const shown = visible(conversationId);
@@ -437,7 +461,9 @@ export function fakeCore() {
     },
     compaction_use: ({ turnId, compactionId }) => {
       const { conversationId } = turns[turnId];
-      const kept = compactions.find((c) => c.id === compactionId && c.conversationId === conversationId);
+      const kept = compactions.find(
+        (c) => c.id === compactionId && c.conversationId === conversationId && !c.isReverted,
+      );
       if (!kept) throw "invalid_record";
       const question = messages[conversationId].find((m) => m.id === `q-${turnId}`)!;
       question.compaction = { id: kept.id, messageCount: kept.messageCount };
@@ -595,6 +621,8 @@ export function fakeCore() {
       chunks.push(piece({ function: { arguments: args.slice(half) } }));
     });
     const finish = round?.finishReason ?? (round?.calls ? "tool_calls" : provider.finishReason);
+    if (round?.tokensIn !== undefined)
+      chunks.push(sse({ choices: [], usage: { prompt_tokens: round.tokensIn, completion_tokens: 5 } }));
     if (provider.isFinished && !provider.isHeld)
       chunks.push(sse({ choices: [{ delta: {}, finish_reason: finish }] }), sse("[DONE]"));
     for (const chunk of chunks) send(new TextEncoder().encode(chunk).buffer);

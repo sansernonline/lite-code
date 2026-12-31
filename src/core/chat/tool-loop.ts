@@ -45,6 +45,8 @@ export interface LoopInput {
   onStep: (index: number, step: Step) => void;
   onText: (text: string) => void;
   onWait?: () => void;
+  /** Each request, just before it is made. */
+  onRequest?: (request: CanonicalRequest) => void;
 }
 
 type ToolUse = Extract<ContentBlock, { type: "tool_use" }>;
@@ -84,6 +86,7 @@ export async function* toolLoop(input: LoopInput, request: CanonicalRequest): As
     if (round > 1) await save(answerStep(round, [], "streaming"), at);
 
     const sent = nextRequest();
+    input.onRequest?.(sent);
     const events =
       round === 1 && input.partial ? resumeChat(target, sent, input.partial, chat) : streamChat(target, sent, chat);
     const before = text && `${text}\n\n`;

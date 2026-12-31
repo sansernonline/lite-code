@@ -88,7 +88,9 @@ async function* attempt(
     const response = await callProvider(client, connection, {
       path,
       body: payload,
-      ...(recorder?.turnId && { turnId: recorder.turnId }),
+      ...(recorder?.turnId
+        ? { turnId: recorder.turnId }
+        : recorder?.conversationId && { conversationId: recorder.conversationId }),
       ...(target.place && { place: target.place }),
       signal: signal ? AbortSignal.any([signal, idle.signal]) : idle.signal,
     }).catch(keep);

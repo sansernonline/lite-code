@@ -3,6 +3,7 @@ import { appObs } from "../obs/app-obs";
 import { ChatDetail } from "../obs/ChatDetail";
 import { costSummary } from "../obs/CostTable";
 import { USAGE_RECORDED } from "../../core/obs/record";
+import { contextUse } from "../../core/context/ledger/ledger";
 import { TRACE_SAVED } from "../../core/obs/store";
 import { useLoad, useReloadOn } from "../obs/use-load";
 import { formatMoney, type MoneySetting } from "./logic/currency";
@@ -111,10 +112,15 @@ export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, s
   const [isDetail, setIsDetail] = useState(false);
   // Read again on each open of the detail view, so it never shows a figure from before the last message.
   const cost = useLoad(() => appObs().costByModel(chatId), `${chatId} ${isDetail}`);
-  // A model's window is not known, so in the app only an empty new chat has a percentage.
+  const traces = useLoad(() => appObs().traces(chatId), chatId);
   const next = useStore(sendEstimate);
+  const lastUse = contextUse(traces.data ?? []);
+  const window = next.model?.window;
+  // Of the latest question; not known when it is not known how much the model takes.
+  const usedPct = next.contextPct ?? (window && lastUse.isSent ? (lastUse.total / window) * 100 : null);
   useReloadOn(USAGE_RECORDED, cost.reload);
   useReloadOn(TRACE_SAVED, cost.reload);
+  useReloadOn(TRACE_SAVED, traces.reload);
   if (state === "mini") {
     return (
       <aside className="hins insmini" aria-label="แผงภาพรวม (ย่อ)">
@@ -220,9 +226,9 @@ export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, s
         </>
       )}
       <div className="ag-ctx">
-        <Ring percent={next.contextPct ?? 0} />
+        <Ring percent={usedPct ?? 0} />
         <span>
-          บริบท {percentText(next.contextPct)} · {total.text}
+          บริบท {percentText(usedPct)} · {total.text}
           {total.hint && <small className="ag-unknown">{total.hint}</small>}
           {next.tokens > 0 && (
             <small className="ag-unknown">

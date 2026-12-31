@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_FX_RATE, formatMoney, fxNote, parseFxRate } from "./currency";
 import { messageStats, STREAM_DROPPED_NOTICE, type MessageUsage } from "./message-stats";
-import { CONTEXT_MAY_BE_OFF, sendMeter, type MeterModel } from "./send-meter";
+import { CONTEXT_MAY_BE_OFF } from "../../../core/context/ledger/ledger";
+import { sendMeter, type MeterModel } from "./send-meter";
 
 const usage: MessageUsage = {
   tokensIn: 1000,

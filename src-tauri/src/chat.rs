@@ -87,6 +87,27 @@ pub fn compaction_use(
     with(store, |s| s.use_compaction(&turn_id, &compaction_id))
 }
 
+/// "ย่อบริบทตอนนี้": a summary made on the user's own order (FR-CTX-14).
+#[tauri::command(async)]
+pub fn compaction_save_by_user(
+    conversation_id: String,
+    compaction: NewCompaction,
+    store: Database,
+) -> std::result::Result<String, String> {
+    with(store, |s| {
+        s.save_user_compaction(&conversation_id, &compaction)
+    })
+}
+
+/// "คืนต้นฉบับ".
+#[tauri::command(async)]
+pub fn compaction_revert(
+    compaction_id: String,
+    store: Database,
+) -> std::result::Result<(), String> {
+    with(store, |s| s.revert_compaction(&compaction_id))
+}
+
 #[tauri::command(async)]
 pub fn tool_message_save(
     turn_id: String,

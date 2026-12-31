@@ -19,7 +19,7 @@ export class ProviderCallError extends Error {
 export const isCallError = (error: unknown, kind: CallErrorKind) =>
   error instanceof ProviderCallError && error.kind === kind;
 
-type Call = Pick<ProviderRequest, "path" | "body" | "signal" | "turnId" | "place">;
+type Call = Pick<ProviderRequest, "path" | "body" | "signal" | "turnId" | "conversationId" | "place">;
 
 /** GET without a body, POST with a JSON one. */
 export function callProvider(client: ProviderClient, { id }: Endpoint, { path, body, signal, ...origin }: Call) {

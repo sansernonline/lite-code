@@ -14,6 +14,7 @@ import { gateRoute } from "../../../core/providers/registry/local-only";
 import { callsOf, type CallView } from "../../../core/tools/calls";
 import type { CanonicalMessage, ContentBlock } from "../../../core/schema/content";
 import { appLog } from "../../app-log";
+import { createCompactNow } from "./compact-now";
 import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
@@ -41,6 +42,8 @@ export interface Thread {
   compactions: Compaction[];
   live: LiveAnswer | null;
   notice: string;
+  /** The user's own summary is being written or taken back; nothing is sent meanwhile. */
+  isCompacting?: boolean;
   /** Mini Brain's words for the question, waiting for the user's choice. */
   rewrite?: Rewrite | null;
 }
@@ -168,6 +171,9 @@ const IMPORTING = "กำลังนำเข้าข้อมูล — ร�
 const STOP_GUARD_MS = 400;
 const NOT_SAVED = "บันทึกคำตอบลงเครื่องไม่สำเร็จ — คัดลอกเก็บไว้ก่อนปิดแอป";
 const SUMMARIZING = "กำลังสรุปย่อข้อความเก่าให้พอกับโมเดลนี้ — กดหยุดเพื่อยกเลิก";
+const COMPACTING = "กำลังย่อบริบทของแชตนี้ จึงยังไม่ได้ส่ง — รอสักครู่ หรือกดยกเลิกการย่อก่อน";
+const COMPACTING_BRANCH = "กำลังย่อบริบทของแชตนี้ จึงยังเปลี่ยนคำตอบไม่ได้ — รอสักครู่ หรือกดยกเลิกการย่อก่อน";
+const CHAT_BUSY = "แชตนี้กำลังตอบหรือกำลังเปิดอยู่ จึงยังย่อไม่ได้ — รอให้เสร็จก่อน";
 const TOO_LONG =
   "บทสนทนายาวเกินที่โมเดลนี้รับได้ จึงยังไม่ได้ส่ง — เปิดแชตนั้นแล้วส่งอีกครั้งเพื่อเลือกสรุปย่อ หรือเลือกโมเดลอื่น";
 const WAITING = "โมเดลขอใช้เครื่องมือและกำลังรออนุมัติ — กดหยุดเพื่อยกเลิก";
@@ -455,9 +461,11 @@ export function createChats(
     // A running answer is newer than the database.
     if (thread?.live) return;
     setThread(id, { load: thread?.load === "ready" ? "ready" : "loading" });
+    const { compactions } = store.get().threads[id];
     try {
       const read = await readThread(id);
-      if (running.has(id)) return;
+      // A summary made or taken back meanwhile is newer than what was read.
+      if (running.has(id) || store.get().threads[id]?.compactions !== compactions) return;
       setThread(id, { load: "ready", ...read });
       readAgain(id);
     } catch (error) {
@@ -626,6 +634,7 @@ export function createChats(
     const askedAgain = input.job?.kind === "regenerate" ? input.job.questionId : null;
     const sentText = chatId && store.get().threads[chatId].rows.find((m) => m.id === askedAgain)?.sentText;
     if (chatId && switching.has(chatId)) return setNotice(keyFor(input), SWITCHING);
+    if (before.isCompacting) return setNotice(keyFor(input), COMPACTING);
     const room = roomFor(input);
     if (room && !room.saved && !input.summarizer) return setNotice(keyFor(input), TOO_LONG);
     if (starting) {
@@ -815,6 +824,40 @@ export function createChats(
     return plan && { ...plan, messageCount: sent.slice(0, plan.count).filter(isCounted).length };
   }
 
+  /** Runs with the chat held, so no message leaves in the middle; the reason when it did not work. */
+  async function whileHeld(chatId: string, work: (thread: Thread, signal: AbortSignal) => Promise<string | null>) {
+    const thread = store.get().threads[chatId];
+    if (isPaused) return IMPORTING;
+    const isBusy = running.has(chatId) || switching.has(chatId) || starting?.input.chatId === chatId;
+    if (thread?.load !== "ready" || thread.live || thread.isCompacting || isBusy) return CHAT_BUSY;
+    const controller = new AbortController();
+    running.set(chatId, controller);
+    setThread(chatId, { isCompacting: true });
+    const done = work(thread, controller.signal).finally(() => {
+      running.delete(chatId);
+      // An import may have cleared the thread meanwhile.
+      if (store.get().threads[chatId]) setThread(chatId, { isCompacting: false });
+      if ([COMPACTING, COMPACTING_BRANCH].includes(store.get().notices[chatId])) setNotice(chatId, "");
+    });
+    const held = done.then(() => {});
+    sends.add(held);
+    void held.finally(() => sends.delete(held));
+    return done;
+  }
+
+  const compact = createCompactNow({
+    threadOf: (chatId) => store.get().threads[chatId],
+    toCanonical,
+    whileHeld,
+    setCompactions: (chatId, compactions) => setThread(chatId, { compactions }),
+    refusalOf: (chatId, route) => refusalOf({ chatId, text: "", route }),
+    history,
+    summary: deps,
+  });
+  const stopCompacting = (chatId: string) => {
+    if (store.get().threads[chatId]?.isCompacting) running.get(chatId)?.abort();
+  };
+
   function send(input: SendInput, onCreated: (id: string) => void) {
     if (isPaused) {
       setNotice(keyFor(input), IMPORTING);
@@ -932,6 +975,7 @@ export function createChats(
 
   /** The chat goes on from this answer, with what followed it. */
   async function switchBranch(chatId: string, questionId: string) {
+    if (store.get().threads[chatId]?.isCompacting) return setNotice(chatId, COMPACTING_BRANCH);
     if (running.has(chatId) || starting?.input.chatId === chatId || switching.has(chatId)) return;
     switching.add(chatId);
     try {
@@ -1022,6 +1066,7 @@ export function createChats(
     approvePlan,
     switchBranch,
     roomFor,
+    compact: { ...compact, stop: stopCompacting },
     addPlanComment,
     deletePlanComment,
     setDraft,
