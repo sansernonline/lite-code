@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { modelRoute } from "../../core/providers/connections/place";
 import { connectionRow } from "../../core/providers/connections/view";
 import type { Connection, ConnectionStatus } from "../../core/providers/connections/types";
 import type { ConnectionsState } from "./connections-store";
@@ -19,11 +20,28 @@ type Props = {
   onTest: (id: string) => void;
   onRemove: (connection: Connection) => void;
   onDiscover: (id: string) => void;
+  onPrices: (id: string) => void;
 };
 
-function ModelCount({ state, id, onDiscover }: Pick<Props, "state" | "onDiscover"> & { id: string }) {
+type CountProps = Pick<Props, "state" | "onDiscover" | "onPrices"> & { connection: Connection };
+
+function ModelCount({ state, connection, onDiscover, onPrices }: CountProps) {
+  const { id, name } = connection;
   const models = state.models[id];
-  if (models?.status === "ready") return <>{models.list.length} ตัว</>;
+  if (models?.status === "ready") {
+    // A model on this machine is free, so there is nothing to look up or set.
+    const hasPrices = models.list.some((m) => modelRoute(connection, m.place) !== "on_device");
+    return (
+      <span className="rowactions">
+        {models.list.length} ตัว
+        {hasPrices && (
+          <button type="button" className="btn sm" aria-label={`ราคาโมเดลของ ${name}`} onClick={() => onPrices(id)}>
+            ราคา
+          </button>
+        )}
+      </span>
+    );
+  }
   if (models?.status !== "failed") return <span className="hint">กำลังค้นหา…</span>;
   return (
     <>
@@ -35,7 +53,7 @@ function ModelCount({ state, id, onDiscover }: Pick<Props, "state" | "onDiscover
   );
 }
 
-export function ConnectionTable({ state, onTest, onRemove, onDiscover }: Props) {
+export function ConnectionTable({ state, onTest, onRemove, onDiscover, onPrices }: Props) {
   const [managedId, setManagedId] = useState<string | null>(null);
   return (
     <div className="tbl-scroll" role="region" aria-label="รายการเชื่อมต่อ" tabIndex={0}>
@@ -65,7 +83,7 @@ export function ConnectionTable({ state, onTest, onRemove, onDiscover }: Props) 
                 </td>
                 <td className="nowrap">{row.keyHint ?? "ไม่ได้ใส่"}</td>
                 <td>
-                  <ModelCount state={state} id={connection.id} onDiscover={onDiscover} />
+                  <ModelCount state={state} connection={connection} onDiscover={onDiscover} onPrices={onPrices} />
                 </td>
                 <td>
                   <span className={`chip ${chip.tone}`}>

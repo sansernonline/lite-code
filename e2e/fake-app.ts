@@ -15,6 +15,8 @@ type Options = {
   brain?: FakeBrain;
   /** What a model list holds. */
   models?: string[];
+  /** What the list says beside a model's id. */
+  prices?: Record<string, object>;
   /** Of those, the ones the runtime sends to a server; a name with "cloud" always is one. */
   remote?: string[];
   /** And those it does not say anything about. */
@@ -86,6 +88,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
         held: [] as string[],
         pieces: ["สวัสดีจากโมเดลจริง"],
         models: ["llama3"],
+        prices: {} as Record<string, object>,
         remote: [] as string[],
         unplaced: [] as string[],
         runtime: [] as string[],
@@ -135,7 +138,8 @@ export async function fakeCore(page: Page, options: Options = {}) {
             type: "status",
             status: method === "GET" && config.down.includes(connectionId) ? 500 : config.status,
           });
-          if (method === "GET") send(bytes(JSON.stringify({ data: config.models.map((id) => ({ id })) })));
+          if (method === "GET")
+            send(bytes(JSON.stringify({ data: config.models.map((id) => ({ id, pricing: config.prices[id] })) })));
           else {
             for (const content of config.pieces)
               send(bytes(`data: ${JSON.stringify({ choices: [{ delta: { content } }] })}\n\n`));
@@ -298,12 +302,19 @@ export async function fakeCore(page: Page, options: Options = {}) {
             return db.connections;
           case "connection_add": {
             const id = `conn-${db.connections.length + 1}`;
-            db.connections.push({ id, ...a, dataRoute: "on_device", status: "ready", secretHint: null });
+            const dataRoute = a.presetId === "openrouter" ? "third_party" : "on_device";
+            db.connections.push({ id, ...a, dataRoute, status: "ready", secretHint: null });
             save();
             return { connection: { id } };
           }
           case "connection_set_secret":
             return { hasSecret: true, secretHint: "…9876" };
+          case "model_price_set": {
+            const connection = db.connections.find((c: any) => c.id === a.connectionId);
+            const others = (connection.modelPrices ?? []).filter((p: any) => p.model !== a.model);
+            connection.modelPrices = a.price ? [...others, { model: a.model, ...a.price }] : others;
+            return save();
+          }
           case "connection_remove":
             db.connections = db.connections.filter((c: any) => c.id !== a.connectionId);
             return save();
@@ -347,7 +358,13 @@ export async function fakeCore(page: Page, options: Options = {}) {
               contentJson: a.contentJson,
               status: a.status,
               modelLabel: a.modelLabel,
-              usage: u && { ...u, costUsdMicros: u.priceInMicros === null ? null : 0 },
+              usage: u && {
+                ...u,
+                costUsdMicros:
+                  u.priceInMicros === null
+                    ? null
+                    : Math.round((u.tokensIn * u.priceInMicros + u.tokensOut * u.priceOutMicros) / 1_000_000),
+              },
             });
             const at = thread.findIndex((m: any) => m.id === id);
             if (at < 0 && turn.status !== "running") throw "invalid_record";

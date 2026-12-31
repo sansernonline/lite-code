@@ -7,6 +7,7 @@ import { testConnection } from "../../core/providers/connections/status";
 import { storedConnection, type ConnectionSummary } from "../../core/providers/connections/stored";
 import { tauriClient, type TauriCore } from "../../core/providers/connections/tauri-client";
 import { askPlaces, type ListedModel } from "../../core/providers/connections/place";
+import type { ModelPrice } from "../../core/providers/connections/price";
 import type { Connection } from "../../core/providers/connections/types";
 import type { Invoke } from "../../core/secrets";
 import { appLog } from "../app-log";
@@ -127,13 +128,25 @@ export function createConnections(core: TauriCore) {
     }
   }
 
+  /** `null` goes back to the provider's price. Rejects when the core could not keep it. */
+  async function setPrice(id: string, model: string, price: ModelPrice | null) {
+    await core.invoke("model_price_set", { connectionId: id, model, price });
+    const connection = byId(id);
+    if (!connection) return;
+    const prices = new Map(connection.userPrices);
+    if (price) prices.set(model, price);
+    else prices.delete(model);
+    connection.userPrices = prices;
+    refresh();
+  }
+
   /** Rejects when the core could not remove it. */
   async function remove(id: string) {
     await core.invoke("connection_remove", { connectionId: id });
     store.set((s) => ({ items: s.items.filter((c) => c.id !== id) }));
   }
 
-  return { store, load, add, cancelAdd, discover, recheck, refresh, retest, remove };
+  return { store, load, add, cancelAdd, discover, recheck, refresh, retest, setPrice, remove };
 }
 
 let app: ReturnType<typeof createConnections> | undefined;

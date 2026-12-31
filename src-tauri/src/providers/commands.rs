@@ -5,7 +5,7 @@ use super::{
 };
 use crate::dialog;
 use crate::keychain::{app_secret_store, SecretStore};
-use crate::store::Store;
+use crate::store::{ModelPrice, Store};
 use crate::tools::Toolbox;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -72,6 +72,20 @@ pub fn connection_remove(connection_id: String, store: Database) -> Result<(), S
 #[tauri::command(async)]
 pub fn connection_list(store: Database) -> Result<Vec<ConnectionSummary>, String> {
     super::list_connections(&store, &app_secret_store())
+}
+
+/// `None` goes back to what the provider lists.
+#[tauri::command(async)]
+pub fn model_price_set(
+    connection_id: String,
+    model: String,
+    price: Option<ModelPrice>,
+    store: Database,
+) -> Result<(), String> {
+    let store = store.lock().map_err(|_| "db_failed")?;
+    store
+        .set_model_price(&connection_id, &model, price.as_ref())
+        .map_err(|e| e.code().into())
 }
 
 #[tauri::command(async)]

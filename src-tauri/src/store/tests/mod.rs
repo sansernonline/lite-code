@@ -17,6 +17,7 @@ mod migrations;
 mod network;
 mod params;
 mod plans;
+mod prices;
 mod raw_log;
 pub(crate) mod usage;
 

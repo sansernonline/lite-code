@@ -23,6 +23,8 @@ export interface FakeProvider {
   models: string[];
   /** Tokens each takes; one left out does not say. */
   windows: Record<string, number>;
+  /** The `pricing` each has in the list; one left out has none. */
+  prices: Record<string, unknown>;
   /** Of `models`, those the runtime sends to a server. */
   remote: string[];
   /** And those it does not say anything about. */
@@ -86,6 +88,7 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   connection_remove: ["connectionId"],
   provider_request: ["request", "turnId", "conversationId", "place", "onEvent"],
   model_places: ["connectionId", "models"],
+  model_price_set: ["connectionId", "model", "price"],
   chat_is_local_only: ["conversationId"],
   provider_cancel: ["requestId"],
   provider_ack: ["requestId", "bytes"],
@@ -194,6 +197,7 @@ export function fakeCore() {
     finishReason: "stop",
     models: ["llama3"],
     windows: {},
+    prices: {},
     remote: [],
     unplaced: [],
     refusals: [],
@@ -443,6 +447,11 @@ export function fakeCore() {
     },
     connection_set_secret: (a) => ({ hasSecret: true, secretHint: `…${String(a.secret).slice(-4)}` }),
     connection_confirm: () => null,
+    model_price_set: ({ connectionId, model, price }) => {
+      const connection = connections.find((c) => c.id === connectionId)!;
+      const others = ((connection.modelPrices ?? []) as { model: string }[]).filter((p) => p.model !== model);
+      connection.modelPrices = price ? [...others, { model, ...price }] : others;
+    },
     model_places: (a) =>
       a.models.map((id: string) =>
         provider.remote.includes(id) ? "elsewhere" : provider.unplaced.includes(id) ? "unknown" : "here",
@@ -691,7 +700,13 @@ export function fakeCore() {
       send({ type: "status", status: provider.status });
       send(
         new TextEncoder().encode(
-          JSON.stringify({ data: provider.models.map((id) => ({ id, context_length: provider.windows[id] })) }),
+          JSON.stringify({
+            data: provider.models.map((id) => ({
+              id,
+              context_length: provider.windows[id],
+              pricing: provider.prices[id],
+            })),
+          }),
         ).buffer,
       );
       return send({ type: "end" });

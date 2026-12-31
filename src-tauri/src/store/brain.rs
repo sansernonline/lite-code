@@ -360,7 +360,8 @@ impl Store {
     }
 
     /// A question is joined with the one its branch row names, one step only, when both stand at the same
-    /// place of one chat. An answer cut short counts against Mini Brain when its request was sent: it was paid for.
+    /// place of one chat. An answer cut short counts against Mini Brain when its request, or the one
+    /// that shortened the history for it, was sent: it was paid for.
     pub fn brain_stats(&self) -> Result<BrainStats> {
         let sql = "WITH questions AS ( \
                SELECT min(ifnull(d.answered_by_brain, 0)) AS is_own, max(d.est_saved_micros) AS saved \
@@ -370,7 +371,7 @@ impl Store {
                LEFT JOIN messages f ON f.id = b.branch_of \
                  AND f.conversation_id = m.conversation_id AND f.parent_id IS m.parent_id \
                WHERE t.status = 'done' OR EXISTS (SELECT 1 FROM usage_records u \
-                 WHERE u.turn_id = t.id AND u.kind = 'chat' AND u.tokens_in IS NOT 0) \
+                 WHERE u.turn_id = t.id AND u.kind IN ('chat', 'summary') AND u.tokens_in IS NOT 0) \
                GROUP BY ifnull(f.id, m.id) HAVING max(t.status = 'done')) \
              SELECT count(*), ifnull(sum(is_own), 0), total(saved) FILTER (WHERE is_own), \
                count(*) FILTER (WHERE is_own AND saved IS NULL) \

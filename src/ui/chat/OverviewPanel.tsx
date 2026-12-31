@@ -6,7 +6,7 @@ import { USAGE_RECORDED } from "../../core/obs/record";
 import { contextUse } from "../../core/context/ledger/ledger";
 import { TRACE_SAVED } from "../../core/obs/store";
 import { useLoad, useReloadOn } from "../obs/use-load";
-import { formatMoney, type MoneySetting } from "./logic/currency";
+import { amountText, type MoneySetting } from "./logic/currency";
 import { sendEstimate } from "./send-estimate";
 import { useStore } from "../store";
 import { STATUS_CATALOG } from "../../core/status/catalog";
@@ -232,7 +232,7 @@ export function OverviewPanel({ chatId, money, state, hasWork, isLive, paused, s
           {total.hint && <small className="ag-unknown">{total.hint}</small>}
           {next.tokens > 0 && (
             <small className="ag-unknown">
-              ส่งรอบนี้ {next.costUsdMicros === null ? "ไม่ทราบราคา" : `≈ ${formatMoney(next.costUsdMicros, money)}`} ·{" "}
+              ส่งรอบนี้ {next.costUsdMicros === null ? "ไม่ทราบราคา" : `≈ ${amountText(next.costUsdMicros, money)}`} ·{" "}
               <span className="ag-nowrap">ร่างนี้ ≈ {next.tokens} โทเค็น</span>
             </small>
           )}

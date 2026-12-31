@@ -1,6 +1,7 @@
 /** The models the chat can pick: what each connection listed, through the registry. */
 import { bundledPresets } from "../providers/connections/bundled";
 import { modelRoute, type ListedModel } from "../providers/connections/place";
+import { priceOf } from "../providers/connections/price";
 import type { Connection } from "../providers/connections/types";
 import { placeLabel } from "../providers/connections/view";
 import { bundledNameMap } from "../providers/registry/bundled";
@@ -25,13 +26,16 @@ export function modelChoices(connections: readonly Connection[], listed: Record<
   return connections.flatMap((connection) => {
     const quirks = presets.find((p) => p.id === connection.presetId)?.quirks ?? {};
     const places = new Map((listed[connection.id] ?? []).map(({ id, place }) => [id, place]));
-    const items = [...places].map(([upstreamModelId, place]) => ({
-      upstreamModelId,
-      dataRoute: modelRoute(connection, place),
-    }));
+    const items = [...places].map(([upstreamModelId, place]) => {
+      const { price } = priceOf(connection, upstreamModelId, place);
+      return {
+        upstreamModelId,
+        dataRoute: modelRoute(connection, place),
+        priceInMicros: price?.inMicros,
+        priceOutMicros: price?.outMicros,
+      };
+    });
     return registry.importModels(connection, items).map((route) => {
-      // A model on this machine costs nothing, whatever a price list would say.
-      const price = (known: number | null) => (route.dataRoute === "on_device" ? 0 : known);
       const place = places.get(route.upstreamModelId)!;
       const { displayName } = registry.models().find((m) => m.id === route.logicalModelId)!;
       const modelLabel = [...displayName].slice(0, MAX_LABEL_CHARS).join("");
@@ -50,8 +54,8 @@ export function modelChoices(connections: readonly Connection[], listed: Record<
           place,
           quirks,
           contextWindow: connection.modelWindows?.get(route.upstreamModelId) ?? null,
-          priceInMicros: price(route.priceInMicros),
-          priceOutMicros: price(route.priceOutMicros),
+          priceInMicros: route.priceInMicros,
+          priceOutMicros: route.priceOutMicros,
         },
       };
     });

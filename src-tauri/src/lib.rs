@@ -44,6 +44,7 @@ pub fn run() {
             providers::commands::connection_confirm,
             providers::commands::connection_remove,
             providers::commands::connection_list,
+            providers::commands::model_price_set,
             providers::commands::params_load,
             providers::commands::params_save,
             providers::commands::provider_request,

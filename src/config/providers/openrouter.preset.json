@@ -9,7 +9,8 @@
   },
   "defaultDataRoute": "third_party",
   "discovery": {
-    "path": "/models"
+    "path": "/models",
+    "priceFormat": "openrouter"
   },
   "quirks": {},
   "privacyParams": null,

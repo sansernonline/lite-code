@@ -16,7 +16,7 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 /// Longer than any field of a connection the app writes.
@@ -50,6 +50,8 @@ pub struct ImportReport {
 /// A connection a file holds. `row` is what the caller vets and may correct.
 #[derive(Debug, Clone)]
 pub struct ImportedConnection {
+    /// The one in the file; `row.id` may be renewed.
+    pub file_id: String,
     pub row: ConnectionRow,
     pub created_at: i64,
 }
@@ -71,6 +73,8 @@ struct Importer<'a> {
     new_plans: HashSet<String>,
     /// Attachments this file brought; only they may get its chunks.
     new_attachments: HashSet<String>,
+    /// Connections this file brings, by their id in it; only they may get its prices.
+    new_connections: HashMap<String, String>,
     store: &'a Store,
     chain: Chain,
     report: ImportReport,
@@ -116,6 +120,13 @@ impl Importer<'_> {
                 keep_name_only(columns, &mut values);
             }
             "turns" => self.drop_missing_compaction(columns, &mut values)?,
+            "model_prices" => match self.connection_here(columns, &values) {
+                Some(id) => set_text(columns, &mut values, "connection_id", id),
+                None => {
+                    self.report.skipped += 1;
+                    return Ok(());
+                }
+            },
             "brain_decisions" => {
                 check_decision(columns, &values)?;
             }
@@ -147,7 +158,12 @@ impl Importer<'_> {
             _ => None,
         });
         let id = text_of(columns, &values, "id").map(String::from);
-        match insert(self.conn, table, columns, &values)? {
+        let inserted = insert(self.conn, table, columns, &values).map_err(|e| match (table, e) {
+            // The table's own bounds.
+            ("model_prices", StoreError::InvalidRecord) => StoreError::InvalidArchive,
+            (_, e) => e,
+        });
+        match inserted? {
             true => {
                 match table {
                     "messages" if text_of(columns, &values, "role") == Some("user") => {
@@ -165,6 +181,11 @@ impl Importer<'_> {
             false => self.report.skipped += 1,
         }
         Ok(())
+    }
+
+    fn connection_here(&self, columns: &[Column], values: &[Option<Sql>]) -> Option<String> {
+        let id = text_of(columns, values, "connection_id")?;
+        self.new_connections.get(id).cloned()
     }
 
     /// A chat that is already here takes the file's new turns but not its summaries.
@@ -211,6 +232,12 @@ impl Importer<'_> {
 fn drop_value(columns: &[Column], values: &mut [Option<Sql>], name: &str) {
     if let Some(at) = columns.iter().position(|c| c.name == name) {
         values[at] = None;
+    }
+}
+
+fn set_text(columns: &[Column], values: &mut [Option<Sql>], name: &str, text: String) {
+    if let Some(at) = columns.iter().position(|c| c.name == name) {
+        values[at] = Some(Sql::Text(text));
     }
 }
 
@@ -396,7 +423,11 @@ impl Store {
             let (Some(row), Some(created_at)) = (parsed, created_at) else {
                 return Err(StoreError::InvalidArchive);
             };
-            found.push(ImportedConnection { row, created_at });
+            found.push(ImportedConnection {
+                file_id: row.id.clone(),
+                row,
+                created_at,
+            });
             (found.len() as u64 <= MAX_CONNECTIONS)
                 .then_some(())
                 .ok_or(StoreError::ArchiveTooLarge(Limit::Connections))
@@ -421,6 +452,12 @@ impl Store {
             ImportMode::Replace => self.clear_for_replace(&tx, connections)?,
             ImportMode::Merge => Vec::new(),
         };
+        let mut new_connections = HashMap::new();
+        for ImportedConnection { file_id, row, .. } in connections {
+            if self.connection(&row.id)?.is_none() {
+                new_connections.insert(file_id.clone(), row.id.clone());
+            }
+        }
         let last_memory = last_row(&tx, "memory_items")?;
         let last_turn = last_row(&tx, "turns")?;
         let last_attachment = last_row(&tx, "attachments")?;
@@ -437,6 +474,7 @@ impl Store {
             new_turns: HashSet::new(),
             new_plans: HashSet::new(),
             new_attachments: HashSet::new(),
+            new_connections,
             store: self,
             chain: Chain::default(),
             report: ImportReport::default(),

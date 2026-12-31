@@ -1,4 +1,5 @@
 import type { ModelPlace } from "./place";
+import type { ListedPrice, ModelPrice } from "./price";
 
 export const DIALECTS = ["anthropic", "google", "openai_compat"] as const;
 export type Dialect = (typeof DIALECTS)[number];
@@ -17,6 +18,10 @@ export interface Auth {
   headers?: Record<string, string>;
 }
 
+/** How a provider's model list writes prices; only forms its own docs describe. */
+export const PRICE_FORMATS = ["openrouter"] as const;
+export type PriceFormat = (typeof PRICE_FORMATS)[number];
+
 /** One provider config file (API-SPEC 5.5). A new OpenAI-style provider is a new file, not new code. */
 export interface Preset {
   schemaVersion: 1;
@@ -26,7 +31,7 @@ export interface Preset {
   baseUrl: string;
   auth: Auth;
   defaultDataRoute: DataRoute;
-  discovery: { path: string };
+  discovery: { path: string; priceFormat?: PriceFormat };
   quirks: Record<string, unknown>;
   privacyParams: unknown;
   credit: unknown;
@@ -50,6 +55,10 @@ export interface Connection {
   discoveredModelCount: number;
   /** Tokens each listed model takes, where the list says it. */
   modelWindows?: Map<string, number>;
+  /** Of each listed model, where the list says it in a form that is known. */
+  listedPrices?: Map<string, ListedPrice>;
+  /** Set by the user, by model; they win over the listed ones. */
+  userPrices?: Map<string, ModelPrice>;
 }
 
 /** One outbound call. It names the connection and never carries a URL or a key. */

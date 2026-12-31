@@ -1,6 +1,7 @@
 /** Mockup round 23, page "การเชื่อมต่อ" (FR-CONN). Only in the app. */
 import { useState } from "react";
 import { appLog } from "../app-log";
+import type { ListedModel } from "../../core/providers/connections/place";
 import type { Connection } from "../../core/providers/connections/types";
 import { PageHead } from "../shell/PageHead";
 import { Empty, Loading, ReadError } from "../shell/PageState";
@@ -9,6 +10,7 @@ import { ConnectionForm, FIRST_PRESET, OWN_PRESET } from "./ConnectionForm";
 import { ConnectionTable } from "./ConnectionTable";
 import { appConnections } from "./connections-store";
 import { Dialog } from "./Dialog";
+import { ModelPrices } from "./ModelPrices";
 
 export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
   const connections = appConnections();
@@ -16,7 +18,15 @@ export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
   /** The preset the open form starts from. */
   const [formPreset, setFormPreset] = useState<string | null>(null);
   const [removing, setRemoving] = useState<Connection | null>(null);
+  /** The models as they were when the prices opened: they stay while the list is read again. */
+  const [opened, setOpened] = useState<{ id: string; list: ListedModel[] } | null>(null);
   const [message, setMessage] = useState("");
+
+  const listOf = (id: string) => {
+    const models = state.models[id];
+    return models?.status === "ready" ? models.list : undefined;
+  };
+  const priced = state.items.find((c) => c.id === opened?.id);
 
   const test = async (id: string) => {
     setMessage("กำลังทดสอบ…");
@@ -77,6 +87,7 @@ export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
               onTest={(id) => void test(id)}
               onRemove={setRemoving}
               onDiscover={(id) => void connections.discover(id)}
+              onPrices={(id) => setOpened({ id, list: listOf(id) ?? [] })}
             />
             <p className="hint foot">กุญแจเก็บในที่เก็บรหัสของระบบปฏิบัติการ แสดงแค่ 4 ตัวท้าย</p>
           </>
@@ -93,6 +104,14 @@ export function ConnectionsPage({ onGo }: { onGo: (page: string) => void }) {
             onAdd={connections.add}
             onCancel={connections.cancelAdd}
             onClose={() => setFormPreset(null)}
+          />
+        )}
+        {opened && priced && (
+          <ModelPrices
+            connection={priced}
+            list={listOf(priced.id) ?? opened.list}
+            onSet={(model, price) => connections.setPrice(priced.id, model, price)}
+            onClose={() => setOpened(null)}
           />
         )}
         {removing && (

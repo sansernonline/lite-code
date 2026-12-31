@@ -4,7 +4,7 @@ import { tauriObs, type UsageRow } from "../../core/obs/store";
 import { appLog } from "../app-log";
 import { liveCore } from "../app-source";
 import { appChats } from "../chat/live/chat-store";
-import { formatMoney, type MoneySetting } from "../chat/logic/currency";
+import { amountText, type MoneySetting } from "../chat/logic/currency";
 import { useStore } from "../store";
 import { estimate, timeText } from "./estimate";
 import { askNote } from "./styles";
@@ -86,7 +86,7 @@ export function Figures({ plan, money }: { plan: Plan; money: MoneySetting }) {
   };
   const cost = () => {
     if (!figures) return noModel;
-    if (figures.costUsdMicros !== null) return `≈ ${formatMoney(figures.costUsdMicros, money)}`;
+    if (figures.costUsdMicros !== null) return `≈ ${amountText(figures.costUsdMicros, money)}`;
     const isPriced = choice.route.priceInMicros !== null && choice.route.priceOutMicros !== null;
     return isPriced ? NO_PAST : "ยังไม่ทราบ — ไม่รู้ราคาของโมเดลนี้";
   };

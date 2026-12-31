@@ -2,7 +2,13 @@ use super::super::{ImportMode, Limit, ARCHIVE_TABLES};
 use super::usage::usage;
 use super::*;
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+
+const MINE: &str = "0198a000-0000-7000-8000-000000000001";
+const PRICE: ModelPrice = ModelPrice {
+    in_micros: 1_500_000,
+    out_micros: 7_500_000,
+};
 
 /// At least one row in every exported table.
 fn seed(store: &Store) {
@@ -54,6 +60,7 @@ fn seed(store: &Store) {
     store
         .confirm_connection("0198a000-0000-7000-8000-000000000001", "ready")
         .unwrap();
+    store.set_model_price(MINE, "m", Some(&PRICE)).unwrap();
     store.add_usage(&usage(&conv, "A")).unwrap();
     store.append_audit(&audit_entry()).unwrap();
 }
@@ -1097,4 +1104,104 @@ fn fr_data_02_every_column_type_of_the_schema_can_be_carried() {
             );
         }
     }
+}
+
+/// An export of one finished connection whose model `m` has a price.
+fn export_with_price(name: &str) -> (App, PathBuf) {
+    let a = app(name);
+    a.store
+        .insert_connection(&connection(MINE, "mine"))
+        .unwrap();
+    a.store.confirm_connection(MINE, "ready").unwrap();
+    a.store.set_model_price(MINE, "m", Some(&PRICE)).unwrap();
+    let file = a.dir.0.join("all.jsonl");
+    a.store.export_archive(&file).unwrap();
+    (a, file)
+}
+
+#[test]
+fn fr_mdl_03_a_price_follows_its_connection_to_a_new_id() {
+    let (_from, file) = export_with_price("price-renewed");
+    let to = app("price-renewed-to").store;
+    let mut found = to.archive_connections(&file).unwrap();
+    let renewed = "0198a000-0000-7000-8000-000000000009";
+    found[0].row.id = renewed.into();
+
+    to.import_archive(&file, ImportMode::Merge, &found).unwrap();
+
+    assert_eq!(to.model_prices(renewed).unwrap()[0].price, PRICE);
+    assert!(to.model_prices(MINE).unwrap().is_empty());
+}
+
+#[test]
+fn fr_mdl_03_a_price_of_a_connection_the_user_refused_stays_out() {
+    let (_from, file) = export_with_price("price-refused");
+    let to = app("price-refused-to").store;
+
+    let (report, _) = to.import_archive(&file, ImportMode::Merge, &[]).unwrap();
+
+    assert_eq!((report.imported, report.skipped), (0, 1));
+    assert!(to.model_prices(MINE).unwrap().is_empty());
+}
+
+#[test]
+fn fr_mdl_03_a_file_sets_no_price_on_a_connection_that_is_already_here() {
+    let (_from, file) = export_with_price("price-here");
+    let to = app("price-here-to").store;
+    to.insert_connection(&connection(MINE, "mine")).unwrap();
+    to.confirm_connection(MINE, "ready").unwrap();
+
+    import(&to, &file, ImportMode::Merge).unwrap();
+    assert!(to.model_prices(MINE).unwrap().is_empty());
+
+    import(&to, &file, ImportMode::Replace).unwrap();
+    assert_eq!(to.model_prices(MINE).unwrap()[0].price, PRICE);
+}
+
+#[test]
+fn fr_mdl_03_a_malformed_price_in_a_file_is_refused() {
+    let (from, file) = export_with_price("price-hostile");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let to = app("price-hostile-to").store;
+    for bad in ["-1", "10000000001", "1.5", "null"] {
+        let edited = text.replace(
+            "\"price_in_micros\":1500000",
+            &format!("\"price_in_micros\":{bad}"),
+        );
+        assert_ne!(edited, text);
+
+        let error = refused(&to, &from.dir.0, &edited);
+
+        assert_eq!(error, StoreError::InvalidArchive, "{bad}");
+    }
+    assert!(to.connections().unwrap().is_empty());
+}
+
+#[test]
+fn fr_mdl_03_a_name_that_hides_its_length_in_a_file_is_refused() {
+    let (from, file) = export_with_price("price-name");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let to = app("price-name-to").store;
+    let hidden = format!("\"upstream_model_id\":\"m\\u0000{}\"", "x".repeat(1024));
+    let edited = text.replace("\"upstream_model_id\":\"m\"", &hidden);
+    assert_ne!(edited, text);
+
+    let error = refused(&to, &from.dir.0, &edited);
+
+    assert_eq!(error, StoreError::InvalidArchive);
+}
+
+#[test]
+fn fr_mdl_03_a_price_of_an_unfinished_add_does_not_spoil_the_export() {
+    let a = app("price-unfinished");
+    a.store
+        .insert_connection(&connection(MINE, "mine"))
+        .unwrap();
+    a.store.set_model_price(MINE, "m", Some(&PRICE)).unwrap();
+    let file = a.dir.0.join("all.jsonl");
+    a.store.export_archive(&file).unwrap();
+
+    let text = std::fs::read_to_string(&file).unwrap();
+
+    assert!(!text.contains("model_prices"), "{text}");
 }

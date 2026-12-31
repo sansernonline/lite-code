@@ -3,7 +3,7 @@
 use super::preset::{data_route_for, is_allowed_base_url, profile, unknown_destination, Scheme};
 use super::{CallError, Target};
 use crate::keychain::{api_key_entry, is_connection_id, secret_hint, Secret, SecretStore};
-use crate::store::{ConnectionRow, ImportedConnection, Store, StoreError};
+use crate::store::{ConnectionRow, ImportedConnection, PricedModel, Store, StoreError};
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use std::sync::{Mutex, MutexGuard};
@@ -35,6 +35,9 @@ pub struct ConnectionSummary {
     pub status: String,
     pub has_secret: bool,
     pub secret_hint: Option<String>,
+    /// Those the user set (FR-MDL-03).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub model_prices: Vec<PricedModel>,
 }
 
 pub(super) fn locked(store: &Mutex<Store>) -> MutexGuard<'_, Store> {
@@ -207,7 +210,9 @@ pub fn list_connections(
             let key = secrets
                 .get(&api_key_entry(&row.id))
                 .map_err(|e| e.to_string())?;
+            let model_prices = locked(store).model_prices(&row.id).map_err(code)?;
             Ok(ConnectionSummary {
+                model_prices,
                 has_secret: key.is_some(),
                 secret_hint: key.map(|k| secret_hint(k.expose())),
                 id: row.id,

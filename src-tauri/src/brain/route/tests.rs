@@ -571,6 +571,19 @@ fn fr_brain_15_an_answer_cut_short_was_paid_for_and_takes_the_question_over() {
 }
 
 #[test]
+fn fr_brain_15_a_history_shortened_for_the_large_model_was_paid_for_and_takes_the_question_over() {
+    let (_server, rig) = rig("stats-again-shortened", SURE);
+    let turn = spare(&rig, &priced(1000, Some(3_000_000)));
+    let stopped = ask_again(&rig, &turn, "error");
+    record(&rig, &stopped, "summary", Some(1000));
+
+    let shown = stats(&rig);
+
+    assert_eq!((shown.answered_count, shown.self_answered_count), (1, 0));
+    assert_eq!((shown.saved_usd_micros, shown.unknown_saving_count), (0, 0));
+}
+
+#[test]
 fn fr_brain_15_a_request_that_never_left_or_was_mini_brains_takes_nothing_over() {
     let (_server, rig) = rig("stats-again-unsent", SURE);
     for (kind, tokens_in) in [("chat", 0), ("brain", 1000)] {

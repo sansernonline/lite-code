@@ -13,11 +13,14 @@ function files(dir: string, ending: RegExp): string[] {
   });
 }
 const read = (path: string) => readFileSync(path, "utf8");
-const core = files(CORE, /\.rs$/).filter((path) => !isTest(path));
+// Read once, before the tests: a busy machine takes seconds to open every file.
+const sources = (dir: string, ending: RegExp) => files(dir, ending).map((path) => ({ path, text: read(path) }));
+const core = sources(CORE, /\.rs$/).filter(({ path }) => !isTest(path));
+const web = sources("src", /\.tsx?$/);
 const using = (word: RegExp) =>
   core
-    .filter((path) => word.test(read(path)))
-    .map((path) => path.replaceAll("\\", "/").slice(CORE.length + 1))
+    .filter(({ text }) => word.test(text))
+    .map(({ path }) => path.replaceAll("\\", "/").slice(CORE.length + 1))
     .sort();
 
 describe("FR-EXEC-02_TC-EXEC-002 no path from Mini Brain to a command that runs", () => {
@@ -89,7 +92,7 @@ describe("FR-BRAIN-17_TC-BRAIN-022 the brake cannot be changed", () => {
     expect(state).toContain("const MAX_HELD_IN_A_ROW: u32 = 3;");
     expect(state).toContain("const MAX_HELD: u32 = 20;");
     expect(using(/MAX_HELD/)).toEqual(["tools/state.rs"]);
-    const screens = files("src", /\.tsx?$/).filter((path) => /maxHeld|vetoLimit|veto_limit/i.test(read(path)));
-    expect(screens).toEqual([]);
+    const screens = web.filter(({ text }) => /maxHeld|vetoLimit|veto_limit/i.test(text));
+    expect(screens.map(({ path }) => path)).toEqual([]);
   });
 });

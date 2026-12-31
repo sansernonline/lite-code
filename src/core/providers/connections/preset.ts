@@ -1,4 +1,4 @@
-import { AUTH_SCHEMES, DATA_ROUTES, DIALECTS } from "./types";
+import { AUTH_SCHEMES, DATA_ROUTES, DIALECTS, PRICE_FORMATS } from "./types";
 import type { DataRoute, Preset } from "./types";
 
 export interface PresetFile {
@@ -30,6 +30,9 @@ export function parsePreset(raw: unknown): Preset {
   const discovery = raw.discovery;
   if (!isRecord(discovery) || !isText(discovery.path) || !discovery.path.startsWith("/"))
     throw new Error("discovery.path must start with /");
+  const { path, priceFormat } = discovery;
+  if (priceFormat !== undefined && !isOneOf(PRICE_FORMATS, priceFormat))
+    throw new Error("unknown discovery.priceFormat");
   return {
     schemaVersion: 1,
     id: raw.id,
@@ -38,7 +41,7 @@ export function parsePreset(raw: unknown): Preset {
     baseUrl: raw.baseUrl,
     auth: { scheme: auth.scheme, headers: parseHeaders(auth.headers) },
     defaultDataRoute,
-    discovery: { path: discovery.path },
+    discovery: { path, priceFormat },
     quirks: isRecord(raw.quirks) ? raw.quirks : {},
     privacyParams: raw.privacyParams ?? null,
     credit: raw.credit ?? null,

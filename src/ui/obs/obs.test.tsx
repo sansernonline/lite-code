@@ -52,6 +52,17 @@ describe("FR-OBS-01_TC-OBS-018_account_cannot_be_read_but_the_app_records_are_co
     expect(unknown).toContain("ไม่ทราบราคา");
     expect(unknown).not.toContain("฿0.00");
   });
+
+  it.each([
+    [100, "&lt;฿0.01"],
+    [0, "฿0.00"],
+  ])("shows a cost of %i micro US dollars as %s", (costUsdMicros, text) => {
+    const html = renderToStaticMarkup(
+      <RequestList rows={[{ ...row(1), costUsdMicros }]} money={money} onRetry={nothing} />,
+    );
+
+    expect(html).toContain(text);
+  });
 });
 
 const cost = (modelLabel: string, requests: number, costUsdMicros: number, unknownCost = 0) => ({
@@ -65,6 +76,7 @@ describe("FR-OBS-07_an_unknown_cost_is_never_shown_as_zero", () => {
   it.each([
     ["still loading", undefined, { text: "—" }],
     ["no request", [], { text: "฿0.00" }],
+    ["too small to show", [cost("A", 1, 100)], { text: "<฿0.01" }],
     ["all unknown", [cost("A", 2, 0, 2)], { text: "ไม่ทราบราคา" }],
     [
       "partly unknown",
@@ -73,6 +85,12 @@ describe("FR-OBS-07_an_unknown_cost_is_never_shown_as_zero", () => {
     ],
   ])("%s", (_name, models, expected) => {
     expect(costSummary(models, money)).toEqual(expected);
+  });
+
+  it("shows a tiny cost of one model as more than nothing", () => {
+    const html = renderToStaticMarkup(<CostTable models={[cost("A", 1, 100)]} money={money} />);
+
+    expect(html).not.toContain("฿0.00");
   });
 
   it("uses the same words in the table's total", () => {

@@ -1,6 +1,6 @@
 import type { UsageRow } from "../../core/obs/store";
 import type { LedgerCategory } from "../../core/schema/context-item";
-import { formatMoney, type MoneySetting } from "../chat/logic/currency";
+import { amountText, type MoneySetting } from "../chat/logic/currency";
 
 const NONE = "—";
 const number = (n: number | null) => (n === null ? NONE : n.toLocaleString("en-US"));
@@ -14,7 +14,7 @@ export function usageCells(row: UsageRow, money: MoneySetting) {
   const mark = row.estimated ? "≈ " : "";
   return {
     tokens: `${mark}${number(row.tokensIn)} / ${number(row.tokensOut)}`,
-    cost: row.costUsdMicros === null ? "ไม่ทราบราคา" : mark + formatMoney(row.costUsdMicros, money),
+    cost: row.costUsdMicros === null ? "ไม่ทราบราคา" : mark + amountText(row.costUsdMicros, money),
     ttft: seconds(row.ttftMs),
     total: seconds(row.totalMs),
     status: STATUS[row.status],

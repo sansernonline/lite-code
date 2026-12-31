@@ -2,7 +2,8 @@ use super::KEY;
 use crate::keychain::{set_connection_secret, SecretStore};
 use crate::providers::*;
 use crate::store::tests::{MemoryStore, TempDir};
-use crate::store::Store;
+use crate::store::{ModelPrice, Store};
+use serde_json::json;
 use std::sync::Mutex;
 
 struct App {
@@ -94,12 +95,32 @@ fn fr_conn_01_add_confirm_list_and_remove() {
         (id.as_str(), "ready")
     );
     assert_eq!(one.data_route, "third_party");
+    assert!(!listed.contains("modelPrices"), "{listed}");
     assert_eq!(one.secret_hint.as_deref(), Some("…6789"));
 
     remove_connection(&app.store, &app.secrets, &id).unwrap();
     assert!(app.list().is_empty());
     assert_eq!(app.key_of(&id), None);
     remove_connection(&app.store, &app.secrets, &id).unwrap();
+}
+
+#[test]
+fn fr_mdl_03_the_list_carries_the_prices_the_user_set() {
+    let app = app();
+    let id = app.add_with_key("Main");
+    confirm_connection(&app.store, &id, "ready").unwrap();
+    let price: ModelPrice =
+        serde_json::from_value(json!({ "inMicros": 1_500_000, "outMicros": 0 })).unwrap();
+    app.store
+        .lock()
+        .unwrap()
+        .set_model_price(&id, "vendor/m", Some(&price))
+        .unwrap();
+
+    let listed = serde_json::to_value(app.list()).unwrap();
+
+    let expected = json!([{ "model": "vendor/m", "inMicros": 1_500_000, "outMicros": 0 }]);
+    assert_eq!(listed[0]["modelPrices"], expected);
 }
 
 #[test]

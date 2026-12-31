@@ -46,6 +46,17 @@ describe("FR-UI-06_TC-UI-048_13b_a_stored_answer_says_what_happened_to_it", () =
     expect(stats.text).not.toContain("฿0.00");
     expect(stats.text).not.toContain("TTFT");
   });
+
+  it.each([
+    [100, "≈ <฿0.01"],
+    [0, "≈ ฿0.00"],
+  ])("shows a cost of %i micro US dollars as %s", (costUsdMicros, text) => {
+    const usage = { tokensIn: 10, tokensOut: 5, estimated: false, costUsdMicros, ttftMs: null, totalMs: 1000 };
+
+    const stats = messageStats(only({ status: "complete", usage }), { currency: "THB", fxRate: 36 });
+
+    expect(stats.text).toContain(text);
+  });
 });
 
 describe("FR-TOOL-06_a_call_without_a_result", () => {

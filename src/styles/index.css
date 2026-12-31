@@ -2257,6 +2257,42 @@ select.inp {
   padding: 20px;
   overflow: auto;
 }
+.price-list {
+  list-style: none;
+  margin: 16px 0;
+  padding: 0;
+}
+.price-list li {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+.price-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.price-row .mono {
+  overflow-wrap: anywhere;
+}
+.price-row small {
+  display: block;
+  color: var(--ink-3);
+}
+.price-row .btn {
+  flex: none;
+}
+.price-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 12px;
+}
+.price-form .note,
+.price-form .rowactions {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 .r14-form {
   display: grid;
   gap: 16px;

@@ -16,6 +16,14 @@ export function formatMoney(usdMicros: number, { currency, fxRate }: MoneySettin
   return currency === "USD" ? "$" + usdText(usd) : "฿" + thbText(usd * fxRate);
 }
 
+/** As `formatMoney`, but an amount too small to show is never shown as nothing. */
+export function amountText(usdMicros: number, money: MoneySetting) {
+  const text = formatMoney(usdMicros, money);
+  const isTiny = usdMicros > 0 && Number(text.slice(1)) === 0;
+  if (!isTiny) return text;
+  return money.currency === "USD" ? "<$0.001" : "<฿0.01";
+}
+
 // Round first, then pick the shape, so 9.996 shows as "10" and not "10.00".
 const round = (n: number, digits: number) => Number(n.toFixed(digits));
 const whole = (n: number) => Math.round(n).toLocaleString("en-US");

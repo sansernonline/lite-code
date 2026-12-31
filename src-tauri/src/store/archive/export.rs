@@ -133,6 +133,9 @@ fn write_table(conn: &rusqlite::Connection, table: &str, out: &mut Lines) -> Res
     // An add that never finished is not data yet; the next start removes it.
     let filter = match table {
         "connections" => " WHERE status_checked_at IS NOT NULL",
+        "model_prices" => {
+            " WHERE connection_id IN (SELECT id FROM connections WHERE status_checked_at IS NOT NULL)"
+        }
         _ => "",
     };
     let sql = format!(

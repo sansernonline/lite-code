@@ -28,6 +28,7 @@ describe("NFR-MAINT-01_malformed_preset_files_are_rejected", () => {
     ["userinfo url", { baseUrl: "https://user:pass@api.acme.example/v1" }, "baseUrl"],
     ["bad dialect", { dialect: "cohere" }, "dialect"],
     ["bad defaultDataRoute", { defaultDataRoute: "cloud" }, "defaultDataRoute"],
+    ["an unknown price format", { discovery: { path: "/models", priceFormat: "per_1k" } }, "priceFormat"],
     ["Authorization header", { auth: { scheme: "none", headers: { Authorization: "Bearer x" } } }, "auth.headers"],
     [
       "Proxy-Authorization header",

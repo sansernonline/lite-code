@@ -1,5 +1,5 @@
 import type { ModelCost } from "../../core/obs/store";
-import { formatMoney, type MoneySetting } from "../chat/logic/currency";
+import { amountText, type MoneySetting } from "../chat/logic/currency";
 
 const sum = (models: ModelCost[], of: (m: ModelCost) => number) => models.reduce((total, m) => total + of(m), 0);
 
@@ -8,7 +8,7 @@ export function costSummary(models: ModelCost[] | undefined, money: MoneySetting
   if (!models) return { text: "—" };
   const unknown = sum(models, (m) => m.unknownCost);
   if (unknown && unknown === sum(models, (m) => m.requests)) return { text: "ไม่ทราบราคา" };
-  const text = formatMoney(
+  const text = amountText(
     sum(models, (m) => m.costUsdMicros),
     money,
   );
@@ -34,7 +34,7 @@ export function CostTable({ models, money }: { models: ModelCost[]; money: Money
               <tr key={m.modelLabel}>
                 <td>{m.modelLabel}</td>
                 <td>{m.requests} ครั้ง</td>
-                <td>{m.unknownCost === m.requests ? "ไม่ทราบราคา" : formatMoney(m.costUsdMicros, money)}</td>
+                <td>{m.unknownCost === m.requests ? "ไม่ทราบราคา" : amountText(m.costUsdMicros, money)}</td>
               </tr>
             ))}
             <tr>

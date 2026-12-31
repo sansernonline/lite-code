@@ -1,5 +1,5 @@
 import type { BrainAnswer } from "../../../core/chat/history";
-import { formatMoney, type MoneySetting } from "./currency";
+import { amountText, formatMoney, type MoneySetting } from "./currency";
 
 export type MessageUsage = {
   tokensIn: number;
@@ -51,6 +51,6 @@ function usageParts(usage: MessageUsage, money: MoneySetting): string[] {
     `${mark}${number(usage.tokensIn + usage.tokensOut)} โทเค็น`,
     ...(shownSpeed === "0.0" ? [] : [`${shownSpeed} โทเค็น/วินาที`]),
     ...(usage.ttftMs === null ? [] : [`รอคำแรก (TTFT) ${(usage.ttftMs / 1000).toFixed(2)} วิ`]),
-    cost === null ? "ไม่ทราบราคา" : `≈ ${formatMoney(cost, money)}`,
+    cost === null ? "ไม่ทราบราคา" : `≈ ${amountText(cost, money)}`,
   ];
 }

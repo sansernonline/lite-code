@@ -1,3 +1,5 @@
+import { bundledPresets } from "./bundled";
+import { isAmount, priceMicros, type ListedPrice, type ModelPrice } from "./price";
 import { callProvider, LOOKUP_TIMEOUT_MS, readText } from "./request";
 import type { Connection, ProviderClient } from "./types";
 
@@ -47,6 +49,64 @@ export function parseWindows(body: unknown): Map<string, number> {
   return windows;
 }
 
+const TOKENS_PER_PRICE = 1_000_000;
+
+/** `null` too when each request costs something beside its tokens. */
+function tokenPrice(pricing: Record<string, unknown>): ModelPrice | null {
+  const inMicros = priceMicros(pricing.prompt, TOKENS_PER_PRICE);
+  const outMicros = priceMicros(pricing.completion, TOKENS_PER_PRICE);
+  const hasFee = priceMicros(pricing.request ?? "0", 1) !== 0;
+  return inMicros === null || outMicros === null || hasFee ? null : { inMicros, outMicros };
+}
+
+/** The length an override starts at; `null` when it depends on anything else, such as the hour. */
+function startOf(override: Record<string, unknown>): number | null {
+  const conditions = Object.keys(override).filter((key) => !isAmount(override[key]));
+  const start = override.min_prompt_tokens;
+  const isByLength = conditions.length === 1 && Number.isSafeInteger(start) && Number(start) > 0;
+  return isByLength ? Number(start) : null;
+}
+
+/** One price that is never too low without saying so: an override that breaks it makes it unknown. */
+function listedPrice(pricing: unknown): ListedPrice | null {
+  if (!isRecord(pricing)) return null;
+  const base = tokenPrice(pricing);
+  const overrides = pricing.overrides ?? [];
+  if (!base || !Array.isArray(overrides)) return null;
+  let dearerFromTokens: number | undefined;
+  for (const override of overrides) {
+    if (!isRecord(override)) return null;
+    const price = tokenPrice({ ...pricing, ...override });
+    if (price?.inMicros === base.inMicros && price.outMicros === base.outMicros) continue;
+    const start = startOf(override);
+    const isDearer = price !== null && price.inMicros >= base.inMicros && price.outMicros >= base.outMicros;
+    if (start === null || !isDearer) return null;
+    dearerFromTokens = Math.min(start, dearerFromTokens ?? start);
+  }
+  return { ...base, dearerFromTokens };
+}
+
+/**
+ * US dollars per token, as text; "-1" on a router whose price is not fixed (https://openrouter.ai/docs/api/reference/models,
+ * read 2026-12-31). `overrides` as in the public list of that day.
+ */
+function parseOpenRouterPrices(body: unknown): Map<string, ListedPrice> {
+  const prices = new Map<string, ListedPrice>();
+  if (!isRecord(body) || !Array.isArray(body.data)) return prices;
+  for (const item of body.data) {
+    const [id] = parseModelIds({ data: [item] });
+    const price = listedPrice(item?.pricing);
+    if (id && price && !prices.has(id)) prices.set(id, price);
+  }
+  return prices;
+}
+
+/** The same field at another address may count in another unit, so only the provider's own address is believed. */
+function listedPrices({ presetId, baseUrl }: Connection, body: unknown) {
+  const preset = bundledPresets().find((p) => p.id === presetId && p.baseUrl === baseUrl);
+  return preset?.discovery.priceFormat === "openrouter" ? parseOpenRouterPrices(body) : undefined;
+}
+
 /** Lists what the endpoint offers; importing is a separate, user-chosen step (FR-CONN-03). */
 export async function discoverModels(
   connection: Connection,
@@ -60,6 +120,7 @@ export async function discoverModels(
   const body: unknown = JSON.parse(await readText(response, MAX_LIST_BYTES));
   const ids = parseModelIds(body);
   connection.modelWindows = parseWindows(body);
+  connection.listedPrices = listedPrices(connection, body);
   connection.discoveredModelCount = ids.length;
   return ids;
 }

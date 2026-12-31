@@ -1,5 +1,5 @@
 import type { UsageRow } from "../../core/obs/store";
-import { formatMoney, type MoneySetting } from "../chat/logic/currency";
+import { amountText, type MoneySetting } from "../chat/logic/currency";
 
 export type Total = { label: string; value: string; hint: string };
 
@@ -19,7 +19,7 @@ export function spendTotals(rows: UsageRow[], isComplete: boolean, money: MoneyS
       const spent = inPeriod.reduce((sum, r) => sum + (r.costUsdMicros ?? 0), 0);
       return {
         label,
-        value: unknown && unknown === inPeriod.length ? "ไม่ทราบราคา" : formatMoney(spent, money),
+        value: unknown && unknown === inPeriod.length ? "ไม่ทราบราคา" : amountText(spent, money),
         hint: unknown ? `ไม่นับ ${unknown} ครั้งที่ไม่ทราบราคา` : `${inPeriod.length} คำขอ`,
       };
     });

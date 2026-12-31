@@ -17,6 +17,12 @@ describe("FR-OBS-07_history_totals_of_today_and_this_month", () => {
     ]);
   });
 
+  it("shows a tiny total as more than nothing", () => {
+    const totals = spendTotals([row(25, 100)], true, money, NOW);
+
+    expect(totals.map((t) => t.value)).toEqual(["<$0.001", "<$0.001"]);
+  });
+
   it("leaves out a period that a cut list cannot cover", () => {
     const totals = spendTotals([row(25, 1_000_000), row(24, 1_000_000)], false, money, NOW);
 
