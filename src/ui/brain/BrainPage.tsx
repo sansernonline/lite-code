@@ -8,6 +8,7 @@ import { Loading, ReadError } from "../shell/PageState";
 import { NOT_RUNNING, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
 import { BrainAnswerMin } from "./BrainAnswerMin";
 import { BrainModel } from "./BrainModel";
+import { BrainSavings } from "./BrainSavings";
 import { BrainTimes } from "./BrainTimes";
 
 const LAST_RUN = "ครั้งล่าสุดที่ Mini Brain ทำงาน";
@@ -77,6 +78,7 @@ export function BrainPage({ onGo }: { onGo: (page: string) => void }) {
   const { brain } = appChats();
   const api = brain.api;
   const page = useLoad(() => Promise.all([api.config(), api.status()]), "brain");
+  const stats = useLoad(api.stats, "brain");
   /** What the last save returned: the page shows it at once, before it has read again. */
   const [saved, setSaved] = useState<BrainConfig>();
   const [read, status] = page.data ?? [];
@@ -105,15 +107,21 @@ export function BrainPage({ onGo }: { onGo: (page: string) => void }) {
           />
         )}
         {!page.data && !page.isFailed && <Loading />}
-        {config && status && <Loaded config={config} status={status} list={api.models} onChange={change} onGo={onGo} />}
+        {config && status && (
+          <Loaded config={config} status={status} stats={stats} list={api.models} onChange={change} onGo={onGo} />
+        )}
       </div>
     </>
   );
 }
 
-type LoadedProps = Omit<Parameters<typeof BrainModel>[0], "config"> & { config: BrainConfig; status: BrainStatus };
+type LoadedProps = Omit<Parameters<typeof BrainModel>[0], "config"> &
+  Parameters<typeof BrainSavings>[0] & {
+    config: BrainConfig;
+    status: BrainStatus;
+  };
 
-function Loaded({ config, status, list, onChange, onGo }: LoadedProps) {
+function Loaded({ config, status, stats, list, onChange, onGo }: LoadedProps) {
   const { enabled } = config;
   const [switchError, setSwitchError] = useState("");
   const reason = status.last?.reason;
@@ -168,6 +176,7 @@ function Loaded({ config, status, list, onChange, onGo }: LoadedProps) {
           </p>
         )}
       </div>
+      <BrainSavings stats={stats} />
       <div className="card">
         <BrainTimes saved={config} onSave={onChange}>
           <BrainModel config={config} list={list} onChange={onChange} onGo={onGo} />

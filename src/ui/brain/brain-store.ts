@@ -6,6 +6,7 @@ import {
   type BrainDecision,
   type BrainOutcome,
   type BrainReason,
+  type LargeModel,
   type RewriteChoice,
 } from "../../core/brain/brain";
 import type { TauriCore } from "../../core/providers/connections/tauri-client";
@@ -161,8 +162,8 @@ export function createBrainStore(core: TauriCore) {
   const stepOf = (chatId: string) => ({
     cancel: api.cancel,
     rewrite: api.rewrite,
-    answerHere: async (turnId: string) => {
-      const answer = await api.answerHere(turnId);
+    answerHere: async (turnId: string, large: LargeModel) => {
+      const answer = await api.answerHere(turnId, large);
       const decision = answer && (await api.decision(turnId).catch(() => null));
       if (decision) setLast(chatId, decision);
       return answer;

@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 const MAX_LABEL_CHARS: usize = 200;
 /// The largest whole number every screen (JavaScript) shows exactly.
-const MAX_FIGURE: i64 = 1 << 53;
+pub const MAX_FIGURE: i64 = 1 << 53;
 const TOKENS_PER_PRICE: i128 = 1_000_000;
 
 /// What a finished request reports. Prices are per million tokens, as they were when it was made.
@@ -94,8 +94,16 @@ pub(super) fn is_bounded(value: &Sql) -> bool {
     }
 }
 
+/// Tokens, and their prices per million.
+pub struct Priced {
+    pub tokens_in: Option<i64>,
+    pub tokens_out: Option<i64>,
+    pub price_in_micros: Option<i64>,
+    pub price_out_micros: Option<i64>,
+}
+
 /// Rounded half up to a whole micro-dollar; `None` when a price or a token count is unknown.
-fn cost(u: &NewUsage) -> Result<Option<i64>> {
+pub fn cost_of(u: &Priced) -> Result<Option<i64>> {
     let (Some(tokens_in), Some(tokens_out), Some(price_in), Some(price_out)) = (
         u.tokens_in,
         u.tokens_out,
@@ -126,7 +134,12 @@ impl Store {
     }
 
     pub fn add_usage(&self, u: &NewUsage) -> Result<()> {
-        let cost = cost(u)?;
+        let cost = cost_of(&Priced {
+            tokens_in: u.tokens_in,
+            tokens_out: u.tokens_out,
+            price_in_micros: u.price_in_micros,
+            price_out_micros: u.price_out_micros,
+        })?;
         let texts = [
             &u.conversation_id,
             &u.turn_id,

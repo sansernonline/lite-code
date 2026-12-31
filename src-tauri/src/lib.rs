@@ -62,6 +62,7 @@ pub fn run() {
             brain::command::brain_cancel,
             brain::command::brain_decision_get,
             brain::command::brain_status,
+            brain::command::brain_stats_get,
             brain::command::brain_models,
             memory::command::memory_list,
             memory::command::memory_create,

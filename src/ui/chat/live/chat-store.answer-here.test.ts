@@ -56,6 +56,19 @@ describe("FR-BRAIN-13_mini_brain_answers_from_memory", () => {
     });
   });
 
+  it("FR-BRAIN-15_says_what_the_model_would_have_been_sent_and_its_price", async () => {
+    const { fake, send, chatId } = setup();
+    const priced = { ...route, priceInMicros: 3_000_000, priceOutMicros: null };
+
+    await send({ route: priced });
+    await send({ route: priced, chatId: chatId() });
+
+    const [first, second] = fake.named("brain_answer_here").map((asked) => asked.large);
+    // 16 Thai letters at 1.5 a token.
+    expect(first).toEqual({ tokensIn: 11, priceInMicros: 3_000_000, priceOutMicros: null });
+    expect(second.tokensIn).toBeGreaterThan(22);
+  });
+
   it("asks the model when that is wanted, and not Mini Brain again", async () => {
     const { fake, send, chatId, thread } = setup();
     await send();

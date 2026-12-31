@@ -58,6 +58,21 @@ export interface LocalAnswer {
   confidence: number;
   min: number;
 }
+/** The model that is asked unless Mini Brain answers, and the tokens it would be sent. */
+export interface LargeModel {
+  tokensIn: number;
+  /** Per million tokens; `null` when unknown. */
+  priceInMicros: number | null;
+  priceOutMicros: number | null;
+}
+/** Of every question kept here that has an answer; one asked again counts once. */
+export interface BrainStats {
+  answeredCount: number;
+  selfAnsweredCount: number;
+  savedUsdMicros: number;
+  /** Of its own answers, those without a known saving. */
+  unknownSavingCount: number;
+}
 /** Under which the core stores it (src-tauri/src/store/brain.rs). */
 export const BRAIN_LABEL = "Mini Brain";
 
@@ -124,7 +139,8 @@ export function tauriBrain(invoke: Invoke) {
     /** `null`: the message goes as typed. */
     rewrite: (turnId: string) => invoke("brain_rewrite", { turnId }) as Promise<RewriteProposal | null>,
     /** `null`: the question goes to the model. */
-    answerHere: (turnId: string) => invoke("brain_answer_here", { turnId }) as Promise<LocalAnswer | null>,
+    answerHere: (turnId: string, large: LargeModel) =>
+      invoke("brain_answer_here", { turnId, large }) as Promise<LocalAnswer | null>,
     decideRewrite: async (turnId: string, choice: RewriteChoice): Promise<void> =>
       void (await invoke("brain_rewrite_decide", { turnId, editedText: null, ...choice })),
     setRewriteAuto: async (conversationId: string, isAuto: boolean) =>
@@ -136,6 +152,7 @@ export function tauriBrain(invoke: Invoke) {
     config: (conversationId?: string) => invoke("brain_config_get", { conversationId }) as Promise<BrainConfig>,
     setConfig: (change: BrainChange) => invoke("brain_config_set", { change }) as Promise<BrainConfig>,
     status: () => invoke("brain_status", {}) as Promise<BrainStatus>,
+    stats: () => invoke("brain_stats_get", {}) as Promise<BrainStats>,
     models: (models: Omit<BrainModel, "place">[]) => invoke("brain_models", { models }) as Promise<BrainModel[]>,
     setChat: async (conversationId: string, enabled: boolean | null) =>
       void (await invoke("brain_thread_set", { conversationId, enabled })),

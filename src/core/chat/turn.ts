@@ -1,5 +1,5 @@
 /** One question to one model: streamed, traced, recorded, and stored as it happens. */
-import { BRAIN_LABEL, type Brain, type BrainOutcome, type LocalAnswer } from "../brain/brain";
+import { BRAIN_LABEL, type Brain, type BrainOutcome, type LargeModel, type LocalAnswer } from "../brain/brain";
 import type { RewriteChoice, RewriteProposal } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
@@ -297,12 +297,21 @@ async function adjusted(
   }
 }
 
+/** What the model would be asked now. The oldest messages that need a summary are not counted. */
+function largeModel({ messages, compaction, route }: TurnInput, memory: MemoryText | null): LargeModel {
+  const { priceInMicros, priceOutMicros } = route;
+  const parts = partsOf({ messages: messages.slice(compaction?.count ?? 0), params: {} }, { memory });
+  return { tokensIn: parts.reduce((n, p) => n + p.tokens, 0), priceInMicros, priceOutMicros };
+}
+
 /** Mini Brain's own answer, or `null`, and then the model is asked, which is also what any trouble means. */
 async function answeredHere(
-  { turnId, isDirect, canAnswerHere, signal }: TurnInput,
+  input: TurnInput,
   { brain, log }: TurnDeps,
   outcome: BrainOutcome | null,
+  memory: MemoryText | null,
 ): Promise<LocalAnswer | null> {
+  const { turnId, isDirect, canAnswerHere, signal } = input;
   const isQuestion = outcome?.state === "ran" && outcome.decision?.intent === "question";
   if (!canAnswerHere || isDirect || !isQuestion || !brain?.answerHere || signal.aborted) return null;
   const stop = () =>
@@ -310,7 +319,7 @@ async function answeredHere(
   signal.addEventListener("abort", stop);
   try {
     // Waited for also after a stop: the core may have stored the answer just before.
-    return await brain.answerHere(turnId);
+    return await brain.answerHere(turnId, largeModel(input, memory));
   } catch (error) {
     log.error("memory not looked at", { code: String(error) });
     return null;
@@ -400,7 +409,7 @@ export async function runTurn(
   const memory = await recall(input, deps, (message) => warnings.add(message));
   const askedAt = Date.now();
   // The core reads what was typed; words chosen instead of those go to the model.
-  const local = text ? null : await answeredHere(input, deps, brain);
+  const local = text ? null : await answeredHere(input, deps, brain, memory);
   if (local) {
     // The core stored it and ended the turn; what the model would have been given is no news.
     label = BRAIN_LABEL;

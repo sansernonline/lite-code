@@ -15,7 +15,7 @@ import { blocksOf, RESUME_TEXT, tauriHistory, textOf, toCanonical } from "../../
 import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
-import type { RewriteChoice, RewriteProposal } from "../../../core/brain/brain";
+import type { LargeModel, RewriteChoice, RewriteProposal } from "../../../core/brain/brain";
 import { readPlan } from "../../../core/plan/plan";
 import { COMPACTION_FAILED } from "../../../core/obs/turn";
 import { tauriObs } from "../../../core/obs/store";
@@ -322,9 +322,9 @@ const prepared = (
     setPreparing(true);
     return step.rewrite(turnId).finally(() => setPreparing(false));
   },
-  answerHere: (turnId: string) => {
+  answerHere: (turnId: string, large: LargeModel) => {
     setPreparing(true);
-    return step.answerHere(turnId).finally(() => setPreparing(false));
+    return step.answerHere(turnId, large).finally(() => setPreparing(false));
   },
 });
 

@@ -1,5 +1,6 @@
 /** A Rust core in the page, shared by the specs of the real path. */
 import { expect, type Page } from "@playwright/test";
+import type { BrainStats } from "../src/core/brain/brain";
 import { COMMAND_ARGS } from "../src/core/chat/fake-core";
 
 type Options = {
@@ -36,6 +37,8 @@ export type FakeBrain = {
   rewrite?: string;
   /** What a question is answered with from memory, and how surely. */
   answer?: { text: string; confidence: number };
+  /** What the core counted; left out, nothing yet. */
+  stats?: BrainStats;
   /** The threshold cannot be kept. */
   isMinRefused?: boolean;
   /** The app does not wait for Mini Brain. */
@@ -265,6 +268,10 @@ export async function fakeCore(page: Page, options: Options = {}) {
               return keep();
             case "brain_decision_get":
               return state.decisions[a.turnId] ?? null;
+            case "brain_stats_get":
+              return (
+                brain.stats ?? { answeredCount: 0, selfAnsweredCount: 0, savedUsdMicros: 0, unknownSavingCount: 0 }
+              );
             case "brain_status": {
               const made = Object.values(state.decisions);
               const times = made.map((d: any) => d.durationMs);

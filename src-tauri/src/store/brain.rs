@@ -1,6 +1,7 @@
 //! What Mini Brain keeps: its settings and one decision per turn (FR-BRAIN-02, 07, 10).
 use super::chat::{text_of, write_answer};
 use super::memory::USED;
+use super::usage::MAX_FIGURE;
 use super::{now_ms, NewUsage, Result, Store, StoreError};
 use crate::keychain::redact;
 use rusqlite::{params, OptionalExtension, Row};
@@ -65,6 +66,24 @@ pub struct BrainAnswer {
     pub confidence: f64,
     pub tokens: Option<i64>,
     pub total_ms: i64,
+}
+
+/// Mini Brain's own answer, and what the large model would have cost; `None` when its price is unknown.
+pub struct BrainReply {
+    pub text: String,
+    pub saved_micros: Option<i64>,
+}
+
+/// Of every question kept here that has an answer. One asked again counts once, and as the large model's
+/// when that answered or was paid for.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrainStats {
+    pub answered_count: i64,
+    pub self_answered_count: i64,
+    pub saved_usd_micros: i64,
+    /// Of its own answers, those without a known saving.
+    pub unknown_saving_count: i64,
 }
 
 /// Under which Mini Brain's own answers are stored.
@@ -308,7 +327,7 @@ impl Store {
         turn_id: &str,
         route: &BrainRoute,
         version: Option<&str>,
-        answer: Option<&str>,
+        answer: Option<&BrainReply>,
         usage: Option<&NewUsage>,
     ) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
@@ -318,7 +337,7 @@ impl Store {
         let _ = usage.map(|usage| self.add_usage(usage));
         self.conn.execute(
             "UPDATE brain_decisions SET answered_by_brain = ?2, route_reason = ?3, route_ms = ?4, \
-             route_confidence = ?5, route_min = ?6, route_tokens = ?7, \
+             route_confidence = ?5, route_min = ?6, route_tokens = ?7, est_saved_micros = ?9, \
              prompt_versions_json = json_set(prompt_versions_json, '$.route', ?8) WHERE turn_id = ?1",
             params![
                 turn_id,
@@ -328,15 +347,43 @@ impl Store {
                 route.confidence,
                 route.min,
                 route.tokens,
-                version
+                version,
+                answer.and_then(|reply| reply.saved_micros)
             ],
         )?;
-        if let Some(text) = answer {
+        if let Some(BrainReply { text, .. }) = answer {
             let content = json!([{ "type": "text", "text": text }]).to_string();
             write_answer(&tx, turn_id, &content, "complete", BRAIN_LABEL)?;
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// A question is joined with the one its branch row names, one step only, when both stand at the same
+    /// place of one chat. An answer cut short counts against Mini Brain when its request was sent: it was paid for.
+    pub fn brain_stats(&self) -> Result<BrainStats> {
+        let sql = "WITH questions AS ( \
+               SELECT min(ifnull(d.answered_by_brain, 0)) AS is_own, max(d.est_saved_micros) AS saved \
+               FROM turns t JOIN messages m ON m.id = t.user_message_id \
+               LEFT JOIN brain_decisions d ON d.turn_id = t.id \
+               LEFT JOIN message_branches b ON b.message_id = m.id \
+               LEFT JOIN messages f ON f.id = b.branch_of \
+                 AND f.conversation_id = m.conversation_id AND f.parent_id IS m.parent_id \
+               WHERE t.status = 'done' OR EXISTS (SELECT 1 FROM usage_records u \
+                 WHERE u.turn_id = t.id AND u.kind = 'chat' AND u.tokens_in IS NOT 0) \
+               GROUP BY ifnull(f.id, m.id) HAVING max(t.status = 'done')) \
+             SELECT count(*), ifnull(sum(is_own), 0), total(saved) FILTER (WHERE is_own), \
+               count(*) FILTER (WHERE is_own AND saved IS NULL) \
+             FROM questions";
+        Ok(self.conn.query_row(sql, [], |r| {
+            Ok(BrainStats {
+                answered_count: r.get(0)?,
+                self_answered_count: r.get(1)?,
+                // As `cost_by_model`: `total` cannot overflow.
+                saved_usd_micros: (r.get::<_, f64>(2)? as i64).min(MAX_FIGURE),
+                unknown_saving_count: r.get(3)?,
+            })
+        })?)
     }
 
     /// By question: the figures of the answers Mini Brain gave itself.

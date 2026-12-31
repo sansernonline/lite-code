@@ -1,11 +1,11 @@
 //! What the screens and the turn loop call.
 use super::risk::{advise, Advice, Question};
 use super::{
-    Brain, Change, DecisionView, Hold, ListedModel, LocalAnswer, Model, Outcome, Proposal,
-    Settings, Status,
+    Brain, Change, DecisionView, Hold, LargeModel, ListedModel, LocalAnswer, Model, Outcome,
+    Proposal, Settings, Status,
 };
 use crate::keychain::app_secret_store;
-use crate::store::{RewriteChoice, Store};
+use crate::store::{BrainStats, RewriteChoice, Store};
 use serde::Serialize;
 use std::sync::Mutex;
 use tauri::{Manager, State};
@@ -113,11 +113,12 @@ pub async fn brain_rewrite(
 #[tauri::command]
 pub async fn brain_answer_here(
     turn_id: String,
+    large: LargeModel,
     app: tauri::AppHandle,
 ) -> Result<Option<LocalAnswer>, String> {
     let (store, brain) = (app.state::<Mutex<Store>>(), app.state::<Brain>());
     let secrets = app_secret_store();
-    let (answer, hold) = super::answer_here(&store, &secrets, &brain, &turn_id).await?;
+    let (answer, hold) = super::answer_here(&store, &secrets, &brain, &turn_id, &large).await?;
     if let Some(hold) = hold {
         keep_loaded(&app, hold);
     }
@@ -178,6 +179,13 @@ pub fn brain_cancel(turn_id: Option<String>, brain: State<Brain>) {
 #[tauri::command(async)]
 pub fn brain_status(store: Database, brain: State<Brain>) -> Result<Status, String> {
     super::status(&store, &app_secret_store(), &brain)
+}
+
+#[tauri::command(async)]
+pub fn brain_stats_get(store: Database) -> Result<BrainStats, String> {
+    super::locked(&store)
+        .brain_stats()
+        .map_err(super::db_failed)
 }
 
 #[tauri::command]

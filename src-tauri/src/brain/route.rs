@@ -6,9 +6,12 @@ use super::{
     ask_model, count_timeouts, db_failed, hold_of, locked, settings, side_usage, Asked, Brain,
     Hold, Reason, MAX_TIMEOUTS,
 };
+use crate::attachments::tokens_in;
 use crate::keychain::SecretStore;
 use crate::memory::{is_sensitive, order_in};
-use crate::store::{BrainDecision, BrainRoute, Store};
+use crate::store::{
+    cost_of, BrainDecision, BrainReply, BrainRoute, Priced, Store, StoreError, MAX_FIGURE,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -189,6 +192,43 @@ pub struct LocalAnswer {
     pub confidence: f64,
     /// The least the user had set.
     pub min: f64,
+}
+
+/// The model that is asked unless Mini Brain answers, and the tokens it would be sent.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LargeModel {
+    pub tokens_in: i64,
+    /// Per million tokens; `None` when unknown.
+    pub price_in_micros: Option<i64>,
+    pub price_out_micros: Option<i64>,
+}
+
+impl LargeModel {
+    fn is_sound(&self) -> bool {
+        let figures = [
+            Some(self.tokens_in),
+            self.price_in_micros,
+            self.price_out_micros,
+        ];
+        let mut known = figures.into_iter().flatten();
+        known.all(|figure| (0..=MAX_FIGURE).contains(&figure))
+    }
+
+    /// Mini Brain's reply with `fact`, and the cost of the request that it makes needless.
+    fn spared(&self, fact: &str, question: &str) -> BrainReply {
+        let saved = cost_of(&Priced {
+            tokens_in: Some(self.tokens_in),
+            tokens_out: Some(tokens_in(fact)),
+            price_in_micros: self.price_in_micros,
+            price_out_micros: self.price_out_micros,
+        });
+        BrainReply {
+            text: words_of(fact, question),
+            // The figures are checked, so an error is a sum that is too large, as one above the limit.
+            saved_micros: saved.ok().flatten().filter(|saved| *saved <= MAX_FIGURE),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -390,9 +430,13 @@ pub async fn answer_here(
     secrets: &(dyn SecretStore + Sync),
     brain: &Brain,
     turn_id: &str,
+    large: &LargeModel,
 ) -> Result<(Option<LocalAnswer>, Option<Hold>), String> {
     let started = Instant::now();
     let nothing = Ok((None, None));
+    if !large.is_sound() {
+        return Err(StoreError::InvalidRecord.code().into());
+    }
     let Some(running) = brain.begin(turn_id) else {
         return nothing;
     };
@@ -433,7 +477,7 @@ pub async fn answer_here(
     let result = content.and_then(|content| {
         let (fact, confidence) = found(&content, &facts)?;
         let fact = fact.filter(|fact| is_about(&turn.text, fact));
-        Ok((fact.map(|fact| words_of(fact, &turn.text)), confidence))
+        Ok((fact.map(String::from), confidence))
     });
     let took = started.elapsed().as_millis() as i64;
     // A stop that came as the answer did: the user wants none.
@@ -447,9 +491,10 @@ pub async fn answer_here(
     let confidence = result.as_ref().ok().map(|(_, confidence)| *confidence);
     // The code decides, not the model: below what the user set, the large model is asked.
     let is_sure = confidence.is_some_and(|confidence| confidence >= config.answer_min);
-    let text = result.ok().and_then(|(text, _)| text).filter(|_| is_sure);
+    let fact = result.ok().and_then(|(fact, _)| fact).filter(|_| is_sure);
+    let reply = fact.map(|fact| large.spared(&fact, &turn.text));
     let route = BrainRoute {
-        is_answered: text.is_some(),
+        is_answered: reply.is_some(),
         reason: reason.map(|r| r.code().into()),
         took_ms: Some(took),
         confidence,
@@ -460,10 +505,10 @@ pub async fn answer_here(
     };
     let version = asked.is_sent.then_some(PROMPT_ID);
     locked(store)
-        .save_route(turn_id, &route, version, text.as_deref(), usage.as_ref())
+        .save_route(turn_id, &route, version, reply.as_ref(), usage.as_ref())
         .map_err(db_failed)?;
-    let answer = text.map(|text| LocalAnswer {
-        text,
+    let answer = reply.map(|reply| LocalAnswer {
+        text: reply.text,
         confidence: confidence.unwrap_or_default(),
         min: config.answer_min,
     });

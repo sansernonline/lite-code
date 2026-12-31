@@ -1,7 +1,7 @@
 use super::super::tests::{asked, sent_user, Fake, Rig, CHAT};
 use super::*;
 use crate::providers::tests::{answer, Server};
-use crate::store::{Category, NewMemory, Tier};
+use crate::store::{BrainStats, Category, NewMemory, NewUsage, Tier};
 use std::time::Duration;
 
 const QUESTION: &str = r#"{"intent":"question"}"#;
@@ -48,8 +48,27 @@ fn remember(rig: &Rig, text: &str) {
     store.add_memory(Some(&rig.conversation), &note).unwrap();
 }
 
+const ANSWER: &str = r#"[{"type":"text","text":"เสร็จแล้ว"}]"#;
+const UNPRICED: LargeModel = priced(1000, None);
+
+/// Output costs five times as much as input.
+const fn priced(tokens_in: i64, price: Option<i64>) -> LargeModel {
+    LargeModel {
+        tokens_in,
+        price_in_micros: price,
+        price_out_micros: match price {
+            Some(price) => Some(price * 5),
+            None => None,
+        },
+    }
+}
+
 fn step(rig: &Rig, turn: &str) -> Option<LocalAnswer> {
-    let answer = answer_here(&rig.store, &rig.secrets, &rig.brain, turn);
+    step_for(rig, turn, &UNPRICED)
+}
+
+fn step_for(rig: &Rig, turn: &str, large: &LargeModel) -> Option<LocalAnswer> {
+    let answer = answer_here(&rig.store, &rig.secrets, &rig.brain, turn, large);
     tauri::async_runtime::block_on(answer).unwrap().0
 }
 
@@ -396,6 +415,246 @@ fn fr_brain_13_tc_brain_016_a_fact_about_something_close_is_not_the_answer() {
     for (question, fact) in close {
         assert!(!is_about(question, fact), "{question} | {fact}");
     }
+}
+
+/// A question that Mini Brain answers in place of `large`.
+fn spare(rig: &Rig, large: &LargeModel) -> String {
+    let turn = rig.turn(ASKS);
+    classify(rig, &turn);
+    step_for(rig, &turn, large).unwrap();
+    turn
+}
+
+/// A question that ends as `status` with the large model.
+fn ask_large(rig: &Rig, status: &str) {
+    let turn = rig.turn("แก้โค้ดให้หน่อย");
+    let store = locked(&rig.store);
+    store.save_answer(&turn, ANSWER, status, "large").unwrap();
+}
+
+fn question_of(rig: &Rig, turn: &str) -> String {
+    let sql = "SELECT user_message_id FROM turns WHERE id = ?1";
+    let store = locked(&rig.store);
+    store.conn().query_row(sql, [turn], |r| r.get(0)).unwrap()
+}
+
+/// "ถามโมเดลใหญ่" of an answered question.
+fn ask_again(rig: &Rig, turn: &str, status: &str) -> String {
+    let question = question_of(rig, turn);
+    let store = locked(&rig.store);
+    let again = store.regenerate(&rig.conversation, &question).unwrap();
+    let content = if status == "error" { "[]" } else { ANSWER };
+    store
+        .save_answer(&again.turn_id, content, status, "large")
+        .unwrap();
+    again.turn_id
+}
+
+fn record(rig: &Rig, turn: &str, kind: &str, tokens_in: Option<i64>) {
+    let usage = NewUsage {
+        kind: kind.into(),
+        conversation_id: Some(rig.conversation.clone()),
+        turn_id: Some(turn.into()),
+        message_id: None,
+        route_id: None,
+        route_label: "cloud".into(),
+        model_label: "large".into(),
+        tokens_in,
+        tokens_out: Some(0),
+        estimated: true,
+        price_in_micros: None,
+        price_out_micros: None,
+        ttft_ms: None,
+        total_ms: None,
+        status: "error".into(),
+        error_code: None,
+    };
+    locked(&rig.store).add_usage(&usage).unwrap();
+}
+
+fn stats(rig: &Rig) -> BrainStats {
+    locked(&rig.store).brain_stats().unwrap()
+}
+
+fn number(rig: &Rig, sql: &str) -> i64 {
+    let store = locked(&rig.store);
+    store.conn().query_row(sql, [], |r| r.get(0)).unwrap()
+}
+
+#[test]
+fn fr_brain_15_tc_brain_019_share_and_saving_of_50_turns_match_the_records() {
+    let (_server, rig) = rig("stats-50", SURE);
+    for more in 0..12 {
+        spare(&rig, &priced(1000 + more, Some(3_000_000)));
+    }
+    for _ in 0..3 {
+        spare(&rig, &UNPRICED);
+    }
+    // A large model on this computer: known to cost nothing.
+    spare(&rig, &priced(1000, Some(0)));
+    for _ in 0..34 {
+        ask_large(&rig, "complete");
+    }
+    // Neither has an answer.
+    ask_large(&rig, "error");
+    rig.turn(ASKS);
+
+    let shown = stats(&rig);
+
+    let expected = BrainStats {
+        answered_count: 50,
+        self_answered_count: 16,
+        // 12 x (1000 x 3 + 13 x 15) micros, and 3 more for each further token.
+        saved_usd_micros: 38_538,
+        unknown_saving_count: 3,
+    };
+    assert_eq!(shown, expected);
+    let done = "SELECT count(*) FROM turns WHERE status = 'done'";
+    assert_eq!(shown.answered_count, number(&rig, done));
+    let own = "SELECT count(*) FROM messages WHERE model_label = 'Mini Brain'";
+    assert_eq!(shown.self_answered_count, number(&rig, own));
+    let saved = "SELECT sum(est_saved_micros) FROM brain_decisions WHERE answered_by_brain = 1";
+    assert_eq!(shown.saved_usd_micros, number(&rig, saved));
+}
+
+#[test]
+fn fr_brain_15_tc_brain_037_an_empty_database_shows_zero() {
+    let rig = Rig::bare("stats-empty");
+
+    let expected = BrainStats {
+        answered_count: 0,
+        self_answered_count: 0,
+        saved_usd_micros: 0,
+        unknown_saving_count: 0,
+    };
+    assert_eq!(stats(&rig), expected);
+}
+
+#[test]
+fn fr_brain_15_a_question_taken_to_the_large_model_after_all_saved_nothing() {
+    let (_server, rig) = rig("stats-again", SURE);
+    let turn = spare(&rig, &priced(1000, Some(3_000_000)));
+    spare(&rig, &priced(1000, Some(3_000_000)));
+
+    ask_again(&rig, &turn, "complete");
+
+    let shown = stats(&rig);
+    assert_eq!((shown.answered_count, shown.self_answered_count), (2, 1));
+    assert_eq!(shown.saved_usd_micros, 3195);
+}
+
+#[test]
+fn fr_brain_15_a_large_model_that_gave_no_answer_takes_nothing_over() {
+    let (_server, rig) = rig("stats-again-failed", SURE);
+    let turn = spare(&rig, &priced(1000, Some(3_000_000)));
+
+    ask_again(&rig, &turn, "error");
+
+    let shown = stats(&rig);
+    assert_eq!((shown.answered_count, shown.self_answered_count), (1, 1));
+    assert_eq!(shown.saved_usd_micros, 3195);
+}
+
+#[test]
+fn fr_brain_15_an_answer_cut_short_was_paid_for_and_takes_the_question_over() {
+    let (_server, rig) = rig("stats-again-cut", SURE);
+    for tokens_in in [Some(1000), None] {
+        let turn = spare(&rig, &priced(1000, Some(3_000_000)));
+        let cut = ask_again(&rig, &turn, "partial");
+        record(&rig, &cut, "chat", tokens_in);
+    }
+
+    let shown = stats(&rig);
+
+    assert_eq!((shown.answered_count, shown.self_answered_count), (2, 0));
+    assert_eq!((shown.saved_usd_micros, shown.unknown_saving_count), (0, 0));
+}
+
+#[test]
+fn fr_brain_15_a_request_that_never_left_or_was_mini_brains_takes_nothing_over() {
+    let (_server, rig) = rig("stats-again-unsent", SURE);
+    for (kind, tokens_in) in [("chat", 0), ("brain", 1000)] {
+        let turn = spare(&rig, &priced(1000, Some(3_000_000)));
+        let failed = ask_again(&rig, &turn, "error");
+        record(&rig, &failed, kind, Some(tokens_in));
+    }
+    // Sent, and without any answer: not an answered question.
+    let unanswered = rig.turn(ASKS);
+    record(&rig, &unanswered, "chat", Some(1000));
+
+    let shown = stats(&rig);
+
+    assert_eq!((shown.answered_count, shown.self_answered_count), (2, 2));
+    assert_eq!(shown.saved_usd_micros, 6390);
+}
+
+#[test]
+fn fr_brain_15_a_branch_from_a_file_joins_only_questions_of_one_place() {
+    let (_server, rig) = rig("stats-foreign", SURE);
+    let own = question_of(&rig, &spare(&rig, &priced(1000, Some(3_000_000))));
+    let next = rig.turn(ASKS);
+    let store = locked(&rig.store);
+    store
+        .save_answer(&next, ANSWER, "complete", "large")
+        .unwrap();
+    let other_chat = store.new_conversation("other").unwrap();
+    let other = store.start_turn(&other_chat, ANSWER).unwrap();
+    store
+        .save_answer(&other.turn_id, ANSWER, "complete", "large")
+        .unwrap();
+    drop(store);
+    let join =
+        "INSERT INTO message_branches (message_id, branch_of, chosen_seq) VALUES (?1, ?2, 1)";
+    for question in [question_of(&rig, &next), other.message_id] {
+        let store = locked(&rig.store);
+        store.conn().execute(join, [&question, &own]).unwrap();
+    }
+
+    let shown = stats(&rig);
+
+    assert_eq!((shown.answered_count, shown.self_answered_count), (3, 1));
+    assert_eq!(shown.saved_usd_micros, 3195);
+}
+
+#[test]
+fn fr_brain_15_a_saving_no_screen_can_show_is_unknown() {
+    let (_server, rig) = rig("stats-huge", SURE);
+    // Above 2^53, and above what 64 bits hold.
+    spare(&rig, &priced(1 << 40, Some(1 << 40)));
+    spare(&rig, &priced(1 << 53, Some(1 << 50)));
+
+    let shown = stats(&rig);
+
+    assert_eq!(shown.self_answered_count, 2);
+    assert_eq!((shown.saved_usd_micros, shown.unknown_saving_count), (0, 2));
+}
+
+#[test]
+fn fr_brain_15_a_wrong_figure_is_refused_before_the_small_model_is_asked() {
+    let (server, rig) = rig("stats-wrong", SURE);
+    let turn = rig.turn(ASKS);
+    classify(&rig, &turn);
+    let count = || {
+        server
+            .requests()
+            .iter()
+            .filter(|r| r.starts_with(CHAT))
+            .count()
+    };
+    let asked = count();
+    for wrong in [
+        priced(-1, None),
+        priced(1000, Some(-1)),
+        priced((1 << 53) + 1, None),
+        priced(1000, Some(1 << 53)),
+    ] {
+        let answer = answer_here(&rig.store, &rig.secrets, &rig.brain, &turn, &wrong);
+        let refused = tauri::async_runtime::block_on(answer).err();
+        assert_eq!(refused.as_deref(), Some("invalid_record"));
+    }
+    assert_eq!(count(), asked);
+
+    assert!(step(&rig, &turn).is_some());
 }
 
 /// `cases.json` with the real prompt, words first as the app does; prints every result.

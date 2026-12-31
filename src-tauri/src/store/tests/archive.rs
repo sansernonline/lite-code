@@ -922,6 +922,30 @@ fn fr_brain_13_an_answer_of_its_own_travels_only_with_what_it_rests_on() {
 }
 
 #[test]
+fn fr_brain_15_a_saving_travels_only_with_an_answer_of_its_own() {
+    use serde_json::json;
+    let import = |name: &str, is_answered: i64, saved: i64| {
+        let change = [
+            ("intent", json!("question")),
+            ("answered_by_brain", json!(is_answered)),
+            ("route_ms", json!(12)),
+            ("route_confidence", json!(0.96)),
+            ("route_min", json!(0.95)),
+            ("est_saved_micros", json!(saved)),
+        ];
+        let (_from, file) = export_with_decision(name, &change);
+        let into = app(&format!("{name}-b"));
+        let result = into.store.import_archive(&file, ImportMode::Merge, &[]);
+        result.is_ok()
+    };
+
+    assert!(import("brain-saved", 1, 3195));
+    assert!(!import("brain-saved-none", 0, 3195));
+    assert!(!import("brain-saved-below", 1, -1));
+    assert!(!import("brain-saved-huge", 1, i64::MAX));
+}
+
+#[test]
 fn fr_brain_05_the_words_the_user_took_travel_and_the_standing_yes_does_not() {
     let (a, _) = export_with_decision("brain-rewrite", &[]);
     a.store

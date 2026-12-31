@@ -21,7 +21,7 @@ pub use intent::INTENTS;
 pub use memory::{take_notes, Noted};
 pub use reason::Reason;
 pub use rewrite::{decide, propose, Proposal};
-pub use route::{answer_here, LocalAnswer};
+pub use route::{answer_here, LargeModel, LocalAnswer};
 pub use settings::{choose, settings, Change, Settings, MAX_MODEL_CHARS};
 use settings::{HOLD_LIMIT, REMOTE_CHECK_FOR};
 pub use status::{local_models, status, ListedModel, Model, Status};

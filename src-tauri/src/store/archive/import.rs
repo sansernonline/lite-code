@@ -235,7 +235,6 @@ fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
         "skills_chosen_json",
         "dropped_context_json",
         "risk_suggested",
-        "est_saved_micros",
     ];
     let is_named = |model: &str| match text("reason") {
         // The one it refused, so it may be any name.
@@ -283,9 +282,10 @@ fn is_route_sound(columns: &[Column], values: &[Option<Sql>]) -> bool {
         .zip(share("route_min"))
         .is_some_and(|(confidence, min)| confidence >= min);
     match value_of(columns, values, "answered_by_brain") {
-        None | Some(Sql::Integer(0)) => true,
+        None | Some(Sql::Integer(0)) => !is_there("est_saved_micros"),
         _ => {
             is_sure
+                && value_of(columns, values, "est_saved_micros").is_none_or(is_bounded)
                 && is_there("route_ms")
                 && !is_there("route_reason")
                 && text_of(columns, values, "intent") == Some("question")

@@ -31,7 +31,7 @@ pub use attachments::{Attachment, NewAttachment};
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AuditSink, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
-pub use brain::{BrainDecision, BrainRoute, BrainTurn, RewriteChoice};
+pub use brain::{BrainDecision, BrainReply, BrainRoute, BrainStats, BrainTurn, RewriteChoice};
 pub use branches::Branch;
 #[cfg(test)]
 pub(crate) use chat::MAX_CONTENT_BYTES;
@@ -45,7 +45,7 @@ pub use params::MAX_PARAMS_BYTES;
 pub use plans::{PlanComment, PlanDoc};
 pub use raw_log::{Message, NewMessage};
 pub use trace::{ContextPart, MaskCount, TraceInput, TurnTrace};
-pub use usage::{ModelCost, NewUsage, UsageRow};
+pub use usage::{cost_of, ModelCost, NewUsage, Priced, UsageRow, MAX_FIGURE};
 pub use working_context::{ClosestCut, ContextItem, ContextLists, RestoredContext};
 
 use crate::keychain::{Secret, SecretStore};

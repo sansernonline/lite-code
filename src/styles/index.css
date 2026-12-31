@@ -1820,13 +1820,15 @@ select.inp {
 .cut-list .chip {
   flex: none;
 }
-.fold .meter {
+.fold .meter,
+.brainsavings .meter {
   height: 8px;
   border-radius: 4px;
   background: var(--surface-3);
   overflow: hidden;
 }
-.fold .meter i {
+.fold .meter i,
+.brainsavings .meter i {
   display: block;
   height: 100%;
   background: var(--accent);
@@ -2768,6 +2770,19 @@ select.inp {
 }
 .brainform .hint {
   padding: 0;
+}
+.brainsavings {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.brainsavings .hint {
+  padding: 0;
+  line-height: 1.6;
+}
+.brainsavings .meter {
+  height: 6px;
+  margin-top: 8px;
 }
 .brainsave {
   grid-column: 1 / -1;
