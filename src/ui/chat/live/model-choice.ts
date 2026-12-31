@@ -1,7 +1,7 @@
 /** Which model a chat goes to. It never moves to another one by itself (NFR-SEC). */
 import type { StoredMessage } from "../../../core/chat/history";
 import type { ModelChoice } from "../../../core/chat/models";
-import type { Chooser } from "../../../core/chat/turn";
+import type { Chooser, ChatRoute } from "../../../core/chat/turn";
 import { createStore } from "../../store";
 
 export interface Remembered {
@@ -119,8 +119,8 @@ export function createModelMemory(storage: Pick<Storage, "getItem" | "setItem">)
 /** Picks being checked, by the key of their chat: they outlive the page, and only the last one counts. */
 export const checkingPicks = createStore<{ byChat: Record<string, string | undefined> }>({ byChat: {} });
 
-/** The connection of the model the open chat would send to, for the chip, and who would sum the chat up. */
-export const activeModel = createStore<{ connectionId?: string; summarizer?: ModelChoice }>({});
+/** The model the open chat would send to, its connection for the chip, and who would sum the chat up. */
+export const activeModel = createStore<{ connectionId?: string; route?: ChatRoute; summarizer?: ModelChoice }>({});
 
 /** The last answer of the chat's model, not one of Mini Brain's own. */
 export const lastOfModel = (rows: readonly StoredMessage[]) =>

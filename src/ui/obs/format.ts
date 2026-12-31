@@ -4,6 +4,8 @@ import { formatMoney, type MoneySetting } from "../chat/logic/currency";
 
 const NONE = "—";
 const number = (n: number | null) => (n === null ? NONE : n.toLocaleString("en-US"));
+export const count = (n: number) => n.toLocaleString("en-US");
+export const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
 const seconds = (ms: number | null) => (ms === null ? NONE : `${(ms / 1000).toFixed(2)} วิ`);
 
 const STATUS: Record<UsageRow["status"], string> = { ok: "สำเร็จ", error: "ไม่สำเร็จ", cancelled: "หยุดกลางทาง" };

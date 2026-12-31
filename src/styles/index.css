@@ -1765,6 +1765,61 @@ select.inp {
 .fold .btn {
   margin-top: 8px;
 }
+/* Mockup .fold.r5h-sub .r5h-ul .r5h-cut; the lists scroll, as a long chat has hundreds of turns. */
+.fold.sent-cut {
+  border-top: 0;
+  padding: 4px 0 0;
+}
+.fold.sent-cut > summary {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.sent-list,
+.cut-list {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.sent-cut .hint {
+  margin: 4px 0;
+  padding: 0;
+}
+.sent-list {
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--ink-2);
+}
+.cut-list {
+  padding: 0;
+  list-style: none;
+}
+.cut-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.cut-list li > span:first-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.cut-list small {
+  font-size: 12px;
+  color: var(--ink-3);
+}
+.cut-list .btn {
+  margin-top: 0;
+}
+.cut-list .btn,
+.cut-list .chip {
+  flex: none;
+}
 .fold .meter {
   height: 8px;
   border-radius: 4px;

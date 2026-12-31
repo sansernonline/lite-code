@@ -20,6 +20,7 @@ fn summary_through(message_id: &str) -> NewCompaction {
         summary: "สรุป".into(),
         tokens_before: 150_000,
         tokens_after: 9_000,
+        without: vec![],
     }
 }
 

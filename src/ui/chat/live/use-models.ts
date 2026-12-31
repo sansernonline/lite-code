@@ -40,7 +40,8 @@ export function useModels(chatId: string | null, rows: readonly StoredMessage[] 
   const chosenBy = chooserOf(known, !chatId);
   const connectionId = choice?.route.connection.id ?? (own ?? picked)?.id.split("\n")[0];
   const summarizer = summarizerOf(rows ?? [], choices) ?? choice;
-  useEffect(() => activeModel.set({ connectionId, summarizer }), [connectionId, summarizer]);
+  const route = choice?.route;
+  useEffect(() => activeModel.set({ connectionId, route, summarizer }), [connectionId, route, summarizer]);
 
   const found = (modelId: string | undefined) => choices.find((c) => c.id === modelId);
   const chatKey = chatId ?? "new";

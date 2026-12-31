@@ -1,6 +1,6 @@
 /** Stored messages and the arriving answer, as the thread shows them. */
 import { attachmentsOf } from "../../../core/chat/attachments";
-import { blocksOf, textOf, type PlanDoc, type StoredMessage } from "../../../core/chat/history";
+import { blocksOf, RESUME_TEXT, textOf, type PlanDoc, type StoredMessage } from "../../../core/chat/history";
 import { readPlan } from "../../../core/plan/plan";
 import { callsOf } from "../../../core/tools/calls";
 import { READ_TOOLS } from "../../../core/tools/commands";
@@ -9,9 +9,6 @@ import { errorEvent, isErrorClass } from "../../../core/providers/stream/errors"
 import type { ChatMessage } from "../Message";
 import type { PlanCardView } from "../plan/PlanCard";
 import type { LiveAnswer } from "./chat-store";
-
-/** What "ลองต่อ" is stored as. */
-export const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
 
 type Answer = Extract<ChatMessage, { kind: "ai" }>;
 
@@ -220,28 +217,54 @@ const line = (id: string, ...parts: (string | false)[]): ChatMessage => ({
 const switched = (from: string, to: string) => `สลับจาก ${from} เป็น ${to}`;
 const WHOLE = "ส่งบทสนทนาเดิมต่อครบ";
 const WHOLE_AGAIN = "กลับมาใช้ต้นฉบับครบแล้ว";
+const SEE_CUT = "ตัดบางรายการออก ดูได้ที่ “รายการที่ส่ง / ที่ตัดออก”";
+const PICKED = "ส่งเฉพาะบางส่วนของบทสนทนาเดิม";
+const PICKED_AGAIN = "เลิกใช้บทสรุปแล้ว";
 const summarized = (count: number) => `สรุปย่อข้อความเก่าสุด ${count} ข้อความ · ฉบับเต็มอยู่ในประวัติ`;
+/** With turns left out, those it stands for are not simply the oldest. */
+const SUMMARIZED_SOME = "สรุปย่อข้อความเก่าแล้ว · ฉบับเต็มอยู่ในประวัติ";
+
+const authorOf = (turn: readonly StoredMessage[]) => turn.find((m) => m.modelLabel)?.modelLabel ?? null;
+const isFinished = (turn: readonly StoredMessage[]) => turn.some((m) => m.turnStatus === "done");
+
+/** The model that finished an answer last; Mini Brain answers beside the model of the chat, which stays the same. */
+export const lastAuthor = (rows: readonly StoredMessage[]) =>
+  turnsOf(rows)
+    .filter((turn) => turn[0].role !== "user" && isFinished(turn) && !turn.some((m) => m.brainAnswer))
+    .map(authorOf)
+    .at(-1) ?? null;
 
 /**
  * With a line before each question that another model than the one before answered (FR-MDL-06), or
- * that was sent with a new summary or again without one (FR-CTX-03, 04).
+ * that was sent with a new summary or again without one (FR-CTX-03, 04). Only the latest one points to the list
+ * of what was left out, which shows that one's.
  */
 function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessage[][]) {
   let author: string | null = null;
   let before: StoredMessage["compaction"];
+  const latest = turns.map(([first]) => first.role).lastIndexOf("user");
   return shown.reduce<ChatMessage[]>((all, message, i) => {
-    const label = turns[i].find((m) => m.modelLabel)?.modelLabel ?? null;
-    // Mini Brain answers beside the model of the chat, which stays the same.
+    const label = authorOf(turns[i]);
     if (message.kind === "ai" && !message.brainAnswer) {
       const at = shown[i - 1]?.kind === "me" ? all.length - 1 : all.length;
-      const isReceived = turns[i].some((m) => m.turnStatus === "done");
-      const summary = turns[i - 1]?.[0].compaction;
+      const isReceived = isFinished(turns[i]);
+      const { compaction: summary, hasCut } = turns[i - 1]?.[0] ?? {};
       const isSwitched = !!author && !!label && author !== label;
       const sent = summary
-        ? (isSwitched || summary.id !== before?.id) && summarized(summary.messageCount)
-        : isReceived && (before ? WHOLE_AGAIN : isSwitched && WHOLE);
-      if (isSwitched || sent) all.splice(at, 0, line(message.id, isSwitched && switched(author!, label!), sent));
-      author = label;
+        ? (isSwitched || summary.id !== before?.id) && (hasCut ? SUMMARIZED_SOME : summarized(summary.messageCount))
+        : isReceived && (before ? (hasCut ? PICKED_AGAIN : WHOLE_AGAIN) : isSwitched && (hasCut ? PICKED : WHOLE));
+      if (isSwitched || sent)
+        all.splice(
+          at,
+          0,
+          line(
+            message.id,
+            isSwitched && switched(author!, label!),
+            sent,
+            !!sent && !!hasCut && i - 1 === latest && SEE_CUT,
+          ),
+        );
+      if (isReceived) author = label;
       before = summary;
     }
     return [...all, message];
@@ -250,8 +273,11 @@ function withSwitches(shown: readonly ChatMessage[], turns: readonly StoredMessa
 
 /** The same line for a model that has not answered yet: picked just now, or answering the last question. */
 export function withSwitchTo(shown: ChatMessage[], modelLabel: string | undefined) {
-  const last = shown.filter((m) => m.kind === "ai" && !isUnanswered(m.id) && !m.brainAnswer).at(-1);
-  if (last?.kind !== "ai" || !modelLabel || last.modelLabel === modelLabel || last.modelLabel === NO_NAME) return shown;
+  const answers = shown.filter((m) => m.kind === "ai").filter((m) => !isUnanswered(m.id) && !m.brainAnswer);
+  const last = answers.filter((m) => m.status === "complete").at(-1);
+  // An answer it did not finish has its line already.
+  const known = [last?.modelLabel, answers.at(-1)?.modelLabel];
+  if (!last || !modelLabel || known.includes(modelLabel) || last.modelLabel === NO_NAME) return shown;
   const at = shown.at(-1)!.kind === "me" ? shown.length - 1 : shown.length;
   return [...shown.slice(0, at), line("next", switched(last.modelLabel, modelLabel)), ...shown.slice(at)];
 }

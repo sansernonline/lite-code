@@ -1,5 +1,11 @@
 import type { ChatRoute } from "../../../core/chat/turn";
+import { wordsOf } from "../../../core/context/ledger/ledger";
 import { estimateTokens } from "../../../core/obs/record";
+import type { CanonicalMessage } from "../../../core/schema/content";
+
+/** Of everything that goes but files, which are counted by their size. */
+export const charsOf = (messages: readonly CanonicalMessage[]) =>
+  messages.flatMap((m) => m.blocks).reduce((n, block) => n + wordsOf(block).length, 0);
 
 type Input = {
   draft: string;

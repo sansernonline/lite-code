@@ -21,6 +21,8 @@ pub struct Compaction {
     pub summary: String,
     /// The user asked for it, so it is used also when everything would fit.
     pub is_by_user: bool,
+    /// Questions whose turns were left out when it was made, so it says nothing of them.
+    pub without: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -30,6 +32,9 @@ pub struct NewCompaction {
     pub summary: String,
     pub tokens_before: i64,
     pub tokens_after: i64,
+    /// Questions whose turns were left out of what it sums up.
+    #[serde(default)]
+    pub without: Vec<String>,
 }
 
 /// What the chat says about the turn it was sent with.
@@ -46,7 +51,8 @@ impl Store {
         check_id(conversation_id)?;
         let mut stmt = self.conn.prepare(
             "SELECT id, covers_json ->> 'throughMessageId', covers_json ->> 'messageCount', summary_text, \
-             trigger = 'user' FROM context_compactions WHERE conversation_id = ?1 AND reverted_at IS NULL \
+             trigger = 'user', coalesce(covers_json ->> 'without', '[]') \
+             FROM context_compactions WHERE conversation_id = ?1 AND reverted_at IS NULL \
              AND json_type(covers_json, '$.throughMessageId') = 'text' \
              AND json_type(covers_json, '$.messageCount') = 'integer' ORDER BY created_at, rowid",
         )?;
@@ -57,6 +63,7 @@ impl Store {
                 message_count: r.get(2)?,
                 summary: r.get(3)?,
                 is_by_user: r.get(4)?,
+                without: serde_json::from_str(&r.get::<_, String>(5)?).unwrap_or_default(),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -132,12 +139,17 @@ impl Store {
             && new.summary.len() <= MAX_SUMMARY_BYTES
             && new.tokens_before >= 0
             && new.tokens_after >= 0;
-        if !is_sound {
+        let ids = self.message_ids(chat)?;
+        if !is_sound || new.without.iter().any(|id| !ids.contains(id)) {
             return Err(StoreError::InvalidRecord);
         }
         let id = new_id();
-        let covers = json!({ "throughMessageId": new.through_message_id, "messageCount": count })
-            .to_string();
+        let covers = json!({
+            "throughMessageId": new.through_message_id,
+            "messageCount": count,
+            "without": new.without,
+        })
+        .to_string();
         self.conn.execute(
             "INSERT INTO context_compactions (id, conversation_id, trigger, covers_json, summary_text, \
              tokens_before, tokens_after, confirmed_by_user, created_at) \
@@ -179,7 +191,7 @@ impl Store {
         Ok(())
     }
 
-    fn chat_of_running(&self, turn_id: &str) -> Result<String> {
+    pub(super) fn chat_of_running(&self, turn_id: &str) -> Result<String> {
         check_id(turn_id)?;
         let chat = self
             .conn

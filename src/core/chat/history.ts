@@ -5,6 +5,9 @@ import type { Compaction } from "../context/compaction/plan";
 import type { ContentOrigin, MessageRole, MessageStatus } from "../schema/message";
 import type { TurnStatus } from "../schema/turn";
 
+/** What "ลองต่อ" is stored as. */
+export const RESUME_TEXT = "ลองต่อจากคำตอบที่ค้างไว้";
+
 export interface Conversation {
   id: string;
   title: string;
@@ -49,6 +52,10 @@ export interface StoredMessage {
   sentText?: string | null;
   /** Of an answer Mini Brain gave from memory; no other model was asked (FR-BRAIN-13). */
   brainAnswer?: BrainAnswer | null;
+  /** Of a question whose turn was left out, until the user brought it back for good (FR-CTX-18). */
+  isRestored?: boolean;
+  /** Of a question that went without some of the turns before it (FR-CTX-18). */
+  hasCut?: boolean;
 }
 
 export interface BrainAnswer {
@@ -62,6 +69,8 @@ export interface NewCompaction {
   summary: string;
   tokensBefore: number;
   tokensAfter: number;
+  /** Questions whose turns were left out of what it sums up. */
+  without?: string[];
 }
 
 export interface PlanComment {
@@ -148,6 +157,9 @@ export function tauriHistory(invoke: Invoke) {
     saveUserCompaction: async (conversationId: string, compaction: NewCompaction) =>
       void (await invoke("compaction_save_by_user", { conversationId, compaction })),
     revertCompaction: async (compactionId: string) => void (await invoke("compaction_revert", { compactionId })),
+    /** A turn left out of the context goes with every later question of the chat. */
+    restoreItem: async (conversationId: string, itemRef: string) =>
+      void (await invoke("context_item_restore", { conversationId, itemRef })),
     /** Oldest first. */
     plans: (conversationId: string) => invoke("plan_get", { conversationId }) as Promise<PlanDoc[]>,
     beginPlan: (conversationId: string, blocks: ContentBlock[]) =>

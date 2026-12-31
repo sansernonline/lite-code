@@ -19,7 +19,8 @@ const CATEGORY_OF: Partial<Record<ContentBlock["type"], LedgerCategory>> = {
   reasoning: "reasoning_trace",
 };
 
-function textOf(block: ContentBlock): string {
+/** The words of a block as they count; an attached file has none of its own. */
+export function wordsOf(block: ContentBlock): string {
   if (block.type === "text" || block.type === "reasoning") return block.text;
   if (block.type === "tool_use") return block.name + JSON.stringify(block.args);
   if (block.type === "tool_result") return block.content.map((c) => c.text).join("\n");
@@ -42,7 +43,7 @@ export function partsOf(request: CanonicalRequest, { preset, memory }: SystemPar
     add("history", "", 1);
     for (const block of blocks) {
       const category = CATEGORY_OF[block.type];
-      const sent = block.type === "attachment" ? fileTokens(block) : textOf(block);
+      const sent = block.type === "attachment" ? fileTokens(block) : wordsOf(block);
       add(category ?? "history", sent, category ? 1 : 0);
     }
   }
@@ -81,13 +82,17 @@ export interface ContextUse {
   warning?: string;
 }
 
+/**
+ * The latest question that took something along; `turns` are newest first. Mini Brain's own answers
+ * and rounds that failed before sending did not; of one whose summary failed, only the request for
+ * the summary left.
+ */
+export const latestSent = <T extends LedgerTurn>(turns: readonly T[]) =>
+  turns.find((t) => t.destinations.length > 0 && t.context.length > 0 && t.errorCode !== "compaction_failed");
+
 /** What the latest question took along; `turns` are newest first. */
 export function contextUse(turns: readonly LedgerTurn[]): ContextUse {
-  // Mini Brain's own answers and rounds that failed before sending took nothing along; of one whose
-  // summary failed, only the request for the summary left.
-  const isSent = (t: LedgerTurn) =>
-    t.destinations.length > 0 && t.context.length > 0 && t.errorCode !== "compaction_failed";
-  const turn = turns.find(isSent);
+  const turn = latestSent(turns);
   const rows = LEDGER_CATEGORIES.map(
     (category) => turn?.context.find((p) => p.category === category) ?? { category, tokens: 0, itemCount: 0 },
   );

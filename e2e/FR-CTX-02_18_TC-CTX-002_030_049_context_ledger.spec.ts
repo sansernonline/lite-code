@@ -28,15 +28,32 @@ const turn = (requests: unknown[]) => ({
   requests,
 });
 
+const item = (name: string, reason: string | null) => ({
+  itemRef: name,
+  itemType: "message",
+  name,
+  tokens: 300,
+  reason,
+  isRestored: false,
+});
+const ITEMS = {
+  sent: [item("คำถามแรก", null), item("คำถามล่าสุด", null)],
+  dropped: [item("เรื่องวันหยุด", "ไม่มีเนื้อหาตรงกับคำถาม"), item("เรื่องฟุตบอล", "ไม่มีเนื้อหาตรงกับคำถาม")],
+};
+
 /** Stands in for the Rust core: answers by command name. */
 async function openLedger(page: Page, traces: unknown[]) {
-  await page.addInitScript((turns) => {
-    const invoke = async (command: string) => {
-      if (command === "turn_trace_list") return turns;
-      return command === "tool_list" || command.startsWith("brain_") ? null : [];
-    };
-    (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke, Channel: class {} } };
-  }, traces);
+  await page.addInitScript(
+    ({ turns, items }) => {
+      const invoke = async (command: string) => {
+        if (command === "turn_trace_list") return turns;
+        if (command === "context_items_get") return items;
+        return command === "tool_list" || command.startsWith("brain_") ? null : [];
+      };
+      (window as unknown as { __TAURI__: unknown }).__TAURI__ = { core: { invoke, Channel: class {} } };
+    },
+    { turns: traces, items: ITEMS },
+  );
   await page.goto("/");
   await page.getByRole("banner").getByRole("button", { name: "แผงภาพรวม" }).click();
   const panel = page.getByRole("complementary", { name: "ภาพรวม", exact: true });
@@ -74,6 +91,9 @@ for (const [why, sent] of [
 
     await expect(panel.getByText(OFF)).toBeVisible();
     await expect(panel.getByRole("row")).toHaveCount(10);
+    await panel.getByText("รายการที่ส่ง / ที่ตัดออก").click();
+    for (const { name } of [...ITEMS.sent, ...ITEMS.dropped])
+      await expect(panel.getByRole("listitem").filter({ hasText: name })).toBeVisible();
   });
 
 for (const width of [1440, 1024])

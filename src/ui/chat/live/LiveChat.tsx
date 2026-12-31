@@ -16,12 +16,12 @@ import { PlanDrawer } from "../plan/PlanDrawer";
 import { focusBranch, type AgainActions } from "../AnswerActions";
 import type { PlanActions } from "../plan/PlanCard";
 import { fileTokensToSend, isImage, type AttachmentBlock } from "../../../core/chat/attachments";
-import { toCanonical } from "../../../core/chat/history";
 import type { ModelChoice } from "../../../core/chat/models";
+import { useSettled } from "../../use-settled";
 import { appChats, type Job, type Room, type SendInput, keyOf, NO_COMMENT, retryOf, UNSETTLED } from "./chat-store";
-import { liveMeter } from "./live-meter";
+import { charsOf, liveMeter } from "./live-meter";
 import { NO_MODEL, summarizerOf } from "./model-choice";
-import { hasOnlyRead, isUnanswered, liveMessage, threadView, withoutResent, withSwitchTo } from "./thread-view";
+import { hasOnlyRead, isUnanswered, liveMessage, threadView, withSwitchTo } from "./thread-view";
 import { useModels } from "./use-models";
 
 /** The chat on screen, which outlives the page: it is mounted again for every chat. */
@@ -61,20 +61,20 @@ export function LiveChat(props: ChatPageProps) {
     const before = stored.filter((m) => !isUnanswered(m.id));
     return [...withSwitchTo(before, live.modelLabel), liveMessage(live, waiting)];
   }, [stored, live, pending, chatId, pickedLabel]);
-  const historyChars = useMemo(
-    () =>
-      stored.reduce(
-        (n, m) => n + (m.kind === "switch" ? 0 : m.text.length + ((m.kind === "ai" && m.plan?.chars) || 0)),
-        0,
-      ),
-    [stored],
-  );
   const attached = state.attachments[key] ?? NO_FILES;
-  const contextWindow = models.choice?.route.contextWindow ?? null;
-  const fileTokens = useMemo(() => {
-    const messages = withoutResent(rows ?? []).map(toCanonical);
-    return fileTokensToSend(messages, attached, contextWindow, thread?.compactions);
-  }, [rows, attached, contextWindow, thread?.compactions]);
+  const route = models.choice?.route;
+  const contextWindow = route?.contextWindow ?? null;
+  // Comparing a long chat with the words is not for every key pressed.
+  const settledDraft = useSettled(draft, 400);
+  const history = useMemo(
+    () => chats.historyFor(chatId, settledDraft, route),
+    [chatId, rows, thread?.compactions, settledDraft, contextWindow, route?.modelLabel],
+  );
+  const historyChars = useMemo(() => charsOf(history), [history]);
+  const fileTokens = useMemo(
+    () => fileTokensToSend(history, attached, contextWindow),
+    [history, attached, contextWindow],
+  );
   const isAvailable = composer.mode !== "loop" && permId === "ask";
 
   // Also when an import cleared the thread that is on screen.
@@ -380,6 +380,7 @@ export function LiveChat(props: ChatPageProps) {
           window={asking.model.route.contextWindow!}
           tokens={asking.room.tokens}
           messageCount={asking.room.messageCount}
+          cutCount={asking.room.cutCount}
           summarizer={`${asking.summarizer.label} (${asking.summarizer.placeLabel})`}
           onCancel={() => asking.answer(false)}
           onConfirm={() => asking.answer(true)}

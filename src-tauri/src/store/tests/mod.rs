@@ -10,6 +10,7 @@ mod autosave;
 mod branches;
 mod chat;
 mod compactions;
+mod context_items;
 mod encryption;
 mod memory;
 mod migrations;

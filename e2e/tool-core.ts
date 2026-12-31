@@ -25,6 +25,8 @@ export interface ToolSetup {
   setupChanges?: string[][];
   /** Every call is refused with this text. */
   refusal?: string;
+  /** The overview panel gets the traces of the turns, as from core. */
+  hasTraces?: boolean;
   /** Requests already waiting when the app opens. */
   pending?: Partial<PendingRequest>[];
 }
@@ -150,6 +152,11 @@ function install(setup: ToolSetup & { grantShape: object }) {
         disclaimer: "ผลนี้มาจากการอ่านข้อความคำสั่ง ซึ่งไม่ใช่ขอบเขตความปลอดภัย",
       };
     }
+    if (command === "turn_trace_list" && setup.hasTraces)
+      return fake.calls
+        .filter(([name]: [string]) => name === "turn_trace_save")
+        .map(([, { turnId, trace }]: [string, any]) => ({ ...trace, turnId, requests: [] }))
+        .reverse();
     const answer = await fake.core.invoke(command, args);
     if (command === "pending_decide" && args.decision === "approve") window.__ran.push(args.pendingId);
     // Only the side panel adds up the schema tokens of the list.

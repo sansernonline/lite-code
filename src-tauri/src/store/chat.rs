@@ -66,6 +66,10 @@ pub struct ChatMessage {
     pub sent_text: Option<String>,
     /// Of an answer that is a fact from memory, for which no other model was asked.
     pub brain_answer: Option<BrainAnswer>,
+    /// Of a question whose turn was left out, until the user brought it back for good (FR-CTX-18).
+    pub is_restored: bool,
+    /// Of a question that went without some of the turns before it.
+    pub has_cut: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -323,6 +327,8 @@ fn read_message(r: &Row) -> rusqlite::Result<(ChatMessage, Option<String>)> {
         compaction: None,
         sent_text: None,
         brain_answer: None,
+        is_restored: false,
+        has_cut: false,
     };
     Ok((message, r.get(7)?))
 }
@@ -533,8 +539,12 @@ impl Store {
         let mut compactions = self.turn_compactions(conversation_id)?;
         let mut sent = self.sent_texts(conversation_id)?;
         let mut answered = self.brain_answers(conversation_id)?;
+        let restored = self.restored_refs(conversation_id)?;
+        let with_cuts = self.questions_with_cuts(conversation_id)?;
         let mut question = String::new();
         for message in &mut messages {
+            message.is_restored = restored.contains(&message.id);
+            message.has_cut = with_cuts.contains(&message.id);
             message.branch = branches.remove(&message.id);
             message.compaction = compactions.remove(&message.id);
             message.sent_text = sent.remove(&message.id);

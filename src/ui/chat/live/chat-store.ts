@@ -6,12 +6,12 @@ import {
   isImage,
   noVision,
   refusalText,
-  sized,
   tauriAttachments,
   type AttachmentBlock,
   type Content,
 } from "../../../core/chat/attachments";
-import { blocksOf, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
+import { assemble, type Assembled } from "../../../core/chat/assemble";
+import { blocksOf, RESUME_TEXT, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../../core/chat/history";
 import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
@@ -26,19 +26,14 @@ import { gateRoute } from "../../../core/providers/registry/local-only";
 import { callsOf, type CallView } from "../../../core/tools/calls";
 import type { CanonicalMessage, ContentBlock } from "../../../core/schema/content";
 import { appLog } from "../../app-log";
-import { createCompactNow } from "./compact-now";
+import { createCompactNow, type NextRoute } from "./compact-now";
 import { createBrainStore } from "../../brain/brain-store";
 import { liveCore } from "../../app-source";
 import { appConnections } from "../../connections/connections-store";
 import { createStore } from "../../store";
-import {
-  planCompaction,
-  readBefore,
-  type Compaction,
-  type CompactionPlan,
-} from "../../../core/context/compaction/plan";
+import { readBefore, withSummary, type Compaction, type CompactionPlan } from "../../../core/context/compaction/plan";
 import type { Mode } from "../logic/composer";
-import { hasSomethingToKeep, RESUME_TEXT, threadView, turnsOf, withoutResent } from "./thread-view";
+import { hasSomethingToKeep, lastAuthor, threadView, turnsOf, withoutResent } from "./thread-view";
 import { createToolStore } from "./tool-store";
 import { tauriMemory } from "../../../core/memory/memory";
 
@@ -61,6 +56,8 @@ export interface Thread {
   notice: string;
   /** The user's own summary is being written or taken back; nothing is sent meanwhile. */
   isCompacting?: boolean;
+  /** What a message takes along is being read, so nothing can be brought back for it any more. */
+  isStarting?: boolean;
   /** Mini Brain's words for the question, waiting for the user's choice. */
   rewrite?: Rewrite | null;
 }
@@ -121,7 +118,11 @@ export interface ChatsState {
 }
 
 /** What does not fit the model, and how many messages a summary would stand for. */
-export type Room = CompactionPlan & { messageCount: number };
+export type Room = CompactionPlan & {
+  messageCount: number;
+  /** Turns that go neither as they are nor in the summary. */
+  cutCount: number;
+};
 
 /** What a message starts, when it is not an ordinary round. */
 export type Job =
@@ -199,6 +200,10 @@ const WAITING = "โมเดลขอใช้เครื่องมือแ
 export const NO_COMMENT = "ยังไม่มีความเห็น — เลือกข้อความในแผน หรือกด “แสดงความเห็น” ที่หัวข้อก่อน";
 export const UNSETTLED = "แผนนี้ยังไม่ได้ปรับตามความเห็นของคุณ — ส่งความเห็นให้ปรับแผน หรือลบความเห็นก่อน";
 const NOT_ATTACHED = "แนบไฟล์ไม่สำเร็จ — ปิดหน้าต่างเลือกไฟล์ที่เปิดค้างอยู่ แล้วลองใหม่";
+const NOT_FITTING =
+  "ใส่รายการนี้กลับไม่ได้: บริบทจะเกินหน้าต่างของโมเดล — สรุปย่อก่อน หรือเลือกโมเดลที่หน้าต่างใหญ่กว่า";
+const NOT_NOW = "แชตนี้กำลังส่งข้อความ — รอให้เสร็จก่อน แล้วดึงกลับอีกครั้ง";
+const NOT_RESTORED = "ดึงรายการนี้กลับไม่สำเร็จ — ลองอีกครั้ง";
 const TITLE_CHARS = 80;
 export const MAX_ROUNDS = 100;
 const EMPTY: Thread = { load: "ready", rows: [], plans: [], compactions: [], live: null, notice: "" };
@@ -282,10 +287,12 @@ function upTo(thread: Thread | undefined, job: Job | undefined) {
   return at < 0 ? undefined : { ...thread, rows: thread.rows.slice(0, at) };
 }
 
+/** What of a chat decides what goes to a model. */
+type Stored = Pick<Thread, "rows" | "plans" | "compactions">;
+
 /** The chat as it goes to a model, and the plan put in for this send only. */
-interface Asked {
+interface Asked extends Assembled {
   before: Thread;
-  sent: CanonicalMessage[];
   insertedId?: string;
   text: string;
 }
@@ -685,11 +692,11 @@ export function createChats(
     if (!canSeeImages && attached.some((a) => isImage(a.mime))) throw new Error(noVision(route.modelLabel));
     const asked = asSent(input, attached);
     if (!asked) return new Map<string, Content>();
-    return contentsOf(asked.sent, files, {
+    return contentsOf(asked.messages, files, {
       conversationId: chatId,
       question: typedIn(asked.before.rows, asked.text),
       canSeeImages,
-      readBefore: readBefore(asked.sent, planFor(asked, route)),
+      readBefore: readBefore(asked.messages, asked.plan),
     });
   }
 
@@ -756,17 +763,20 @@ export function createChats(
     const isToolless = input.isToolless || (input.isRetry && last?.isToolless);
     const controller = new AbortController();
     starting = { input, controller };
+    if (chatId) setThread(chatId, { isStarting: true });
     const turn = await start({ ...input, text: input.isResume ? RESUME_TEXT : input.text.trim() }, controller);
     starting = undefined;
+    // An import may have cleared the thread meanwhile.
+    if (chatId && store.get().threads[chatId]) setThread(chatId, { isStarting: false });
     if (!turn) return;
 
     const { id, turnId, messageId, job, text, isResume, attached, contents } = turn;
     const isApproval = job?.kind === "approve";
     const contentJson = JSON.stringify([...attached, { type: "text", text }]);
     const question = row({ id: messageId, role: "user", contentJson, sentText });
-    const { cut, sent: whole, insertedId } = sentOf(before, question, { job, isResume });
-    const fitted = sized(whole, route.contextWindow ?? null, before.compactions);
-    const { messages: sent, blobs, warnings } = filled(fitted, contents);
+    const going = contextOf(before, question, { job, isResume }, route);
+    const { cut, plan: need, dropped } = going;
+    const { messages: sent, blobs, warnings } = filled(going.messages, contents);
     running.set(id, controller);
     const live = { text: "", modelLabel: route.modelLabel, startedAt: Date.now() };
     const round = {
@@ -805,8 +815,6 @@ export function createChats(
     const show = (patch: Partial<LiveAnswer>) => setThread(id, { live: (shown = { ...shown, ...patch }) });
 
     const isApproved = isApproval || job?.kind === "continue";
-    // Planned as when the files were read: one behind a summary has no content here.
-    const need = planFor({ before, sent: fitted, insertedId }, route);
     if (need && !need.saved && input.summarizer) setThread(id, { notice: SUMMARIZING });
     const compaction =
       need && (need.saved || input.summarizer)
@@ -821,6 +829,7 @@ export function createChats(
         blobs,
         warnings,
         compaction,
+        dropped,
         route,
         chosenBy,
         signal: controller.signal,
@@ -898,7 +907,7 @@ export function createChats(
 
   /** The plan a round works on, and the question that started that work when it was not this one. */
   function approvedFor(
-    { plans, rows }: Thread,
+    { plans, rows }: Stored,
     { job, isRetry, isResume }: Pick<SendInput, "job" | "isRetry" | "isResume">,
   ) {
     if (job?.kind === "approve") return { approved: plans.find((plan) => plan.id === job.planId) };
@@ -912,15 +921,79 @@ export function createChats(
     return { approved, goAheadId: isResume ? approved?.runQuestionId : undefined };
   }
 
-  /** What the model is sent: the chat with the question, and the plan it works on when that is not in its place. */
-  function sentOf(before: Thread, question: StoredMessage, terms: Pick<SendInput, "job" | "isRetry" | "isResume">) {
+  /** The whole chat with the question, and the plan it works on when that is not in its place. */
+  function sentOf(before: Stored, question: StoredMessage, terms: Pick<SendInput, "job" | "isRetry" | "isResume">) {
     const cutIndex = terms.isResume ? cutAt(before.rows) : -1;
     const rows = cutIndex >= 0 ? before.rows.slice(0, cutIndex) : withoutResent([...before.rows, question]);
     const messages = rows.map(toCanonical);
     const { approved, goAheadId = question.id } = approvedFor(before, terms);
     const at = approved ? messages.findIndex((m) => m.id === goAheadId) : -1;
     const sent = at >= 0 ? withPlan(messages, at, approved!) : messages;
-    return { cut: before.rows[cutIndex], sent, insertedId: sent === messages ? undefined : approved!.id };
+    const plan = approved ?? before.plans.find((p) => terms.job && "planId" in terms.job && p.id === terms.job.planId);
+    return {
+      cut: before.rows[cutIndex],
+      sent,
+      insertedId: sent === messages ? undefined : approved!.id,
+      planTurns: [plan?.questionId, plan?.runQuestionId].filter((id) => !!id) as string[],
+    };
+  }
+
+  /**
+   * What of that goes to this model: the turns that matter, those brought back and the plan's. One that
+   * did not answer last gets the whole chat with its first question (FR-CTX-01).
+   */
+  function contextOf(
+    before: Stored,
+    question: StoredMessage,
+    terms: Pick<SendInput, "job" | "isRetry" | "isResume">,
+    { contextWindow = null, modelLabel }: NextRoute,
+  ) {
+    const { cut, sent, insertedId, planTurns } = sentOf(before, question, terms);
+    const restored = before.rows.filter((m) => m.isRestored).map((m) => m.id);
+    const author = lastAuthor(withoutResent([...before.rows, question]));
+    const isSwitched = !!author && !!modelLabel && author !== modelLabel;
+    const assembled = assemble(sent, {
+      contextWindow,
+      question: typedIn(before.rows, textOf(question)),
+      compactions: before.compactions,
+      keep: isSwitched ? sent.map((m) => m.id) : [...restored, ...planTurns],
+      insertedId,
+    });
+    return { cut, insertedId, ...assembled };
+  }
+
+  const asked = (text: string, attached: AttachmentBlock[] = []) =>
+    row({ id: "asked", role: "user", contentJson: JSON.stringify([...attached, { type: "text", text }]) });
+  /** As if the last question were asked again, for what is said of a chat between two messages. */
+  const goingNow = (thread: Stored, next: NextRoute) =>
+    contextOf(thread, asked(typedIn(thread.rows, RESUME_TEXT)), {}, next);
+
+  /** The messages that would go along with these words, for the estimate before sending. */
+  function historyFor(chatId: string | null, text: string, route: Partial<ChatRoute> = {}) {
+    const thread = chatId ? store.get().threads[chatId] : undefined;
+    if (!thread) return [];
+    const { messages, plan } = contextOf(thread, asked(text), {}, route);
+    const sent = plan?.saved ? withSummary(messages, plan.count, plan.saved.summary) : messages;
+    return sent.slice(0, -1);
+  }
+
+  /** "ดึงกลับ": the turn goes with every later question of the chat; `null`, or why it does not. */
+  async function restoreTurn(chatId: string, itemRef: string, contextWindow: number | null) {
+    const withIt = ({ rows }: Thread) => rows.map((m) => (m.id === itemRef ? { ...m, isRestored: true } : m));
+    const thread = store.get().threads[chatId];
+    if (thread.isStarting || thread.live) return NOT_NOW;
+    const { plan } = goingNow({ ...thread, rows: withIt(thread) }, { contextWindow });
+    if (plan && !plan.saved) return NOT_FITTING;
+    try {
+      await history.restoreItem(chatId, itemRef);
+    } catch (error) {
+      appLog.error("turn not brought back", { code: String(error) });
+      return NOT_RESTORED;
+    }
+    // An import may have cleared the thread meanwhile.
+    const now = store.get().threads[chatId];
+    if (now) setThread(chatId, { rows: withIt(now) });
+    return null;
   }
 
   /** The chat as it would go to the model if this were sent now; files by their size only. */
@@ -932,25 +1005,19 @@ export function createChats(
     const revised = job?.kind === "revise" && planOf(chatId!, job.planId);
     const approved = job?.kind === "approve" && planOf(chatId!, job.planId);
     const text = revised ? commentText(revised) : approved ? goAheadText(approved) : input.text.trim();
-    const asked = job?.kind === "regenerate" ? thread.rows[before.rows.length] : undefined;
-    const contentJson = JSON.stringify([...attached, { type: "text", text }]);
-    const question = asked ?? row({ id: "asked", role: "user", contentJson });
-    const { sent: whole, insertedId } = sentOf(before, question, input);
-    const sent = sized(whole, route.contextWindow ?? null, before.compactions);
-    return { before, sent, insertedId, text: textOf(question) };
+    const again = job?.kind === "regenerate" ? thread.rows[before.rows.length] : undefined;
+    const question = again ?? asked(text, attached);
+    return { before, text: textOf(question), ...contextOf(before, question, input, route) };
   }
-
-  const planFor = ({ before, sent, insertedId }: Omit<Asked, "text">, route: ChatRoute) =>
-    planCompaction(sent, route.contextWindow ?? null, before.compactions, insertedId);
 
   /** What of the chat has to be summarised to be sent to this model; `null` when nothing. */
   function roomFor(input: SendInput): Room | null {
-    const asked = input.chatId ? asSent(input, filesFor(input)) : null;
-    if (!asked) return null;
-    const { sent, insertedId } = asked;
-    const plan = planFor(asked, input.route);
+    const going = input.chatId ? asSent(input, filesFor(input)) : null;
+    if (!going) return null;
+    const { messages: sent, insertedId, plan, dropped } = going;
     const isCounted = (m: CanonicalMessage) => m.role !== "tool" && m.id !== insertedId;
-    return plan && { ...plan, messageCount: sent.slice(0, plan.count).filter(isCounted).length };
+    const messageCount = sent.slice(0, plan?.count).filter(isCounted).length;
+    return plan && { ...plan, messageCount, cutCount: dropped.length };
   }
 
   /** Runs with the chat held, so no message leaves in the middle; the reason when it did not work. */
@@ -976,6 +1043,7 @@ export function createChats(
 
   const compact = createCompactNow({
     threadOf: (chatId) => store.get().threads[chatId],
+    goingNow: (thread, next) => goingNow(thread, next).messages.slice(0, -1),
     toCanonical,
     whileHeld,
     setCompactions: (chatId, compactions) => setThread(chatId, { compactions }),
@@ -1198,6 +1266,8 @@ export function createChats(
     approvePlan,
     switchBranch,
     roomFor,
+    historyFor,
+    restoreTurn,
     compact: { ...compact, stop: stopCompacting },
     addPlanComment,
     deletePlanComment,

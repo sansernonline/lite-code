@@ -5,7 +5,8 @@ import type { TauriCore } from "../providers/connections/tauri-client";
 import type { GrantView, PendingRequest, Rule, ToolCall, ToolList, ToolOutcome } from "../tools/commands";
 import type { Compaction } from "../context/compaction/plan";
 import type { MemoryItem, TurnMemory } from "../memory/memory";
-import type { PlanDoc, StoredMessage } from "./history";
+import type { ContextItem } from "../schema/context-item";
+import { textOf, type PlanDoc, type StoredMessage } from "./history";
 
 export interface FakeProvider {
   status: number;
@@ -93,6 +94,9 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   turn_begin: ["conversationId", "contentJson"],
   message_regenerate: ["conversationId", "messageId"],
   message_branch_switch: ["conversationId", "messageId"],
+  context_items_save: ["turnId", "items"],
+  context_items_get: ["turnId"],
+  context_item_restore: ["conversationId", "itemRef"],
   compaction_list: ["conversationId"],
   compaction_save: ["turnId", "compaction"],
   compaction_use: ["turnId", "compactionId"],
@@ -245,6 +249,10 @@ export function fakeCore() {
   const places: Record<string, { after: string | null; first: string; chosen: number }> = {};
   let choices = 0;
   const compactions: (Compaction & { conversationId: string; isReverted?: boolean })[] = [];
+  /** By turn. */
+  const contextItems: Record<string, (ContextItem & { isRestored?: boolean })[]> = {};
+  const itemsOfChat = (chat: string) =>
+    Object.keys(contextItems).flatMap((id) => (turns[id].conversationId === chat ? contextItems[id] : []));
   /** As the core: the questions the chat goes through, and the branches of each. */
   function pathOf(chat: string) {
     const all = messages[chat] ?? [];
@@ -472,16 +480,46 @@ export function fakeCore() {
       messages[id] = [];
       return id;
     },
-    message_list: (a) => structuredClone(visible(a.conversationId).map(withOutcome)),
+    message_list: ({ conversationId }) => {
+      const restored = itemsOfChat(conversationId).flatMap((i) => (i.isRestored ? [i.refId] : []));
+      const rows = structuredClone(visible(conversationId).map(withOutcome));
+      return rows.map((m) => ({
+        ...m,
+        ...(restored.includes(m.id) && { isRestored: true }),
+        ...(contextItems[m.id.slice(2)]?.some((i) => !i.included) && { hasCut: true }),
+      }));
+    },
+    context_items_save: ({ turnId, items }) => {
+      if (turns[turnId]?.status !== "running") throw "invalid_record";
+      contextItems[turnId] = structuredClone(items);
+    },
+    context_items_get: ({ turnId }) => {
+      const all = messages[turns[turnId].conversationId];
+      const shown = (contextItems[turnId] ?? []).map((i) => {
+        const question = all.find((m) => m.id === i.refId);
+        const name = question ? textOf(question).slice(0, 80) : "";
+        const { refId: itemRef, itemType, tokens, exclusionReason: reason, isRestored = false } = i;
+        return { included: i.included, item: { itemRef, itemType, name, tokens, reason, isRestored } };
+      });
+      const pick = (isSent: boolean) => shown.filter((i) => i.included === isSent).map((i) => i.item);
+      return { sent: pick(true), dropped: pick(false) };
+    },
+    context_item_restore: ({ conversationId, itemRef }) => {
+      const found = itemsOfChat(conversationId).filter((i) => i.refId === itemRef && !i.included);
+      if (!found.length) throw "invalid_record";
+      for (const item of found) item.isRestored = true;
+      return { ledger: [] };
+    },
     compaction_list: (a) =>
       compactions
         .filter((c) => c.conversationId === a.conversationId && !c.isReverted)
-        .map(({ id, throughMessageId, messageCount, summary, isByUser = false }) => ({
+        .map(({ id, throughMessageId, messageCount, summary, isByUser = false, without = [] }) => ({
           id,
           throughMessageId,
           messageCount,
           summary,
           isByUser,
+          without,
         })),
     compaction_save_by_user: ({ conversationId, compaction }) => {
       const shown = visible(conversationId);

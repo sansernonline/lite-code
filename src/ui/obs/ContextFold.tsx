@@ -3,11 +3,9 @@ import type { TurnTrace } from "../../core/obs/store";
 import type { LedgerCategory } from "../../core/schema/context-item";
 import { sendEstimate } from "../chat/send-estimate";
 import { useStore } from "../store";
-import { CATEGORY } from "./format";
+import { CATEGORY, count, percent } from "./format";
 
 const SCHEMA_WARN_SHARE = 0.08;
-const count = (n: number) => n.toLocaleString("en-US");
-const percent = (share: number) => `${Number((share * 100).toFixed(1))}%`;
 
 /** Mockup round 23 "บริบทที่ใช้อยู่": what the latest question took along, kind by kind (FR-CTX-02). */
 export function ContextFold({ traces }: { traces: TurnTrace[] }) {

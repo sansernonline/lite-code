@@ -13,6 +13,7 @@ const preview: ObsReader = {
   costByModel: async (id) => (id === "c1" ? [sample("Claude Sonnet 5", 2, 36_111), sample("GPT-5.2", 1, 22_222)] : []),
   requests: async () => [],
   traces: async () => [],
+  items: async () => ({ sent: [], dropped: [] }),
 };
 
 export function appObs(): ObsReader {

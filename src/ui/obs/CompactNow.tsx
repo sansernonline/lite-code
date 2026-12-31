@@ -12,29 +12,25 @@ const saved = (before: number, after: number) => `−${Math.max(0, Math.round((1
 export function CompactNow({ chatId }: { chatId: string }) {
   const chats = appChats();
   const thread = useStore(chats.store).threads[chatId];
-  const { summarizer } = useStore(activeModel);
+  const { route, summarizer } = useStore(activeModel);
   const [isAsking, setIsAsking] = useState(false);
   const [said, setSaid] = useState("");
   // Not while an answer arrives, which changes the thread many times a second.
   const [rows, compactions, load] = [thread?.rows, thread?.compactions, thread?.load];
-  const contextWindow = summarizer?.route.contextWindow ?? null;
-  const plan = useMemo(
-    () => chats.compact.preview(chatId, contextWindow),
-    [chatId, rows, compactions, load, contextWindow],
-  );
-  const inUse = useMemo(() => chats.compact.inUse(chatId, contextWindow), [chatId, rows, compactions, contextWindow]);
+  const plan = useMemo(() => chats.compact.preview(chatId, route), [chatId, rows, compactions, load, route]);
+  const inUse = useMemo(() => chats.compact.inUse(chatId, route), [chatId, rows, compactions, route]);
 
   const run = async () => {
     if (!summarizer) return;
     setIsAsking(false);
     setSaid("");
-    const why = await chats.compact.run(chatId, summarizer.route);
+    const why = await chats.compact.run(chatId, summarizer.route, route);
     setSaid(why ?? "ย่อบริบทแล้ว — มีผลกับข้อความถัดไป");
   };
   const revert = async () => {
     setSaid("");
     const why = await chats.compact.revert(chatId);
-    setSaid(why ?? "คืนต้นฉบับแล้ว — ข้อความถัดไปส่งทุกข้อความเต็ม");
+    setSaid(why ?? "คืนต้นฉบับแล้ว — ข้อความถัดไปไม่ใช้บทสรุปนี้");
   };
 
   const isBusy = !!thread?.live || !!thread?.isCompacting;

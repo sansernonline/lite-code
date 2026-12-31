@@ -1,3 +1,4 @@
+import { latestSent } from "../../core/context/ledger/ledger";
 import { TRACE_SAVED, type ModelCost } from "../../core/obs/store";
 import type { MoneySetting } from "../chat/logic/currency";
 import { liveCore } from "../app-source";
@@ -6,6 +7,7 @@ import { appObs } from "./app-obs";
 import { CostTable } from "./CostTable";
 import { CompactNow } from "./CompactNow";
 import { ContextFold } from "./ContextFold";
+import { SentAndCut } from "./SentAndCut";
 import { TraceView } from "./TraceView";
 import { useLoad, useReloadOn } from "./use-load";
 
@@ -21,6 +23,7 @@ type Props = {
 export function ChatDetail({ chatId, money, models, isFailed, onGo }: Props) {
   const traces = useLoad(() => appObs().traces(chatId), chatId);
   useReloadOn(TRACE_SAVED, traces.reload);
+  const latest = latestSent(traces.data ?? []);
   return (
     <>
       <details className="fold">
@@ -28,6 +31,7 @@ export function ChatDetail({ chatId, money, models, isFailed, onGo }: Props) {
         {traces.isFailed && <p className="hint">อ่านบัญชีบริบทไม่ได้</p>}
         {traces.data && <ContextFold traces={traces.data} />}
         {liveCore() && <CompactNow key={chatId} chatId={chatId} />}
+        {liveCore() && latest && <SentAndCut key={`items-${chatId}`} chatId={chatId} turnId={latest.turnId} />}
       </details>
       {liveCore() && <ToolSwitches chatId={chatId} onGo={onGo} />}
       <details className="fold">

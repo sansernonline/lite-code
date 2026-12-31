@@ -11,8 +11,10 @@ import type { ChatDeps, ChatTarget } from "../providers/stream/chat";
 import { errorEvent } from "../providers/stream/errors";
 import { recordOutcome } from "../providers/stream/readiness";
 import type { CanonicalMessage, CanonicalRequest, ContentBlock, ToolDefinition } from "../schema/content";
+import type { ContextItem } from "../schema/context-item";
 import type { MessageStatus } from "../schema/message";
 import { tokensOfAll, withSummary, type CompactionPlan } from "../context/compaction/plan";
+import { contextItems, type DroppedTurn } from "../context/select/select";
 import { partsOf, scaledTo, type SystemParts } from "../context/ledger/ledger";
 import { PLAN_PROMPTS, type PlanStage } from "../plan/prompts";
 import { definitionsOf, readingOnly } from "../tools/commands";
@@ -85,6 +87,8 @@ export interface TurnInput {
   stage?: PlanStage;
   /** The window has no room for all of `messages`, and the user agreed to a summary of the oldest. */
   compaction?: CompactionPlan & { summarizer: ChatRoute };
+  /** Older turns that are not among `messages` (FR-CTX-18). */
+  dropped?: readonly DroppedTurn[];
 }
 
 export interface TurnDeps {
@@ -92,6 +96,7 @@ export interface TurnDeps {
   obs: {
     addUsage: (record: UsageRecord) => Promise<void>;
     saveTrace: (turnId: string, trace: TraceInput) => Promise<void>;
+    saveItems?: (turnId: string, items: ContextItem[]) => Promise<void>;
   };
   saveAnswer: History["saveAnswer"];
   saveResult: History["saveResult"];
@@ -150,6 +155,7 @@ async function compacted(input: TurnInput, deps: TurnDeps, onSend: (destination:
     summary,
     tokensBefore: tokens,
     tokensAfter: tokensOfAll(kept),
+    without: (input.dropped ?? []).map((t) => t.id),
   });
   return kept;
 }
@@ -167,10 +173,14 @@ function plan(input: TurnInput, deps: TurnDeps, memory: MemoryText | null) {
     parts,
     context: partsOf(request, parts),
     masking: [],
-    compact: async (onSend: (destination: string) => void) => ({
-      ...request,
-      messages: await compacted(input, deps, onSend),
-    }),
+    compact: async (onSend: (destination: string) => void) => {
+      const sent = await compacted(input, deps, onSend);
+      // The answer does not depend on this record.
+      await deps.obs
+        .saveItems?.(turnId, contextItems(sent, input.dropped ?? []))
+        .catch((error) => deps.log.error("context items not saved", { code: String(error) }));
+      return { ...request, messages: sent };
+    },
     signal,
   };
 }

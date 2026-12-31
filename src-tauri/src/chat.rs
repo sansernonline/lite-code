@@ -1,7 +1,7 @@
 //! Conversations, messages and turns for the chat page (API-SPEC 4.2.2).
 use crate::store::{
-    ChatMessage, Compaction, ConversationSummary, NewCompaction, PlanComment, PlanDoc, Result,
-    Store, TurnStarted,
+    ChatMessage, Compaction, ContextItem, ContextLists, ConversationSummary, NewCompaction,
+    PlanComment, PlanDoc, RestoredContext, Result, Store, TurnStarted,
 };
 use std::sync::Mutex;
 use tauri::State;
@@ -106,6 +106,36 @@ pub fn compaction_revert(
     store: Database,
 ) -> std::result::Result<(), String> {
     with(store, |s| s.revert_compaction(&compaction_id))
+}
+
+/// What a turn sends of its chat and what it leaves out, before it leaves (FR-CTX-15, FR-CTX-18).
+#[tauri::command(async)]
+pub fn context_items_save(
+    turn_id: String,
+    items: Vec<ContextItem>,
+    store: Database,
+) -> std::result::Result<(), String> {
+    with(store, |s| s.save_context_items(&turn_id, items))
+}
+
+#[tauri::command(async)]
+pub fn context_items_get(
+    turn_id: String,
+    store: Database,
+) -> std::result::Result<ContextLists, String> {
+    with(store, |s| s.context_lists(&turn_id))
+}
+
+/// "ดึงกลับ".
+#[tauri::command(async)]
+pub fn context_item_restore(
+    conversation_id: String,
+    item_ref: String,
+    store: Database,
+) -> std::result::Result<RestoredContext, String> {
+    with(store, |s| {
+        s.restore_context_item(&conversation_id, &item_ref)
+    })
 }
 
 #[tauri::command(async)]
