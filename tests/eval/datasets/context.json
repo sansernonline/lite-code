@@ -1,82 +1,409 @@
 {
   "version": "D-CTX v2",
   "cases": [
-    {"id": "ctx-01", "question": "ขอโค้ดเข้าสโตร์ของลำดวนหน่อย", "facts": [["LD-7291"]], "told": [["รหัสห้องเก็บของของโครงการลำดวนคือ LD-7291 จดไว้ด้วย", "รับทราบครับ"]]},
-    {"id": "ctx-02", "question": "ตัว Sparrow ต้องตอบกลับให้ทันในกี่มิลลิวินาที", "facts": [["350", "0.35"]], "told": [["The Sparrow service must answer within 350 ms.", "Noted."]]},
-    {"id": "ctx-03", "question": "โครงการลำดวนส่งมอบวันที่เท่าไร", "facts": [["17 พฤศจิกายน", "17 พ.ย.", "17/11", "17.11", "11-17", "November 17", "17 November", "17th of November"]], "told": [["ตกลงว่าโครงการลำดวนส่งมอบวันที่ 17 พฤศจิกายน", "รับทราบครับ"]]},
-    {"id": "ctx-04", "question": "What was that queue thing we picked again?", "facts": [["Quillmoor"]], "told": [["We chose the queue library Quillmoor for the Sparrow service.", "Noted."]]},
-    {"id": "ctx-05", "question": "ระบบจองรองรับผู้ใช้พร้อมกันสูงสุดกี่คน ก่อนเผื่อ และเผื่อกี่เปอร์เซ็นต์", "facts": [["640"], ["20", "ยี่สิบ"]], "told": [["ผู้ใช้สูงสุดพร้อมกันของระบบจองคือ 640 คน", "รับทราบครับ"], ["เรื่องระบบจอง เผื่อจากยอดสูงสุดไว้อีก 20 เปอร์เซ็นต์นะ", "รับทราบครับ"]]},
-    {"id": "ctx-06", "question": "When does the import job run and which team owns it?", "facts": [["02:45", "2:45", "02.45", "2.45"], ["Marigold"]], "told": [["The import job runs at 02:45 and its owner is team Marigold.", "Noted."]]},
-    {"id": "ctx-07", "question": "What did we name the table for the customers who are trying us out?", "facts": [["trial_guests", "trial guests"]], "told": [["ตารางลูกค้าทดลองให้ตั้งชื่อว่า trial_guests", "รับทราบครับ"]]},
-    {"id": "ctx-08", "question": "What did we settle on for the poster, colour and size?", "facts": [["teal"], ["A3"]], "told": [["For the poster we settled on the colour teal.", "Noted."], ["Oh, and print the poster in A3.", "Noted."]]},
-    {"id": "ctx-09", "question": "ตอนแจ้งซ่อม อัปโหลดรูปได้ใหญ่สุดกี่เมก", "facts": [["25", "ยี่สิบห้า"]], "told": [["เพดานขนาดไฟล์แนบของระบบแจ้งซ่อมคือ 25 เมกะไบต์", "รับทราบครับ"]]},
-    {"id": "ctx-10", "question": "How often does the mail sender retry, and how long does it wait between tries?", "facts": [["7", "seven"], ["90 seconds", "90 second", "90 s", "90 sec", "ninety seconds", "1.5 minutes", "minute and a half", "90 วินาที"]], "told": [["The retry limit of the mail sender is 7 and the wait between tries is 90 seconds.", "Noted."]]},
-    {"id": "ctx-11", "question": "เครื่องแบ็กอัปที่เราตั้งชื่อเล่นไว้ ชื่ออะไร แล้ววางอยู่ชั้นไหน", "facts": [["นกฮูก", "owl"], ["ชั้น 9", "ชั้นที่ 9", "ชั้นเก้า", "ชั้นที่เก้า", "9th floor", "ninth floor", "floor 9"]], "told": [["เซิร์ฟเวอร์สำรองตั้งชื่อว่า นกฮูก และอยู่ชั้น 9", "รับทราบครับ"]]},
-    {"id": "ctx-12", "question": "แฟล็กที่ใช้เปิดหน้าชำระเงินใหม่ชื่ออะไร", "facts": [["fast_lantern", "fast lantern"]], "told": [["The feature flag for the new checkout is called fast_lantern.", "Noted."]]},
-    {"id": "ctx-13", "question": "รุ่นแรกรองรับภาษาอะไรบ้าง", "facts": [["เวียดนาม", "Vietnamese"], ["ลาว", "Lao", "Laotian"]], "told": [["รุ่นแรกจะรองรับแค่ภาษาเวียดนามกับภาษาลาว", "รับทราบครับ"]]},
-    {"id": "ctx-14", "question": "What do testers type to get money off, and what is the last day it works?", "facts": [["PEBBLE40"], ["6 August", "August 6", "Aug 6", "6 Aug", "6th of August", "6th August", "6 สิงหาคม"]], "told": [["Our discount code for testers is PEBBLE40.", "Noted."], ["Let the testers' code run out on 6 August.", "Noted."]]},
-    {"id": "ctx-15", "question": "ค่ามัดจำของงานออกแบบคิดกี่เปอร์เซ็นต์ เป็นเงินกี่บาท", "facts": [["35", "สามสิบห้า"], ["9800"]], "told": [["ค่ามัดจำของงานออกแบบคือ 35 เปอร์เซ็นต์ของราคาเต็ม", "รับทราบครับ"], ["คิดแล้ว มัดจำงานออกแบบออกมาเป็นเงิน 9,800 บาท", "รับทราบครับ"]]},
-    {"id": "ctx-16", "question": "How frequently does the gadget in Juniper send us a reading?", "facts": [["45", "forty five"]], "told": [["The sensor in room Juniper reports every 45 seconds.", "Noted."]]},
-    {"id": "ctx-17", "question": "คำทักทายตอนเปิดแอปที่เลือกกันไว้ เขียนว่ายังไงนะ", "facts": [["ยินดีที่ได้พบ"]], "told": [["ข้อความต้อนรับของแอปให้ใช้คำว่า “ยินดีที่ได้พบ”", "รับทราบครับ"]]},
-    {"id": "ctx-18", "question": "How little RAM did the cache box have when we turned Redis down?", "facts": [["512", "0.5 GB", "half a gigabyte"]], "told": [["We rejected Redis for the cache because the machine has only 512 MB of memory.", "Noted."]]},
-    {"id": "ctx-19", "question": "ในลำดับการติดตั้ง อะไรมาก่อนหน้าเว็บทันที", "facts": [["คิวงาน", "queue"]], "told": [["ลำดับการติดตั้งคือ ฐานข้อมูล แล้วตามด้วยคิวงาน แล้วจึงหน้าเว็บ", "รับทราบครับ"]]},
-    {"id": "ctx-20", "question": "Which island is the archive hint about?", "facts": [["Tollmere"]], "told": [["The archive password hint is the name of the invented island Tollmere.", "Noted."]]},
-    {"id": "ctx-21", "question": "แบบฟอร์มสมัครตัดช่องอะไร และเพิ่มช่องอะไร", "facts": [["แฟกซ์", "แฟ็กซ์", "fax", "not fax"], ["อีเมล", "e-mail"]], "told": [["แบบฟอร์มสมัครให้ตัดช่องแฟกซ์ออก และเพิ่มช่องอีเมล", "รับทราบครับ"]]},
-    {"id": "ctx-22", "question": "Which version is the Sparrow API at, and what does the client need at least?", "facts": [["4.2"], ["3.8"]], "told": [["The Sparrow API is at version 4.2 and the client needs at least version 3.8.", "Noted."]]},
-    {"id": "ctx-23", "question": "At how many degrees does the server room raise an alarm?", "facts": [["27", "twenty seven"]], "told": [["ค่าแจ้งเตือนอุณหภูมิห้องเครื่องตั้งไว้ที่ 27 องศา", "รับทราบครับ"]]},
-    {"id": "ctx-24", "question": "Where are we trying this out first? I need all three places.", "facts": [["Oakhollow"], ["Fernby"], ["Saltmarsh"]], "told": [["The three pilot towns are Oakhollow, Fernby and Saltmarsh, all made up.", "Noted."]]},
-    {"id": "ctx-25", "question": "งานพิมพ์ใช้กระดาษกี่แกรม กี่ใบ", "facts": [["120"], ["800", "แปดร้อย"]], "told": [["งานพิมพ์ใช้กระดาษ 120 แกรม จำนวน 800 ใบ", "รับทราบครับ"]]},
-    {"id": "ctx-26", "question": "On which day may nobody deploy, and why?", "facts": [["Thursday", "พฤหัส", "not Thursday"], ["invoice", "ใบแจ้งหนี้"]], "told": [["Nobody may deploy on Thursdays, because the invoices go out that day.", "Noted."]]},
-    {"id": "ctx-27", "question": "กราฟรายงานต้องเลี่ยงสีอะไร", "facts": [["แดง", "red", "not red"]], "told": [["ห้ามใช้สีแดงในกราฟรายงาน เพราะผู้อ่านแยกสีแดงกับเขียวไม่ได้", "รับทราบครับ"]]},
-    {"id": "ctx-28", "question": "ไฟล์งานออกแบบที่แบ็กอัปไว้ เก็บนานกี่วัน", "facts": [["400", "สี่ร้อย"]], "told": [["The backup of the design files is kept for 400 days.", "Noted."]]},
-    {"id": "ctx-29", "question": "สูตรใหม่ในผลทดลองรอบแรกชื่ออะไร และเร็วกว่าสูตรเดิมกี่เปอร์เซ็นต์", "facts": [["ดอกแก้ว"], ["18", "สิบแปด"]], "told": [["ผลทดลองรอบแรก สูตรดอกแก้วเร็วกว่าสูตรเดิม 18 เปอร์เซ็นต์", "รับทราบครับ"]]},
-    {"id": "ctx-30", "question": "What is the first milestone called and how many approved screens does it need?", "facts": [["Driftwood"], ["12", "twelve"]], "told": [["The first milestone is called Driftwood and needs 12 approved screens.", "Noted."]]},
-    {"id": "ctx-31", "question": "ค่าเช่าเครื่องทดสอบเดือนละกี่บาท ตัดบัตรวันที่เท่าไร", "facts": [["2350"], ["5", "5th"]], "told": [["ค่าเช่าเครื่องทดสอบเดือนละ 2,350 บาท ตัดบัตรทุกวันที่ 5", "รับทราบครับ"]]},
-    {"id": "ctx-32", "question": "What animal did we draw for the team, and what is its name?", "facts": [["hedgehog", "เม่น"], ["Brindle"]], "told": [["The mascot of the Sparrow team is a hedgehog called Brindle.", "Noted."]]},
-    {"id": "ctx-33", "question": "งานอบรมจัดที่ไหน แล้วเริ่มกี่โมง", "facts": [["พะยอม"], ["บ่ายสอง", "บ่าย 2", "14:00", "14.00", "14 นาฬิกา", "2 pm", "2:00"]], "told": [["งานอบรมจองไว้ที่อาคารพะยอม", "รับทราบครับ"], ["เรื่องอบรม ขอเริ่มบ่ายสองโมงนะ", "รับทราบครับ"]]},
-    {"id": "ctx-34", "question": "By what time must the nightly report reach the Kestrel team?", "facts": [["06:15", "6:15", "06.15", "6.15"]], "told": [["The nightly report must reach the Kestrel team before 06:15.", "Noted."]]},
-    {"id": "ctx-35", "question": "What does error E-417 mean?", "facts": [["tray", "ถาด"]], "told": [["Error code E-417 means that the paper tray of the printer is open.", "Noted."]]}
+    {
+      "id": "ctx-01",
+      "question": "ขอโค้ดเข้าสโตร์ของลำดวนหน่อย",
+      "facts": [["LD-7291"]],
+      "told": [["รหัสห้องเก็บของของโครงการลำดวนคือ LD-7291 จดไว้ด้วย", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-02",
+      "question": "ตัว Sparrow ต้องตอบกลับให้ทันในกี่มิลลิวินาที",
+      "facts": [["350", "0.35"]],
+      "told": [["The Sparrow service must answer within 350 ms.", "Noted."]]
+    },
+    {
+      "id": "ctx-03",
+      "question": "โครงการลำดวนส่งมอบวันที่เท่าไร",
+      "facts": [
+        ["17 พฤศจิกายน", "17 พ.ย.", "17/11", "17.11", "11-17", "November 17", "17 November", "17th of November"]
+      ],
+      "told": [["ตกลงว่าโครงการลำดวนส่งมอบวันที่ 17 พฤศจิกายน", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-04",
+      "question": "What was that queue thing we picked again?",
+      "facts": [["Quillmoor"]],
+      "told": [["We chose the queue library Quillmoor for the Sparrow service.", "Noted."]]
+    },
+    {
+      "id": "ctx-05",
+      "question": "ระบบจองรองรับผู้ใช้พร้อมกันสูงสุดกี่คน ก่อนเผื่อ และเผื่อกี่เปอร์เซ็นต์",
+      "facts": [["640"], ["20", "ยี่สิบ"]],
+      "told": [
+        ["ผู้ใช้สูงสุดพร้อมกันของระบบจองคือ 640 คน", "รับทราบครับ"],
+        ["เรื่องระบบจอง เผื่อจากยอดสูงสุดไว้อีก 20 เปอร์เซ็นต์นะ", "รับทราบครับ"]
+      ]
+    },
+    {
+      "id": "ctx-06",
+      "question": "When does the import job run and which team owns it?",
+      "facts": [["02:45", "2:45", "02.45", "2.45"], ["Marigold"]],
+      "told": [["The import job runs at 02:45 and its owner is team Marigold.", "Noted."]]
+    },
+    {
+      "id": "ctx-07",
+      "question": "What did we name the table for the customers who are trying us out?",
+      "facts": [["trial_guests", "trial guests"]],
+      "told": [["ตารางลูกค้าทดลองให้ตั้งชื่อว่า trial_guests", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-08",
+      "question": "What did we settle on for the poster, colour and size?",
+      "facts": [["teal"], ["A3"]],
+      "told": [
+        ["For the poster we settled on the colour teal.", "Noted."],
+        ["Oh, and print the poster in A3.", "Noted."]
+      ]
+    },
+    {
+      "id": "ctx-09",
+      "question": "ตอนแจ้งซ่อม อัปโหลดรูปได้ใหญ่สุดกี่เมก",
+      "facts": [["25", "ยี่สิบห้า"]],
+      "told": [["เพดานขนาดไฟล์แนบของระบบแจ้งซ่อมคือ 25 เมกะไบต์", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-10",
+      "question": "How often does the mail sender retry, and how long does it wait between tries?",
+      "facts": [
+        ["7", "seven"],
+        ["90 seconds", "90 second", "90 s", "90 sec", "ninety seconds", "1.5 minutes", "minute and a half", "90 วินาที"]
+      ],
+      "told": [["The retry limit of the mail sender is 7 and the wait between tries is 90 seconds.", "Noted."]]
+    },
+    {
+      "id": "ctx-11",
+      "question": "เครื่องแบ็กอัปที่เราตั้งชื่อเล่นไว้ ชื่ออะไร แล้ววางอยู่ชั้นไหน",
+      "facts": [
+        ["นกฮูก", "owl"],
+        ["ชั้น 9", "ชั้นที่ 9", "ชั้นเก้า", "ชั้นที่เก้า", "9th floor", "ninth floor", "floor 9"]
+      ],
+      "told": [["เซิร์ฟเวอร์สำรองตั้งชื่อว่า นกฮูก และอยู่ชั้น 9", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-12",
+      "question": "แฟล็กที่ใช้เปิดหน้าชำระเงินใหม่ชื่ออะไร",
+      "facts": [["fast_lantern", "fast lantern"]],
+      "told": [["The feature flag for the new checkout is called fast_lantern.", "Noted."]]
+    },
+    {
+      "id": "ctx-13",
+      "question": "รุ่นแรกรองรับภาษาอะไรบ้าง",
+      "facts": [
+        ["เวียดนาม", "Vietnamese"],
+        ["ลาว", "Lao", "Laotian"]
+      ],
+      "told": [["รุ่นแรกจะรองรับแค่ภาษาเวียดนามกับภาษาลาว", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-14",
+      "question": "What do testers type to get money off, and what is the last day it works?",
+      "facts": [["PEBBLE40"], ["6 August", "August 6", "Aug 6", "6 Aug", "6th of August", "6th August", "6 สิงหาคม"]],
+      "told": [
+        ["Our discount code for testers is PEBBLE40.", "Noted."],
+        ["Let the testers' code run out on 6 August.", "Noted."]
+      ]
+    },
+    {
+      "id": "ctx-15",
+      "question": "ค่ามัดจำของงานออกแบบคิดกี่เปอร์เซ็นต์ เป็นเงินกี่บาท",
+      "facts": [["35", "สามสิบห้า"], ["9800"]],
+      "told": [
+        ["ค่ามัดจำของงานออกแบบคือ 35 เปอร์เซ็นต์ของราคาเต็ม", "รับทราบครับ"],
+        ["คิดแล้ว มัดจำงานออกแบบออกมาเป็นเงิน 9,800 บาท", "รับทราบครับ"]
+      ]
+    },
+    {
+      "id": "ctx-16",
+      "question": "How frequently does the gadget in Juniper send us a reading?",
+      "facts": [["45", "forty five"]],
+      "told": [["The sensor in room Juniper reports every 45 seconds.", "Noted."]]
+    },
+    {
+      "id": "ctx-17",
+      "question": "คำทักทายตอนเปิดแอปที่เลือกกันไว้ เขียนว่ายังไงนะ",
+      "facts": [["ยินดีที่ได้พบ"]],
+      "told": [["ข้อความต้อนรับของแอปให้ใช้คำว่า “ยินดีที่ได้พบ”", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-18",
+      "question": "How little RAM did the cache box have when we turned Redis down?",
+      "facts": [["512", "0.5 GB", "half a gigabyte"]],
+      "told": [["We rejected Redis for the cache because the machine has only 512 MB of memory.", "Noted."]]
+    },
+    {
+      "id": "ctx-19",
+      "question": "ในลำดับการติดตั้ง อะไรมาก่อนหน้าเว็บทันที",
+      "facts": [["คิวงาน", "queue"]],
+      "told": [["ลำดับการติดตั้งคือ ฐานข้อมูล แล้วตามด้วยคิวงาน แล้วจึงหน้าเว็บ", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-20",
+      "question": "Which island is the archive hint about?",
+      "facts": [["Tollmere"]],
+      "told": [["The archive password hint is the name of the invented island Tollmere.", "Noted."]]
+    },
+    {
+      "id": "ctx-21",
+      "question": "แบบฟอร์มสมัครตัดช่องอะไร และเพิ่มช่องอะไร",
+      "facts": [
+        ["แฟกซ์", "แฟ็กซ์", "fax", "not fax"],
+        ["อีเมล", "e-mail"]
+      ],
+      "told": [["แบบฟอร์มสมัครให้ตัดช่องแฟกซ์ออก และเพิ่มช่องอีเมล", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-22",
+      "question": "Which version is the Sparrow API at, and what does the client need at least?",
+      "facts": [["4.2"], ["3.8"]],
+      "told": [["The Sparrow API is at version 4.2 and the client needs at least version 3.8.", "Noted."]]
+    },
+    {
+      "id": "ctx-23",
+      "question": "At how many degrees does the server room raise an alarm?",
+      "facts": [["27", "twenty seven"]],
+      "told": [["ค่าแจ้งเตือนอุณหภูมิห้องเครื่องตั้งไว้ที่ 27 องศา", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-24",
+      "question": "Where are we trying this out first? I need all three places.",
+      "facts": [["Oakhollow"], ["Fernby"], ["Saltmarsh"]],
+      "told": [["The three pilot towns are Oakhollow, Fernby and Saltmarsh, all made up.", "Noted."]]
+    },
+    {
+      "id": "ctx-25",
+      "question": "งานพิมพ์ใช้กระดาษกี่แกรม กี่ใบ",
+      "facts": [["120"], ["800", "แปดร้อย"]],
+      "told": [["งานพิมพ์ใช้กระดาษ 120 แกรม จำนวน 800 ใบ", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-26",
+      "question": "On which day may nobody deploy, and why?",
+      "facts": [
+        ["Thursday", "พฤหัส", "not Thursday"],
+        ["invoice", "ใบแจ้งหนี้"]
+      ],
+      "told": [["Nobody may deploy on Thursdays, because the invoices go out that day.", "Noted."]]
+    },
+    {
+      "id": "ctx-27",
+      "question": "กราฟรายงานต้องเลี่ยงสีอะไร",
+      "facts": [["แดง", "red", "not red"]],
+      "told": [["ห้ามใช้สีแดงในกราฟรายงาน เพราะผู้อ่านแยกสีแดงกับเขียวไม่ได้", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-28",
+      "question": "ไฟล์งานออกแบบที่แบ็กอัปไว้ เก็บนานกี่วัน",
+      "facts": [["400", "สี่ร้อย"]],
+      "told": [["The backup of the design files is kept for 400 days.", "Noted."]]
+    },
+    {
+      "id": "ctx-29",
+      "question": "สูตรใหม่ในผลทดลองรอบแรกชื่ออะไร และเร็วกว่าสูตรเดิมกี่เปอร์เซ็นต์",
+      "facts": [["ดอกแก้ว"], ["18", "สิบแปด"]],
+      "told": [["ผลทดลองรอบแรก สูตรดอกแก้วเร็วกว่าสูตรเดิม 18 เปอร์เซ็นต์", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-30",
+      "question": "What is the first milestone called and how many approved screens does it need?",
+      "facts": [["Driftwood"], ["12", "twelve"]],
+      "told": [["The first milestone is called Driftwood and needs 12 approved screens.", "Noted."]]
+    },
+    {
+      "id": "ctx-31",
+      "question": "ค่าเช่าเครื่องทดสอบเดือนละกี่บาท ตัดบัตรวันที่เท่าไร",
+      "facts": [["2350"], ["5", "5th"]],
+      "told": [["ค่าเช่าเครื่องทดสอบเดือนละ 2,350 บาท ตัดบัตรทุกวันที่ 5", "รับทราบครับ"]]
+    },
+    {
+      "id": "ctx-32",
+      "question": "What animal did we draw for the team, and what is its name?",
+      "facts": [["hedgehog", "เม่น"], ["Brindle"]],
+      "told": [["The mascot of the Sparrow team is a hedgehog called Brindle.", "Noted."]]
+    },
+    {
+      "id": "ctx-33",
+      "question": "งานอบรมจัดที่ไหน แล้วเริ่มกี่โมง",
+      "facts": [["พะยอม"], ["บ่ายสอง", "บ่าย 2", "14:00", "14.00", "14 นาฬิกา", "2 pm", "2:00"]],
+      "told": [
+        ["งานอบรมจองไว้ที่อาคารพะยอม", "รับทราบครับ"],
+        ["เรื่องอบรม ขอเริ่มบ่ายสองโมงนะ", "รับทราบครับ"]
+      ]
+    },
+    {
+      "id": "ctx-34",
+      "question": "By what time must the nightly report reach the Kestrel team?",
+      "facts": [["06:15", "6:15", "06.15", "6.15"]],
+      "told": [["The nightly report must reach the Kestrel team before 06:15.", "Noted."]]
+    },
+    {
+      "id": "ctx-35",
+      "question": "What does error E-417 mean?",
+      "facts": [["tray", "ถาด"]],
+      "told": [["Error code E-417 means that the paper tray of the printer is open.", "Noted."]]
+    }
   ],
   "filler": [
-    ["ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการรดน้ำต้นไม้ในร่ม จุดที่คนเริ่มใหม่มักมองข้ามคือดินและแสง ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องดินและแสงอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการรดน้ำต้นไม้ในร่มได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about keeping a sourdough starter. I would like to begin gently.", "With keeping a sourdough starter, beginners tend to overlook flour and warmth. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of flour and warmth; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about keeping a sourdough starter teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการเลือกรองเท้าวิ่ง จุดที่คนเริ่มใหม่มักมองข้ามคือพื้นรองเท้าและขนาดเท้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องพื้นรองเท้าและขนาดเท้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเลือกรองเท้าวิ่งได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about choosing a hiking stick. I would like to begin gently.", "With choosing a hiking stick, beginners tend to overlook length and grip. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of length and grip; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about choosing a hiking stick teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการจัดโต๊ะทำงาน จุดที่คนเริ่มใหม่มักมองข้ามคือความสูงของโต๊ะและแสงไฟ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความสูงของโต๊ะและแสงไฟอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการจัดโต๊ะทำงานได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about learning to juggle. I would like to begin gently.", "With learning to juggle, beginners tend to overlook rhythm and patience. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of rhythm and patience; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about learning to juggle teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการเก็บผักให้สด จุดที่คนเริ่มใหม่มักมองข้ามคือความชื้นและภาชนะ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความชื้นและภาชนะอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเก็บผักให้สดได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about storing old photographs. I would like to begin gently.", "With storing old photographs, beginners tend to overlook light and damp air. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of light and damp air; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about storing old photographs teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการหัดเล่นกีตาร์ จุดที่คนเริ่มใหม่มักมองข้ามคือท่านั่งและการวางนิ้ว ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องท่านั่งและการวางนิ้วอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการหัดเล่นกีตาร์ได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about repairing a wooden chair. I would like to begin gently.", "With repairing a wooden chair, beginners tend to overlook glue and clamps. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of glue and clamps; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about repairing a wooden chair teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการดูแลจักรยาน จุดที่คนเริ่มใหม่มักมองข้ามคือโซ่และลมยาง ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องโซ่และลมยางอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการดูแลจักรยานได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about writing postcards. I would like to begin gently.", "With writing postcards, beginners tend to overlook tone and space. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of tone and space; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about writing postcards teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการถ่ายภาพยามเย็น จุดที่คนเริ่มใหม่มักมองข้ามคือแสงและขาตั้งกล้อง ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องแสงและขาตั้งกล้องอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการถ่ายภาพยามเย็นได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about growing mint on a balcony. I would like to begin gently.", "With growing mint on a balcony, beginners tend to overlook shade and drainage. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of shade and drainage; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about growing mint on a balcony teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการต้มกาแฟดริป จุดที่คนเริ่มใหม่มักมองข้ามคือความละเอียดของผงและน้ำร้อน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความละเอียดของผงและน้ำร้อนอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการต้มกาแฟดริปได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about tuning a ukulele. I would like to begin gently.", "With tuning a ukulele, beginners tend to overlook string tension and pitch. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of string tension and pitch; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about tuning a ukulele teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการอ่านหนังสือก่อนนอน จุดที่คนเริ่มใหม่มักมองข้ามคือความสว่างและท่านอน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความสว่างและท่านอนอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการอ่านหนังสือก่อนนอนได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about folding paper cranes. I would like to begin gently.", "With folding paper cranes, beginners tend to overlook crisp folds and thin paper. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of crisp folds and thin paper; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about folding paper cranes teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการจัดกระเป๋าเดินทาง จุดที่คนเริ่มใหม่มักมองข้ามคือน้ำหนักและลำดับการหยิบใช้ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องน้ำหนักและลำดับการหยิบใช้อีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการจัดกระเป๋าเดินทางได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about cleaning a teapot. I would like to begin gently.", "With cleaning a teapot, beginners tend to overlook tea stains and gentle soap. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of tea stains and gentle soap; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about cleaning a teapot teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการเลี้ยงปลาสวยงาม จุดที่คนเริ่มใหม่มักมองข้ามคือน้ำและอาหาร ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องน้ำและอาหารอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเลี้ยงปลาสวยงามได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about watching birds at dawn. I would like to begin gently.", "With watching birds at dawn, beginners tend to overlook silence and distance. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of silence and distance; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about watching birds at dawn teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการวาดสีน้ำ จุดที่คนเริ่มใหม่มักมองข้ามคือกระดาษและพู่กัน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องกระดาษและพู่กันอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการวาดสีน้ำได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about knitting a scarf. I would like to begin gently.", "With knitting a scarf, beginners tend to overlook yarn and even stitches. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of yarn and even stitches; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about knitting a scarf teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการอบขนมปัง จุดที่คนเริ่มใหม่มักมองข้ามคือแป้งและการพักโด ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องแป้งและการพักโดอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการอบขนมปังได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about sketching buildings. I would like to begin gently.", "With sketching buildings, beginners tend to overlook perspective and shadow. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of perspective and shadow; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about sketching buildings teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการทำความสะอาดคีย์บอร์ด จุดที่คนเริ่มใหม่มักมองข้ามคือฝุ่นและคราบมัน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องฝุ่นและคราบมันอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการทำความสะอาดคีย์บอร์ดได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about making a picnic. I would like to begin gently.", "With making a picnic, beginners tend to overlook food that travels and shade. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of food that travels and shade; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about making a picnic teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการเดินป่าระยะสั้น จุดที่คนเริ่มใหม่มักมองข้ามคือเส้นทางและน้ำดื่ม ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องเส้นทางและน้ำดื่มอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเดินป่าระยะสั้นได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about polishing leather shoes. I would like to begin gently.", "With polishing leather shoes, beginners tend to overlook wax and a soft cloth. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of wax and a soft cloth; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about polishing leather shoes teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการฝึกพูดหน้าห้อง จุดที่คนเริ่มใหม่มักมองข้ามคือจังหวะและการหายใจ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องจังหวะและการหายใจอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการฝึกพูดหน้าห้องได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about arranging bookshelves. I would like to begin gently.", "With arranging bookshelves, beginners tend to overlook height and theme. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of height and theme; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about arranging bookshelves teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการปลูกโหระพา จุดที่คนเริ่มใหม่มักมองข้ามคือกระถางและแดดเช้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องกระถางและแดดเช้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการปลูกโหระพาได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about baking flat biscuits. I would like to begin gently.", "With baking flat biscuits, beginners tend to overlook cold butter and even heat. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of cold butter and even heat; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about baking flat biscuits teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการพับผ้า จุดที่คนเริ่มใหม่มักมองข้ามคือขนาดลิ้นชักและชนิดของผ้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องขนาดลิ้นชักและชนิดของผ้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการพับผ้าได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about learning a folk dance. I would like to begin gently.", "With learning a folk dance, beginners tend to overlook steps and listening. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of steps and listening; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about learning a folk dance teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการเลือกหมอน จุดที่คนเริ่มใหม่มักมองข้ามคือความสูงและท่านอน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความสูงและท่านอนอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเลือกหมอนได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about caring for a cactus. I would like to begin gently.", "With caring for a cactus, beginners tend to overlook sun and dry soil. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of sun and dry soil; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about caring for a cactus teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."],
-    ["ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ", "เรื่องการเล่นหมากรุก จุดที่คนเริ่มใหม่มักมองข้ามคือการเปิดหมากและการมองล่วงหน้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องการเปิดหมากและการมองล่วงหน้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเล่นหมากรุกได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"],
-    ["Tell me a little about building a sand castle. I would like to begin gently.", "With building a sand castle, beginners tend to overlook damp sand and wide walls. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of damp sand and wide walls; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about building a sand castle teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."]
+    [
+      "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการรดน้ำต้นไม้ในร่ม จุดที่คนเริ่มใหม่มักมองข้ามคือดินและแสง ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องดินและแสงอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการรดน้ำต้นไม้ในร่มได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+      "With keeping a sourdough starter, beginners tend to overlook flour and warmth. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of flour and warmth; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about keeping a sourdough starter teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการเลือกรองเท้าวิ่ง จุดที่คนเริ่มใหม่มักมองข้ามคือพื้นรองเท้าและขนาดเท้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องพื้นรองเท้าและขนาดเท้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเลือกรองเท้าวิ่งได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+      "With choosing a hiking stick, beginners tend to overlook length and grip. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of length and grip; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about choosing a hiking stick teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการจัดโต๊ะทำงาน จุดที่คนเริ่มใหม่มักมองข้ามคือความสูงของโต๊ะและแสงไฟ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความสูงของโต๊ะและแสงไฟอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการจัดโต๊ะทำงานได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about learning to juggle. I would like to begin gently.",
+      "With learning to juggle, beginners tend to overlook rhythm and patience. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of rhythm and patience; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about learning to juggle teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการเก็บผักให้สด จุดที่คนเริ่มใหม่มักมองข้ามคือความชื้นและภาชนะ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความชื้นและภาชนะอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเก็บผักให้สดได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about storing old photographs. I would like to begin gently.",
+      "With storing old photographs, beginners tend to overlook light and damp air. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of light and damp air; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about storing old photographs teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการหัดเล่นกีตาร์ จุดที่คนเริ่มใหม่มักมองข้ามคือท่านั่งและการวางนิ้ว ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องท่านั่งและการวางนิ้วอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการหัดเล่นกีตาร์ได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+      "With repairing a wooden chair, beginners tend to overlook glue and clamps. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of glue and clamps; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about repairing a wooden chair teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการดูแลจักรยาน จุดที่คนเริ่มใหม่มักมองข้ามคือโซ่และลมยาง ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องโซ่และลมยางอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการดูแลจักรยานได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about writing postcards. I would like to begin gently.",
+      "With writing postcards, beginners tend to overlook tone and space. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of tone and space; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about writing postcards teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการถ่ายภาพยามเย็น จุดที่คนเริ่มใหม่มักมองข้ามคือแสงและขาตั้งกล้อง ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องแสงและขาตั้งกล้องอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการถ่ายภาพยามเย็นได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+      "With growing mint on a balcony, beginners tend to overlook shade and drainage. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of shade and drainage; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about growing mint on a balcony teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการต้มกาแฟดริป จุดที่คนเริ่มใหม่มักมองข้ามคือความละเอียดของผงและน้ำร้อน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความละเอียดของผงและน้ำร้อนอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการต้มกาแฟดริปได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about tuning a ukulele. I would like to begin gently.",
+      "With tuning a ukulele, beginners tend to overlook string tension and pitch. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of string tension and pitch; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about tuning a ukulele teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการอ่านหนังสือก่อนนอน จุดที่คนเริ่มใหม่มักมองข้ามคือความสว่างและท่านอน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความสว่างและท่านอนอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการอ่านหนังสือก่อนนอนได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about folding paper cranes. I would like to begin gently.",
+      "With folding paper cranes, beginners tend to overlook crisp folds and thin paper. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of crisp folds and thin paper; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about folding paper cranes teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการจัดกระเป๋าเดินทาง จุดที่คนเริ่มใหม่มักมองข้ามคือน้ำหนักและลำดับการหยิบใช้ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องน้ำหนักและลำดับการหยิบใช้อีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการจัดกระเป๋าเดินทางได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about cleaning a teapot. I would like to begin gently.",
+      "With cleaning a teapot, beginners tend to overlook tea stains and gentle soap. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of tea stains and gentle soap; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about cleaning a teapot teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการเลี้ยงปลาสวยงาม จุดที่คนเริ่มใหม่มักมองข้ามคือน้ำและอาหาร ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องน้ำและอาหารอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเลี้ยงปลาสวยงามได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about watching birds at dawn. I would like to begin gently.",
+      "With watching birds at dawn, beginners tend to overlook silence and distance. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of silence and distance; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about watching birds at dawn teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการวาดสีน้ำ จุดที่คนเริ่มใหม่มักมองข้ามคือกระดาษและพู่กัน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องกระดาษและพู่กันอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการวาดสีน้ำได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about knitting a scarf. I would like to begin gently.",
+      "With knitting a scarf, beginners tend to overlook yarn and even stitches. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of yarn and even stitches; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about knitting a scarf teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการอบขนมปัง จุดที่คนเริ่มใหม่มักมองข้ามคือแป้งและการพักโด ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องแป้งและการพักโดอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการอบขนมปังได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about sketching buildings. I would like to begin gently.",
+      "With sketching buildings, beginners tend to overlook perspective and shadow. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of perspective and shadow; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about sketching buildings teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการทำความสะอาดคีย์บอร์ด จุดที่คนเริ่มใหม่มักมองข้ามคือฝุ่นและคราบมัน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องฝุ่นและคราบมันอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการทำความสะอาดคีย์บอร์ดได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about making a picnic. I would like to begin gently.",
+      "With making a picnic, beginners tend to overlook food that travels and shade. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of food that travels and shade; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about making a picnic teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการเดินป่าระยะสั้น จุดที่คนเริ่มใหม่มักมองข้ามคือเส้นทางและน้ำดื่ม ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องเส้นทางและน้ำดื่มอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเดินป่าระยะสั้นได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about polishing leather shoes. I would like to begin gently.",
+      "With polishing leather shoes, beginners tend to overlook wax and a soft cloth. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of wax and a soft cloth; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about polishing leather shoes teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการฝึกพูดหน้าห้อง จุดที่คนเริ่มใหม่มักมองข้ามคือจังหวะและการหายใจ ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องจังหวะและการหายใจอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการฝึกพูดหน้าห้องได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about arranging bookshelves. I would like to begin gently.",
+      "With arranging bookshelves, beginners tend to overlook height and theme. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of height and theme; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about arranging bookshelves teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการปลูกโหระพา จุดที่คนเริ่มใหม่มักมองข้ามคือกระถางและแดดเช้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องกระถางและแดดเช้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการปลูกโหระพาได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about baking flat biscuits. I would like to begin gently.",
+      "With baking flat biscuits, beginners tend to overlook cold butter and even heat. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of cold butter and even heat; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about baking flat biscuits teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการพับผ้า จุดที่คนเริ่มใหม่มักมองข้ามคือขนาดลิ้นชักและชนิดของผ้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องขนาดลิ้นชักและชนิดของผ้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการพับผ้าได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about learning a folk dance. I would like to begin gently.",
+      "With learning a folk dance, beginners tend to overlook steps and listening. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of steps and listening; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about learning a folk dance teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการเลือกหมอน จุดที่คนเริ่มใหม่มักมองข้ามคือความสูงและท่านอน ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องความสูงและท่านอนอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเลือกหมอนได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about caring for a cactus. I would like to begin gently.",
+      "With caring for a cactus, beginners tend to overlook sun and dry soil. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of sun and dry soil; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about caring for a cactus teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ],
+    [
+      "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+      "เรื่องการเล่นหมากรุก จุดที่คนเริ่มใหม่มักมองข้ามคือการเปิดหมากและการมองล่วงหน้า ลองเริ่มจากของที่มีอยู่แล้วในบ้านก่อน ยังไม่ต้องซื้ออะไรเพิ่ม ทำช้า ๆ แล้วสังเกตผลทุกครั้ง เมื่อเริ่มคุ้นมือ ค่อยปรับทีละอย่าง จะได้รู้ว่าอะไรทำให้ดีขึ้น ถ้าปรับหลายอย่างพร้อมกันจะบอกไม่ได้ว่าผลมาจากไหน คนที่ทำมานานมักบอกตรงกันว่าความสม่ำเสมอสำคัญกว่าอุปกรณ์ราคาแพง และควรเว้นช่วงพักบ้างเพื่อให้ยังสนุกอยู่ ถ้ารู้สึกติดขัด ลองกลับไปดูพื้นฐานเรื่องการเปิดหมากและการมองล่วงหน้าอีกครั้ง ส่วนใหญ่ปัญหาจะอยู่ตรงนั้น จดสิ่งที่ลองไว้สั้น ๆ จะช่วยได้มาก สุดท้าย ลองชวนเพื่อนมาทำด้วยกัน การเห็นวิธีของคนอื่นทำให้เข้าใจการเล่นหมากรุกได้เร็วขึ้น และทำให้ไม่เลิกกลางทาง"
+    ],
+    [
+      "Tell me a little about building a sand castle. I would like to begin gently.",
+      "With building a sand castle, beginners tend to overlook damp sand and wide walls. Begin with whatever is already at home and do not buy anything yet. Work slowly and look closely at what happens each time. Once your hands know the motions, change a single thing and leave the rest alone, so you can tell what made the difference. When several things change together, nobody can say where the result came from. People who have done this for years agree that a steady habit matters more than costly tools, and that a pause now and then keeps it enjoyable. If you get stuck, go back to the basics of damp sand and wide walls; most trouble hides there. Short notes about what you tried help a great deal, also when a try went badly. It is worth doing in company as well. Seeing how somebody else goes about building a sand castle teaches faster than any book, and it makes it harder to give up halfway. Above all, do not hurry. The first results are rarely pretty, and that is fine; they show you what to look at next, and a year from now you will be glad that you kept them."
+    ]
   ]
 }

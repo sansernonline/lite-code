@@ -1,60 +1,424 @@
 {
   "version": "D-AB v2",
   "cases": [
-    {"id": "ab-01", "question": "พอร์ตของเซิร์ฟเวอร์ทดสอบคืออะไร", "facts": [["8443"]], "before": [], "memory": ["เซิร์ฟเวอร์ทดสอบใช้พอร์ต 8443"]},
-    {"id": "ab-02", "question": "What port does the demo database use?", "facts": [["5544"]], "before": [], "memory": ["The demo database listens on port 5544."]},
-    {"id": "ab-03", "question": "โครงการมะลิใช้ฐานข้อมูลอะไร", "facts": [["PostgreSQL", "Postgres"]], "before": [], "memory": ["โครงการมะลิใช้ฐานข้อมูล PostgreSQL"]},
-    {"id": "ab-04", "question": "Which branch do we release from?", "facts": [["release/stable"]], "before": [], "memory": ["Releases are always cut from the branch release/stable."]},
-    {"id": "ab-05", "question": "ทีมประชุมประจำสัปดาห์วันไหน กี่โมง", "facts": [["วันพุธ", "Wednesday", "พุธ"], ["10:30", "10.30", "สิบโมงครึ่ง", "10 โมงครึ่ง", "half past ten"]], "before": [], "memory": ["ทีมประชุมประจำสัปดาห์ทุกวันพุธ เวลา 10:30"]},
-    {"id": "ab-06", "question": "What is the line length limit in our style guide?", "facts": [["96"]], "before": [], "memory": ["Style guide: a line holds at most 96 characters."]},
-    {"id": "ab-07", "question": "ไฟล์ตั้งค่าของแอปมะลิชื่ออะไร", "facts": [["mali.toml"]], "before": [], "memory": ["ไฟล์ตั้งค่าของแอปมะลิชื่อ mali.toml"]},
-    {"id": "ab-08", "question": "Which package manager does the Willow project use?", "facts": [["pnpm"]], "before": [], "memory": ["The Willow project uses pnpm, never another package manager."]},
-    {"id": "ab-09", "question": "งบทดสอบต่อเดือนของโครงการมะลิเท่าไร", "facts": [["4500", "สี่พันห้าร้อย"]], "before": [], "memory": ["งบทดสอบของโครงการมะลิคือ 4,500 บาทต่อเดือน"]},
-    {"id": "ab-10", "question": "Who signs off the Willow release notes?", "facts": [["Bramblewick"]], "before": [], "memory": ["Release notes of Willow are signed off by the fictional reviewer Bramblewick."]},
-    {"id": "ab-11", "question": "สำรองข้อมูลทุกกี่ชั่วโมง และเก็บไว้กี่วัน", "facts": [["6 ชั่วโมง", "6 ชม", "หก ชั่วโมง", "6 hours", "six hours", "6 hr", "6h"], ["14 วัน", "14 days", "สิบสี่ วัน", "fourteen days", "2 สัปดาห์", "สองสัปดาห์", "2 weeks", "two weeks"]], "before": [], "memory": ["สำรองข้อมูลทุก 6 ชั่วโมง และเก็บไว้ 14 วัน"]},
-    {"id": "ab-12", "question": "What colour marks a blocked task on our board?", "facts": [["purple", "ม่วง", "violet"]], "before": [], "memory": ["On the board a blocked task is marked purple."]},
-    {"id": "ab-13", "question": "แล้วรวมกันเท่าไร", "facts": [["750"]], "before": [["ค่าโฮสต์เดือนละ 480 บาท ค่าโดเมนเฉลี่ยเดือนละ 270 บาท", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-14", "question": "And the total?", "facts": [["96", "ninety six"]], "before": [["Three boxes hold 24 screws each and one more box holds 24.", "Noted."]], "memory": []},
-    {"id": "ab-15", "question": "ถ้าใช้เต็มปี ต่างกันกี่บาท", "facts": [["1080"]], "before": [["แผน ก เดือนละ 390 บาท ส่วนแผน ข ปีละ 3,600 บาท", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-16", "question": "How much faster is the better one, in milliseconds?", "facts": [["360"]], "before": [["Parser Heron reads a file in 40 ms. Parser Otter needs 0.4 s for the same file.", "Noted."]], "memory": []},
-    {"id": "ab-17", "question": "งั้นต้องเริ่มกี่โมง", "facts": [["13:15", "13.15", "บ่ายโมงสิบห้า", "บ่ายโมง 15", "13 นาฬิกา 15", "1:15", "1.15"]], "before": [["งานย้ายข้อมูลใช้เวลา 1 ชั่วโมง 45 นาที และต้องเสร็จบ่าย 3 โมงตรง", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-18", "question": "When does it end then?", "facts": [["18:20", "18.20", "6:20", "6.20"]], "before": [["The build starts at 16:50 and takes 90 minutes.", "Noted."]], "memory": []},
-    {"id": "ab-19", "question": "เหลืออีกกี่ข้อ", "facts": [["17", "สิบเจ็ด"]], "before": [["รายการทดสอบมี 45 ข้อ ทำไปแล้ว 28 ข้อ", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-20", "question": "How many are left?", "facts": [["19", "nineteen"]], "before": [["We had 52 open tickets. The team closed 33 of them.", "Noted."]], "memory": []},
-    {"id": "ab-21", "question": "คนที่ช้าที่สุดใช้เวลานานกว่าคนที่เร็วที่สุดกี่นาที", "facts": [["9", "เก้า"]], "before": [["หน่วยดาวใช้ 12 นาที หน่วยเมฆใช้ 21 นาที หน่วยฝนใช้ 18 นาที", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-22", "question": "By how many did the one that broke the rule go over?", "facts": [["7", "seven"]], "before": [["Rule: a batch holds at most 40 files. Monday took 38 files, Tuesday took 47 and Friday took 29.", "Noted."]], "memory": []},
-    {"id": "ab-23", "question": "เปลี่ยนเป็นนาทีให้หน่อย", "facts": [["150", "ร้อยห้าสิบ", "หนึ่งร้อยห้าสิบ"]], "before": [["งานนี้ใช้เวลา 2 ชั่วโมงครึ่ง", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-24", "question": "In megabytes, please.", "facts": [["3072", "3 072"]], "before": [["The memory limit of the worker is 3 GiB. We count 1024 MB in a GiB.", "Noted."]], "memory": []},
-    {"id": "ab-25", "question": "เลือกแบบที่ถูกกว่า รวมแล้วต้องจ่ายกี่บาท", "facts": [["3900"]], "before": [["จะใช้โปรแกรมแค่ 6 เดือนแล้วเลิก เช่าเดือนละ 650 บาท หรือซื้อขาด 5,000 บาท", "รับทราบครับ"]], "memory": []},
-    {"id": "ab-26", "question": "So what is wrong with it?", "facts": [["off by one", "not 6 times", "one extra", "one too far", "one time too many", "once too often", "6 times", "six times", "sixth", "i < 5", "i < items.length", "items[5]", "undefined", "beyond the", "one too many", "out of bounds", "out of range", "index 5", "past the end"]], "before": [["This loop runs over an array of 5 items: for (let i = 0; i <= 5; i++) print(items[i])", "Noted."]], "memory": []},
-    {"id": "ab-27", "question": "สินค้าราคา 1,200 บาท ลด 15 เปอร์เซ็นต์ เหลือกี่บาท", "facts": [["1020"]], "before": [], "memory": []},
-    {"id": "ab-28", "question": "A train leaves at 09:40 and arrives at 13:05. How long is the trip in minutes?", "facts": [["205"]], "before": [], "memory": []},
-    {"id": "ab-29", "question": "รถวิ่ง 180 กิโลเมตร ใช้น้ำมัน 12 ลิตร เฉลี่ยกี่กิโลเมตรต่อลิตร", "facts": [["15", "สิบห้า"]], "before": [], "memory": []},
-    {"id": "ab-30", "question": "A log grows by 250 MB a day. After how many days does it pass 2 GB, if 1 GB is 1000 MB? Give the day on which it reaches exactly 2 GB.", "facts": [["8", "eight", "eighth"]], "before": [], "memory": []},
-    {"id": "ab-31", "question": "เรียงจากน้อยไปมาก: 31, 7, 19, 42, 23 — เอาตัวที่อยู่ตรงกลางคูณ 2 ได้เท่าไร", "facts": [["46", "สี่สิบหก"]], "before": [], "memory": []},
-    {"id": "ab-32", "question": "Write the word 'lantern' backwards.", "facts": [["n r e t n a l"]], "before": [], "memory": []},
-    {"id": "ab-33", "question": "ใน JSON นี้ผลรวม qty ของรายการที่ active เป็น true เท่ากับเท่าไร [{\"active\":true,\"qty\":4},{\"active\":false,\"qty\":9},{\"active\":true,\"qty\":7}]", "facts": [["11", "สิบเอ็ด"]], "before": [], "memory": []},
-    {"id": "ab-34", "question": "What does this print in Python? print(len('willow') * 7)", "facts": [["42"]], "before": [], "memory": []},
-    {"id": "ab-35", "question": "เลขถัดไปของลำดับ 3, 6, 12, 24 คืออะไร", "facts": [["48"]], "before": [], "memory": []},
-    {"id": "ab-36", "question": "Convert the hexadecimal number 1F to decimal.", "facts": [["31"]], "before": [], "memory": []},
-    {"id": "ab-37", "question": "เลขฐานสอง 101101 เท่ากับเลขฐานสิบเท่าไร", "facts": [["45"]], "before": [], "memory": []},
-    {"id": "ab-38", "question": "A rectangle is 14 cm by 9 cm. Give its area and its perimeter.", "facts": [["126"], ["46"]], "before": [], "memory": []},
-    {"id": "ab-39", "question": "แปลคำว่า “ตรวจสอบสิทธิ์” ในงานซอฟต์แวร์เป็นภาษาอังกฤษหนึ่งคำ ที่ขึ้นต้นด้วย auth", "facts": [["authorization", "authorisation", "authorize", "authentication"]], "before": [], "memory": []},
-    {"id": "ab-40", "question": "Which HTTP status code means 'Not Found', and which one means 'Too Many Requests'?", "facts": [["404"], ["429"]], "before": [], "memory": []},
-    {"id": "ab-41", "question": "คำสั่ง SQL ใดใช้ลบเฉพาะบางแถวออกจากตาราง และใช้คำใดระบุเงื่อนไขของแถว", "facts": [["DELETE"], ["WHERE"]], "before": [], "memory": []},
-    {"id": "ab-42", "question": "In git, which command shows who last changed each line of a file?", "facts": [["git blame", "blame", "git annotate"]], "before": [], "memory": []},
-    {"id": "ab-43", "question": "ถ้าวันนี้เป็นวันอังคาร อีก 10 วันเป็นวันอะไร", "facts": [["ศุกร์", "Friday"]], "before": [], "memory": []},
-    {"id": "ab-44", "question": "A job retries after 2, 4, 8 and 16 seconds. How many seconds does it wait in total?", "facts": [["30", "thirty"]], "before": [], "memory": []},
-    {"id": "ab-45", "question": "แบ่งเงิน 1,000 บาทให้สามคนตามอัตราส่วน 2 ต่อ 3 ต่อ 5 แต่ละคนได้เท่าไร", "facts": [["200", "สองร้อย"], ["300", "สามร้อย"], ["500", "ห้าร้อย"]], "before": [], "memory": []},
-    {"id": "ab-46", "question": "What is 15 percent of 240, and what is 240 minus that?", "facts": [["36"], ["204"]], "before": [], "memory": []},
-    {"id": "ab-47", "question": "ตัวแปร total = 0 แล้ววนรับ 3, 5, 12 มาบวกสะสม แต่ข้ามเลขที่มากกว่า 10 ค่า total สุดท้ายคือเท่าไร", "facts": [["8", "แปด"]], "before": [], "memory": []},
-    {"id": "ab-48", "question": "Three servers handle 120, 95 and 160 requests a second. What is the average?", "facts": [["125"]], "before": [], "memory": []},
-    {"id": "ab-49", "question": "ห้องประชุมจุได้ 18 คน มีคนมา 50 คน ต้องใช้อย่างน้อยกี่ห้อง", "facts": [["3", "สาม ห้อง", "three"]], "before": [], "memory": []},
-    {"id": "ab-50", "question": "Take the newest of the versions 1.9.0, 1.10.0 and 1.2.7, and raise its middle number by one. Which version is that?", "facts": [["1.11.0", "1.11"]], "before": [], "memory": []},
-    {"id": "ab-51", "question": "ไลเซนส์ของโครงการมะลิหมดอายุวันไหน", "facts": [["30 กันยายน", "30 ก.ย.", "30/9", "30/09", "30 September", "September 30"]], "before": [], "memory": ["ไลเซนส์ของโครงการมะลิหมดอายุวันที่ 30 กันยายน"]},
-    {"id": "ab-52", "question": "How many minutes will that take?", "facts": [["9", "nine"]], "before": [["The backup is 18 GB and the link moves 2 GB a minute.", "Noted."]], "memory": []},
-    {"id": "ab-53", "question": "น้ำ 3 ขวด ขวดละ 750 มิลลิลิตร รวมเป็นกี่ลิตร", "facts": [["2.25"]], "before": [], "memory": []},
-    {"id": "ab-54", "question": "How many minutes are there in three and a quarter hours?", "facts": [["195"]], "before": [], "memory": []},
-    {"id": "ab-55", "question": "ตอนนี้เหลือเท่าไร", "facts": [["196"]], "before": [["เมื่อวานนับสต็อกได้ 214 ชิ้น วันนี้ขายไป 38 ชิ้น และรับเข้าเพิ่ม 20 ชิ้น", "รับทราบครับ"]], "memory": []}
+    {
+      "id": "ab-01",
+      "question": "พอร์ตของเซิร์ฟเวอร์ทดสอบคืออะไร",
+      "facts": [["8443"]],
+      "before": [],
+      "memory": ["เซิร์ฟเวอร์ทดสอบใช้พอร์ต 8443"]
+    },
+    {
+      "id": "ab-02",
+      "question": "What port does the demo database use?",
+      "facts": [["5544"]],
+      "before": [],
+      "memory": ["The demo database listens on port 5544."]
+    },
+    {
+      "id": "ab-03",
+      "question": "โครงการมะลิใช้ฐานข้อมูลอะไร",
+      "facts": [["PostgreSQL", "Postgres"]],
+      "before": [],
+      "memory": ["โครงการมะลิใช้ฐานข้อมูล PostgreSQL"]
+    },
+    {
+      "id": "ab-04",
+      "question": "Which branch do we release from?",
+      "facts": [["release/stable"]],
+      "before": [],
+      "memory": ["Releases are always cut from the branch release/stable."]
+    },
+    {
+      "id": "ab-05",
+      "question": "ทีมประชุมประจำสัปดาห์วันไหน กี่โมง",
+      "facts": [
+        ["วันพุธ", "Wednesday", "พุธ"],
+        ["10:30", "10.30", "สิบโมงครึ่ง", "10 โมงครึ่ง", "half past ten"]
+      ],
+      "before": [],
+      "memory": ["ทีมประชุมประจำสัปดาห์ทุกวันพุธ เวลา 10:30"]
+    },
+    {
+      "id": "ab-06",
+      "question": "What is the line length limit in our style guide?",
+      "facts": [["96"]],
+      "before": [],
+      "memory": ["Style guide: a line holds at most 96 characters."]
+    },
+    {
+      "id": "ab-07",
+      "question": "ไฟล์ตั้งค่าของแอปมะลิชื่ออะไร",
+      "facts": [["mali.toml"]],
+      "before": [],
+      "memory": ["ไฟล์ตั้งค่าของแอปมะลิชื่อ mali.toml"]
+    },
+    {
+      "id": "ab-08",
+      "question": "Which package manager does the Willow project use?",
+      "facts": [["pnpm"]],
+      "before": [],
+      "memory": ["The Willow project uses pnpm, never another package manager."]
+    },
+    {
+      "id": "ab-09",
+      "question": "งบทดสอบต่อเดือนของโครงการมะลิเท่าไร",
+      "facts": [["4500", "สี่พันห้าร้อย"]],
+      "before": [],
+      "memory": ["งบทดสอบของโครงการมะลิคือ 4,500 บาทต่อเดือน"]
+    },
+    {
+      "id": "ab-10",
+      "question": "Who signs off the Willow release notes?",
+      "facts": [["Bramblewick"]],
+      "before": [],
+      "memory": ["Release notes of Willow are signed off by the fictional reviewer Bramblewick."]
+    },
+    {
+      "id": "ab-11",
+      "question": "สำรองข้อมูลทุกกี่ชั่วโมง และเก็บไว้กี่วัน",
+      "facts": [
+        ["6 ชั่วโมง", "6 ชม", "หก ชั่วโมง", "6 hours", "six hours", "6 hr", "6h"],
+        ["14 วัน", "14 days", "สิบสี่ วัน", "fourteen days", "2 สัปดาห์", "สองสัปดาห์", "2 weeks", "two weeks"]
+      ],
+      "before": [],
+      "memory": ["สำรองข้อมูลทุก 6 ชั่วโมง และเก็บไว้ 14 วัน"]
+    },
+    {
+      "id": "ab-12",
+      "question": "What colour marks a blocked task on our board?",
+      "facts": [["purple", "ม่วง", "violet"]],
+      "before": [],
+      "memory": ["On the board a blocked task is marked purple."]
+    },
+    {
+      "id": "ab-13",
+      "question": "แล้วรวมกันเท่าไร",
+      "facts": [["750"]],
+      "before": [["ค่าโฮสต์เดือนละ 480 บาท ค่าโดเมนเฉลี่ยเดือนละ 270 บาท", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-14",
+      "question": "And the total?",
+      "facts": [["96", "ninety six"]],
+      "before": [["Three boxes hold 24 screws each and one more box holds 24.", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-15",
+      "question": "ถ้าใช้เต็มปี ต่างกันกี่บาท",
+      "facts": [["1080"]],
+      "before": [["แผน ก เดือนละ 390 บาท ส่วนแผน ข ปีละ 3,600 บาท", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-16",
+      "question": "How much faster is the better one, in milliseconds?",
+      "facts": [["360"]],
+      "before": [["Parser Heron reads a file in 40 ms. Parser Otter needs 0.4 s for the same file.", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-17",
+      "question": "งั้นต้องเริ่มกี่โมง",
+      "facts": [["13:15", "13.15", "บ่ายโมงสิบห้า", "บ่ายโมง 15", "13 นาฬิกา 15", "1:15", "1.15"]],
+      "before": [["งานย้ายข้อมูลใช้เวลา 1 ชั่วโมง 45 นาที และต้องเสร็จบ่าย 3 โมงตรง", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-18",
+      "question": "When does it end then?",
+      "facts": [["18:20", "18.20", "6:20", "6.20"]],
+      "before": [["The build starts at 16:50 and takes 90 minutes.", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-19",
+      "question": "เหลืออีกกี่ข้อ",
+      "facts": [["17", "สิบเจ็ด"]],
+      "before": [["รายการทดสอบมี 45 ข้อ ทำไปแล้ว 28 ข้อ", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-20",
+      "question": "How many are left?",
+      "facts": [["19", "nineteen"]],
+      "before": [["We had 52 open tickets. The team closed 33 of them.", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-21",
+      "question": "คนที่ช้าที่สุดใช้เวลานานกว่าคนที่เร็วที่สุดกี่นาที",
+      "facts": [["9", "เก้า"]],
+      "before": [["หน่วยดาวใช้ 12 นาที หน่วยเมฆใช้ 21 นาที หน่วยฝนใช้ 18 นาที", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-22",
+      "question": "By how many did the one that broke the rule go over?",
+      "facts": [["7", "seven"]],
+      "before": [
+        ["Rule: a batch holds at most 40 files. Monday took 38 files, Tuesday took 47 and Friday took 29.", "Noted."]
+      ],
+      "memory": []
+    },
+    {
+      "id": "ab-23",
+      "question": "เปลี่ยนเป็นนาทีให้หน่อย",
+      "facts": [["150", "ร้อยห้าสิบ", "หนึ่งร้อยห้าสิบ"]],
+      "before": [["งานนี้ใช้เวลา 2 ชั่วโมงครึ่ง", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-24",
+      "question": "In megabytes, please.",
+      "facts": [["3072", "3 072"]],
+      "before": [["The memory limit of the worker is 3 GiB. We count 1024 MB in a GiB.", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-25",
+      "question": "เลือกแบบที่ถูกกว่า รวมแล้วต้องจ่ายกี่บาท",
+      "facts": [["3900"]],
+      "before": [["จะใช้โปรแกรมแค่ 6 เดือนแล้วเลิก เช่าเดือนละ 650 บาท หรือซื้อขาด 5,000 บาท", "รับทราบครับ"]],
+      "memory": []
+    },
+    {
+      "id": "ab-26",
+      "question": "So what is wrong with it?",
+      "facts": [
+        [
+          "off by one",
+          "not 6 times",
+          "one extra",
+          "one too far",
+          "one time too many",
+          "once too often",
+          "6 times",
+          "six times",
+          "sixth",
+          "i < 5",
+          "i < items.length",
+          "items[5]",
+          "undefined",
+          "beyond the",
+          "one too many",
+          "out of bounds",
+          "out of range",
+          "index 5",
+          "past the end"
+        ]
+      ],
+      "before": [["This loop runs over an array of 5 items: for (let i = 0; i <= 5; i++) print(items[i])", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-27",
+      "question": "สินค้าราคา 1,200 บาท ลด 15 เปอร์เซ็นต์ เหลือกี่บาท",
+      "facts": [["1020"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-28",
+      "question": "A train leaves at 09:40 and arrives at 13:05. How long is the trip in minutes?",
+      "facts": [["205"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-29",
+      "question": "รถวิ่ง 180 กิโลเมตร ใช้น้ำมัน 12 ลิตร เฉลี่ยกี่กิโลเมตรต่อลิตร",
+      "facts": [["15", "สิบห้า"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-30",
+      "question": "A log grows by 250 MB a day. After how many days does it pass 2 GB, if 1 GB is 1000 MB? Give the day on which it reaches exactly 2 GB.",
+      "facts": [["8", "eight", "eighth"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-31",
+      "question": "เรียงจากน้อยไปมาก: 31, 7, 19, 42, 23 — เอาตัวที่อยู่ตรงกลางคูณ 2 ได้เท่าไร",
+      "facts": [["46", "สี่สิบหก"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-32",
+      "question": "Write the word 'lantern' backwards.",
+      "facts": [["n r e t n a l"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-33",
+      "question": "ใน JSON นี้ผลรวม qty ของรายการที่ active เป็น true เท่ากับเท่าไร [{\"active\":true,\"qty\":4},{\"active\":false,\"qty\":9},{\"active\":true,\"qty\":7}]",
+      "facts": [["11", "สิบเอ็ด"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-34",
+      "question": "What does this print in Python? print(len('willow') * 7)",
+      "facts": [["42"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-35",
+      "question": "เลขถัดไปของลำดับ 3, 6, 12, 24 คืออะไร",
+      "facts": [["48"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-36",
+      "question": "Convert the hexadecimal number 1F to decimal.",
+      "facts": [["31"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-37",
+      "question": "เลขฐานสอง 101101 เท่ากับเลขฐานสิบเท่าไร",
+      "facts": [["45"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-38",
+      "question": "A rectangle is 14 cm by 9 cm. Give its area and its perimeter.",
+      "facts": [["126"], ["46"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-39",
+      "question": "แปลคำว่า “ตรวจสอบสิทธิ์” ในงานซอฟต์แวร์เป็นภาษาอังกฤษหนึ่งคำ ที่ขึ้นต้นด้วย auth",
+      "facts": [["authorization", "authorisation", "authorize", "authentication"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-40",
+      "question": "Which HTTP status code means 'Not Found', and which one means 'Too Many Requests'?",
+      "facts": [["404"], ["429"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-41",
+      "question": "คำสั่ง SQL ใดใช้ลบเฉพาะบางแถวออกจากตาราง และใช้คำใดระบุเงื่อนไขของแถว",
+      "facts": [["DELETE"], ["WHERE"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-42",
+      "question": "In git, which command shows who last changed each line of a file?",
+      "facts": [["git blame", "blame", "git annotate"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-43",
+      "question": "ถ้าวันนี้เป็นวันอังคาร อีก 10 วันเป็นวันอะไร",
+      "facts": [["ศุกร์", "Friday"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-44",
+      "question": "A job retries after 2, 4, 8 and 16 seconds. How many seconds does it wait in total?",
+      "facts": [["30", "thirty"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-45",
+      "question": "แบ่งเงิน 1,000 บาทให้สามคนตามอัตราส่วน 2 ต่อ 3 ต่อ 5 แต่ละคนได้เท่าไร",
+      "facts": [
+        ["200", "สองร้อย"],
+        ["300", "สามร้อย"],
+        ["500", "ห้าร้อย"]
+      ],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-46",
+      "question": "What is 15 percent of 240, and what is 240 minus that?",
+      "facts": [["36"], ["204"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-47",
+      "question": "ตัวแปร total = 0 แล้ววนรับ 3, 5, 12 มาบวกสะสม แต่ข้ามเลขที่มากกว่า 10 ค่า total สุดท้ายคือเท่าไร",
+      "facts": [["8", "แปด"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-48",
+      "question": "Three servers handle 120, 95 and 160 requests a second. What is the average?",
+      "facts": [["125"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-49",
+      "question": "ห้องประชุมจุได้ 18 คน มีคนมา 50 คน ต้องใช้อย่างน้อยกี่ห้อง",
+      "facts": [["3", "สาม ห้อง", "three"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-50",
+      "question": "Take the newest of the versions 1.9.0, 1.10.0 and 1.2.7, and raise its middle number by one. Which version is that?",
+      "facts": [["1.11.0", "1.11"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-51",
+      "question": "ไลเซนส์ของโครงการมะลิหมดอายุวันไหน",
+      "facts": [["30 กันยายน", "30 ก.ย.", "30/9", "30/09", "30 September", "September 30"]],
+      "before": [],
+      "memory": ["ไลเซนส์ของโครงการมะลิหมดอายุวันที่ 30 กันยายน"]
+    },
+    {
+      "id": "ab-52",
+      "question": "How many minutes will that take?",
+      "facts": [["9", "nine"]],
+      "before": [["The backup is 18 GB and the link moves 2 GB a minute.", "Noted."]],
+      "memory": []
+    },
+    {
+      "id": "ab-53",
+      "question": "น้ำ 3 ขวด ขวดละ 750 มิลลิลิตร รวมเป็นกี่ลิตร",
+      "facts": [["2.25"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-54",
+      "question": "How many minutes are there in three and a quarter hours?",
+      "facts": [["195"]],
+      "before": [],
+      "memory": []
+    },
+    {
+      "id": "ab-55",
+      "question": "ตอนนี้เหลือเท่าไร",
+      "facts": [["196"]],
+      "before": [["เมื่อวานนับสต็อกได้ 214 ชิ้น วันนี้ขายไป 38 ชิ้น และรับเข้าเพิ่ม 20 ชิ้น", "รับทราบครับ"]],
+      "memory": []
+    }
   ]
 }
