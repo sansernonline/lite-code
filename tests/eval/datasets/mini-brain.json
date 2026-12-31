@@ -1,5 +1,5 @@
 {
-  "version": "D-AB v2",
+  "version": "D-AB v3",
   "cases": [
     {
       "id": "ab-01",
@@ -190,11 +190,12 @@
       "facts": [
         [
           "off by one",
-          "not 6 times",
           "one extra",
           "one too far",
           "one time too many",
           "once too often",
+          "5 times, not 6",
+          "five times, not six",
           "6 times",
           "six times",
           "sixth",

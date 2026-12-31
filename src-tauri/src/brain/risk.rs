@@ -171,7 +171,11 @@ pub async fn advise(
         let store = locked(store);
         let chat = store.chat_brain_enabled(question.conversation_id);
         match (settings::load(&store), chat) {
-            (Ok(config), Ok(chat)) if config.enabled && chat != Some(false) => config,
+            (Ok(config), Ok(chat))
+                if config.enabled && config.functions.risk && chat != Some(false) =>
+            {
+                config
+            }
             (Ok(_), Ok(_)) => return (Advice::Off, None),
             _ => return (failed(Reason::BadBody), None),
         }

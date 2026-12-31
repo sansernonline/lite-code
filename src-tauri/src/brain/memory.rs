@@ -180,7 +180,18 @@ fn parse(content: &str, source: &str) -> Result<Vec<Note>, Reason> {
     Ok(notes)
 }
 
-/// Nothing is lost when this fails: the turns stay unread, and the next one picks them up.
+/// What is said while the notes are off is never read, also when they are on before the turn ends. A mark
+/// that cannot be kept does not hold the message back.
+pub(crate) fn skip_while_off(store: &Store, conversation_id: &str, turn_id: &str) {
+    let chat = store.chat_brain_enabled(conversation_id);
+    if let (Ok(config), Ok(chat)) = (settings::load(store), chat) {
+        if !config.is_noting(chat) {
+            let _ = store.skip_notes(turn_id);
+        }
+    }
+}
+
+/// Nothing is lost when the model fails: the turns stay unread, and the next one picks them up.
 pub async fn take_notes(
     store: &Mutex<Store>,
     secrets: &(dyn SecretStore + Sync),
@@ -199,7 +210,7 @@ pub async fn take_notes(
             reason: Some(reason),
         })
     };
-    if !config.enabled || source.is_chat_enabled == Some(false) {
+    if !config.is_noting(source.is_chat_enabled) {
         return skipped("off");
     }
     if source.turn_ids.is_empty() {

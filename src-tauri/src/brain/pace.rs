@@ -52,10 +52,13 @@ pub struct Paused {
     pub count: usize,
 }
 
+/// The wait time, connection and model, and whether the step that is timed is on.
+type Key = (u64, Option<String>, Option<String>, bool);
+
 #[derive(Default)]
 pub struct Pace {
     /// The settings that everything below is about, and the model used under them.
-    of: Option<(u64, Option<String>, Option<String>)>,
+    of: Option<Key>,
     choice: Option<Choice>,
     loaded: Option<Loaded>,
     counted: VecDeque<(u64, bool)>,
@@ -67,13 +70,18 @@ pub fn idle_of(config: &Settings) -> Duration {
     Duration::from_secs(config.idle_unload_min * 60)
 }
 
-fn key_of(config: &Settings) -> (u64, Option<String>, Option<String>) {
+fn key_of(config: &Settings) -> Key {
     let (connection, model) = (config.connection_id.clone(), config.model.clone());
-    (config.timeout_ms, connection, model)
+    (
+        config.timeout_ms,
+        connection,
+        model,
+        config.functions.intent,
+    )
 }
 
 impl Pace {
-    /// Starts fresh when the wait time, connection or model has changed.
+    /// Starts fresh when one of the settings it is about has changed.
     pub fn follow(&mut self, config: &Settings) {
         let of = Some(key_of(config));
         if self.of != of {
@@ -232,6 +240,7 @@ impl Pace {
 
 #[cfg(test)]
 mod tests {
+    use super::super::settings::Functions;
     use super::*;
 
     const IDLE: Duration = Duration::from_secs(300);
@@ -244,6 +253,13 @@ mod tests {
             answer_min: 0.95,
             connection_id: None,
             model: None,
+            functions: Functions {
+                intent: true,
+                rewrite: true,
+                route: true,
+                memory: true,
+                risk: true,
+            },
         }
     }
 
@@ -296,6 +312,18 @@ mod tests {
         let paused_at = ["---", "-+-+-", "-++-+-", "--+++--"].map(run);
 
         assert_eq!(paused_at, [Some(2), Some(4), None, None]);
+    }
+
+    #[test]
+    fn fr_brain_03_08_a_step_that_ends_after_the_intent_was_switched_off_starts_no_pause() {
+        let mut pace = ready();
+        times_out(&mut pace);
+        times_out(&mut pace);
+        let mut off = config();
+        off.functions.intent = false;
+        pace.follow(&off);
+
+        assert_eq!((times_out(&mut pace), pace.paused()), (false, None));
     }
 
     #[test]

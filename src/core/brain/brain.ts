@@ -31,6 +31,7 @@ export interface BrainDecision {
   reason: BrainReason | null;
   isSchemaValid: boolean;
   durationMs: number;
+  /** By function: `null` when it has not run, left out when it was switched off. */
   promptVersions: Record<string, string | null>;
   notRun: BrainNotRun[];
   /** Why the message was not looked at, when that was tried. */
@@ -86,13 +87,22 @@ export interface RewriteProposal {
 export type RewriteChoice = { decision: "accept" } | { decision: "reject" } | { decision: "edit"; editedText: string };
 
 export interface BrainOutcome {
-  /** `off`: switched off or sent raw, so there is no step to show. */
+  /** `off`: it or its intent step is switched off, or the message was sent raw, so there is no step to show. */
   state: "off" | "ran" | "skipped";
   /** The first turn of an outage: tell the user once. */
   isNoticeDue: boolean;
   /** The chosen connection's key cannot be read from the keychain. */
   isKeyUnreadable: boolean;
   decision: BrainDecision | null;
+}
+
+/** What Mini Brain does and can be switched off by itself; `rewrite` and `route` need what `intent` finds. */
+export interface BrainFunctions {
+  intent: boolean;
+  rewrite: boolean;
+  route: boolean;
+  memory: boolean;
+  risk: boolean;
 }
 
 export interface BrainConfig {
@@ -104,6 +114,8 @@ export interface BrainConfig {
   /** With `model`; `null` takes the first local connection and its Ministral. */
   connectionId: string | null;
   model: string | null;
+  /** `enabled` and the switch of the chat win over these. */
+  functions: BrainFunctions;
   /** Of the chat asked about; `null` follows `enabled`. */
   chatEnabled: boolean | null;
   /** Of the chat asked about: an adjusted message goes without being shown first. */
@@ -113,7 +125,9 @@ export interface BrainConfig {
 }
 
 /** What is left out stays as it is. An empty `connectionId` returns to the default. */
-export type BrainChange = Partial<Omit<BrainConfig, "chatEnabled" | "isRewriteAuto" | "unconfirmedConnections">>;
+export type BrainChange = Partial<
+  Omit<BrainConfig, "functions" | "chatEnabled" | "isRewriteAuto" | "unconfirmedConnections">
+> & { functions?: Partial<BrainFunctions> };
 
 export interface BrainStatus {
   last: BrainDecision | null;

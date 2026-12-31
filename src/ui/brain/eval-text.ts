@@ -1,4 +1,5 @@
 /** The words of the evaluation part of the page "Mini Brain" (FR-BRAIN-14, FR-CTX-19). */
+import type { BrainFunctions } from "../../core/brain/brain";
 import type { Suite } from "../../core/eval/datasets";
 import type { EvalAnswer } from "../../core/eval/evals";
 import type { reportOf, Side, Spent } from "../../core/eval/report";
@@ -7,6 +8,7 @@ import { isErrorClass } from "../../core/providers/stream/errors";
 import type { ErrorClass } from "../../core/providers/stream/events";
 import { amountText, type MoneySetting } from "../chat/logic/currency";
 import type { Found } from "./brain-found";
+import { FUNCTION_NAMES } from "./brain-text";
 
 type Report = ReturnType<typeof reportOf>;
 
@@ -30,6 +32,8 @@ export const HOW_SCORED =
   "โปรแกรมให้คะแนนเองจากสัดส่วนข้อเท็จจริงอ้างอิงที่พบในคำตอบ ไม่ใช่คนหรือโมเดลให้คะแนน · ข้อเท็จจริงอ้างอิงยังไม่มีคนยืนยัน · คำถามเป็นข้อมูลสมมติ · ดูแค่ว่ามีข้อเท็จจริงนั้นในคำตอบ จึงแยกไม่ออกถ้าคำตอบบอกค่าถูกแต่สรุปหรือสลับกันผิด";
 export const NO_CAP =
   "แอปยังตั้งเพดานค่าใช้จ่ายไม่ได้ จึงไม่หยุดเองเมื่อถึงยอดใด — กด “หยุด” ได้ทุกเมื่อ ส่วนที่ถามไปแล้วคิดเงินตามจริงและนับในค่าใช้จ่ายของแอป";
+/** The switches are copied when a run starts. */
+export const KEEPS_SWITCHES = "เปลี่ยนสวิตช์ของ Mini Brain ระหว่างรัน มีผลตั้งแต่รอบถัดไป";
 export const TOO_LONG = "โมเดลนี้รับข้อความได้ไม่พอสำหรับชุดนี้ — เลือกโมเดลที่รับได้ยาวกว่า";
 
 export const ASSUMED = `คิดจากคำตอบยาวครั้งละ ${ANSWER_TOKENS} โทเค็น — โมเดลที่คิดก่อนตอบอาจใช้เงินมากกว่านี้หลายเท่า · ข้อที่ปลายทางขัดข้องชั่วคราวจะถามซ้ำอีกหนึ่งครั้ง จึงอาจใช้เงินเพิ่ม`;
@@ -42,6 +46,15 @@ export function noBrainText(found: Found, isKeyUnreadable: boolean) {
   if (found === "none")
     return "Mini Brain ยังไม่มีโมเดลที่ใช้ได้ ถ้ารันตอนนี้จะเสียเวลาและเงินโดยไม่ได้เทียบอะไร — เปิด Ollama หรือ LM Studio แล้วเลือกโมเดลที่หัวข้อ “โมเดลของ Mini Brain” ด้านบนก่อน";
   return null;
+}
+
+/** Of what looks at the questions of the set. */
+const COMPARED = ["intent", "rewrite", "route"] as const;
+/** Why the result would not be that of Mini Brain; `null`: it would. */
+export function offFunctionsText(functions: BrainFunctions) {
+  const off = COMPARED.filter((name) => !functions[name]).map((name) => `“${FUNCTION_NAMES[name]}”`);
+  if (!off.length) return null;
+  return `ปิด ${off.join(" และ ")} ไว้ ผลจึงไม่ใช่ของ Mini Brain เต็มชุด — เปิดที่ “ตั้งค่าขั้นสูง” หัวข้อ “หน้าที่ของ Mini Brain” ก่อน`;
 }
 
 const number = (n: number) => n.toLocaleString("en-US");

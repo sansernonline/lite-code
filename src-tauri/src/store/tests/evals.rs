@@ -97,6 +97,21 @@ fn fr_brain_14_a_case_is_stored_whole_or_not_at_all() {
 }
 
 #[test]
+fn fr_brain_03_14_a_function_that_is_off_is_off_in_a_trial_too() {
+    let (_dir, _secrets, store) = open("eval-trial-off");
+    let names = ["intent", "rewrite", "route", "memory", "risk"];
+    let names = names.map(|name| format!("brain.functions.{name}"));
+    for name in &names {
+        store.save_setting(name, &json!(false)).unwrap();
+    }
+
+    let trial = store.for_trial().unwrap();
+
+    let kept = names.map(|name| trial.setting(&name).unwrap());
+    assert_eq!(kept, [(); 5].map(|_| Some(json!(false))));
+}
+
+#[test]
 fn fr_brain_14_a_trial_has_the_connections_and_settings_and_leaves_nothing_behind() {
     let (_dir, _secrets, store) = open("eval-trial");
     store.insert_connection(&connection(HERE, "a")).unwrap();

@@ -22,9 +22,11 @@ import {
   EVAL_TEXT,
   failedText,
   HOW_SCORED,
+  KEEPS_SWITCHES,
   lookedText,
   NO_CAP,
   noBrainText,
+  offFunctionsText,
   resultText,
   scoreText,
   sideText,
@@ -91,6 +93,7 @@ function StartDialog({ suite, blocked, onClose }: { suite: Suite; blocked: strin
           {blocked}
         </p>
       )}
+      {suite === "brain" && <p className="hint">{KEEPS_SWITCHES}</p>}
       <p className="hint">{NO_CAP}</p>
       <div className="batch-actions">
         <button type="button" className="btn" onClick={onClose}>
@@ -223,7 +226,7 @@ export function BrainEvals({ config, isKeyUnreadable }: { config: BrainConfig; i
   const found = findModel(config, useStore(appConnections().store));
   return (
     <>
-      <Suited suite="brain" blocked={noBrainText(found, isKeyUnreadable)} />
+      <Suited suite="brain" blocked={offFunctionsText(config.functions) ?? noBrainText(found, isKeyUnreadable)} />
       <Suited suite="context" />
     </>
   );

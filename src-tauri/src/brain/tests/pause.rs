@@ -8,6 +8,8 @@ struct Slow {
     rig: Rig,
     fake: Arc<Mutex<Fake>>,
     server: Server,
+    /// When the model was seen to run here, for each question about that.
+    seen_here: HashMap<String, Instant>,
 }
 
 impl Slow {
@@ -25,7 +27,13 @@ impl Slow {
             .unwrap();
         assert_eq!(rig.ask("hi").state, State::Ran);
         rig.set(json!({ "timeoutMs": WAIT_MS })).unwrap();
-        let slow = Self { rig, fake, server };
+        let seen_here = locked(&rig.brain.checked).clone();
+        let slow = Self {
+            rig,
+            fake,
+            server,
+            seen_here,
+        };
         slow.takes(WAIT_MS * 2);
         slow
     }
@@ -37,6 +45,7 @@ impl Slow {
     fn paused_with(name: &str, fake: Fake) -> Self {
         let slow = Self::new(name, fake);
         assert_eq!([(); 3].map(|_| slow.reason()), ["timeout"; 3]);
+        assert!(slow.shown().is_some(), "the three timeouts are a pause");
         // On a busy machine the server notes a request after its caller gave up on it.
         std::thread::sleep(Duration::from_millis(WAIT_MS * 2));
         slow
@@ -46,14 +55,22 @@ impl Slow {
         self.fake.lock().unwrap().chat_delay = Duration::from_millis(ms);
     }
 
+    /// The second timeout in a row makes the next turn ask again where the model runs. On a busy machine
+    /// that alone took the whole wait: the message never left, and such a timeout is rightly not counted.
+    fn keep_seen_here(&self) {
+        *locked(&self.rig.brain.checked) = self.seen_here.clone();
+    }
+
     /// Of the next turn, without what goes on beside the send.
     fn reason(&self) -> String {
+        self.keep_seen_here();
         let outcome = self.rig.ask("hi");
         decision(&outcome).reason.clone().unwrap_or("none".into())
     }
 
     /// The next turn with everything the app does after it.
     fn turn(&self) -> (Outcome, bool) {
+        self.keep_seen_here();
         let (outcome, after) = self.rig.run_all(&self.rig.turn("hi"), false);
         let is_measured = after.measure.is_some();
         self.finish(after);
@@ -409,4 +426,35 @@ fn nfr_perf_06_15f_measured_times_stay_out_of_the_p95_after_an_import_that_repla
 
     assert!(slow.rig.brain_usage().len() > 1);
     assert_eq!((made.sample_count, made.p95_ms), (0, None));
+}
+
+/// Nothing would measure the computer again, and every command would count as one it was too slow to judge.
+#[test]
+fn fr_brain_03_08_switching_the_intent_off_ends_the_pause() {
+    let slow = Slow::paused("pause-intent-off");
+
+    let off = json!({ "functions": { "intent": false } });
+    slow.rig.choose(off).unwrap();
+    let state = slow.rig.ask("hi").state;
+
+    assert_eq!((state, slow.shown()), (State::Off, None));
+}
+
+/// As in the app: the second timeout in a row makes the third turn ask again where the model runs. The
+/// wait is long enough for that on a busy machine.
+#[test]
+fn fr_brain_08_15f_the_pause_starts_also_when_the_third_turn_checks_the_runtime_again() {
+    let slow = Slow::new("pause-recheck", Fake::default());
+    slow.rig.set(json!({ "timeoutMs": 3000 })).unwrap();
+    slow.takes(4500);
+    let reason = || decision(&slow.rig.ask("hi")).reason.clone();
+    assert_eq!([reason(), reason()].map(Option::unwrap), ["timeout"; 2]);
+    let checks = || slow.server.requests().len() - slow.chats();
+    let before = checks();
+
+    let third = reason();
+
+    assert!(checks() > before, "it asked where the model runs");
+    assert_eq!(third.as_deref(), Some("timeout"));
+    assert!(slow.shown().is_some());
 }

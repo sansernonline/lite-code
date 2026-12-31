@@ -1,4 +1,7 @@
 /** What core checks before anything runs, as it is today (`policy/gate.rs`, `denylist.rs`, `paths.rs`). */
+import { appChats } from "../chat/live/chat-store";
+import { riskText } from "../brain/brain-text";
+import { useLoad } from "../obs/use-load";
 import { LockList } from "./LockList";
 
 const CHECKS = [
@@ -36,22 +39,25 @@ const PROTECTED = [
   ["*.pem · id_rsa · .ssh/", "กุญแจและใบรับรอง"],
 ];
 
-export const CheckLayers = () => (
-  <>
-    <p className="sect">ตรวจก่อนรันทุกคำสั่ง</p>
-    <div className="r14-plan">
-      <ol>
-        {CHECKS.map(([name, how]) => (
-          <li key={name}>
-            {name}
-            <small>{how}</small>
-          </li>
-        ))}
-      </ol>
-    </div>
-    <p className="hint">Mini Brain ประเมินคำสั่ง (ชั้นแนะนำเท่านั้น) ยังไม่ได้ต่อใช้ในแอปนี้</p>
-  </>
-);
+export function CheckLayers() {
+  const { data } = useLoad(() => appChats().brain.api.config(), "policy");
+  return (
+    <>
+      <p className="sect">ตรวจก่อนรันทุกคำสั่ง</p>
+      <div className="r14-plan">
+        <ol>
+          {CHECKS.map(([name, how]) => (
+            <li key={name}>
+              {name}
+              <small>{how}</small>
+            </li>
+          ))}
+        </ol>
+      </div>
+      <p className="hint">{riskText(data)}</p>
+    </>
+  );
+}
 
 export const RiskLevels = () => (
   <>

@@ -46,9 +46,50 @@ pub struct Settings {
     /// With `model`; `None` takes the first local connection and its Ministral.
     pub connection_id: Option<String>,
     pub model: Option<String>,
+    pub functions: Functions,
+}
+
+/// The switches of what Mini Brain does (FR-BRAIN-03). `enabled` and the chat's own switch win over them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Functions {
+    pub intent: bool,
+    pub rewrite: bool,
+    pub route: bool,
+    pub memory: bool,
+    pub risk: bool,
+}
+
+/// What is left out stays as it is.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FunctionsChange {
+    intent: Option<bool>,
+    rewrite: Option<bool>,
+    route: Option<bool>,
+    memory: Option<bool>,
+    risk: Option<bool>,
 }
 
 impl Settings {
+    /// Only for a message whose intent was asked for.
+    pub(super) fn is_rewriting(&self) -> bool {
+        self.enabled && self.functions.intent && self.functions.rewrite
+    }
+
+    /// Only for a message whose intent is a question.
+    pub(super) fn is_routing(&self) -> bool {
+        self.enabled && self.functions.intent && self.functions.route
+    }
+
+    /// `chat` is the chat's own switch.
+    pub(super) fn is_asking(&self, chat: Option<bool>) -> bool {
+        self.enabled && self.functions.intent && chat != Some(false)
+    }
+
+    pub(super) fn is_noting(&self, chat: Option<bool>) -> bool {
+        self.enabled && self.functions.memory && chat != Some(false)
+    }
+
     /// How long the step may ask, so that all of it ends within the wait time.
     pub(super) fn step_limit(&self) -> Duration {
         let wait = Duration::from_millis(self.timeout_ms);
@@ -67,6 +108,8 @@ pub struct Change {
     pub answer_min: Option<f64>,
     pub connection_id: Option<String>,
     pub model: Option<String>,
+    #[serde(default)]
+    pub functions: FunctionsChange,
 }
 
 pub(super) fn load(store: &Store) -> Result<Settings> {
@@ -82,9 +125,12 @@ pub(super) fn load(store: &Store) -> Result<Settings> {
             .filter(|t| !t.is_empty()))
     };
     let answer_min = store.setting("brain.answerMin")?.and_then(|v| v.as_f64());
-    let enabled = store.setting("brain.enabled")?.and_then(|v| v.as_bool());
+    let is_on = |key: &str| -> Result<bool> {
+        let found = store.setting(key)?.and_then(|v| v.as_bool());
+        Ok(found.unwrap_or(true))
+    };
     Ok(Settings {
-        enabled: enabled.unwrap_or(true),
+        enabled: is_on("brain.enabled")?,
         timeout_ms: number("brain.timeoutMs", TIMEOUT_MS, DEFAULT_TIMEOUT_MS)?,
         idle_unload_min: number("brain.idleUnloadMin", IDLE_MIN, DEFAULT_IDLE_MIN)?,
         answer_min: answer_min
@@ -92,6 +138,13 @@ pub(super) fn load(store: &Store) -> Result<Settings> {
             .unwrap_or(DEFAULT_ANSWER_MIN),
         connection_id: text("brain.connectionId")?,
         model: text("brain.model")?,
+        functions: Functions {
+            intent: is_on("brain.functions.intent")?,
+            rewrite: is_on("brain.functions.rewrite")?,
+            route: is_on("brain.functions.route")?,
+            memory: is_on("brain.functions.memory")?,
+            risk: is_on("brain.functions.risk")?,
+        },
     })
 }
 
@@ -132,6 +185,7 @@ pub(super) fn set_settings(
         }
         _ => return Err("invalid_record".into()),
     };
+    let functions = change.functions;
     let entries = [
         ("brain.enabled", change.enabled.map(|v| json!(v))),
         ("brain.timeoutMs", change.timeout_ms.map(|v| json!(v))),
@@ -142,6 +196,14 @@ pub(super) fn set_settings(
         ("brain.answerMin", change.answer_min.map(|v| json!(v))),
         ("brain.connectionId", choice.map(|c| json!(c.0))),
         ("brain.model", choice.map(|c| json!(c.1))),
+        ("brain.functions.intent", functions.intent.map(|v| json!(v))),
+        (
+            "brain.functions.rewrite",
+            functions.rewrite.map(|v| json!(v)),
+        ),
+        ("brain.functions.route", functions.route.map(|v| json!(v))),
+        ("brain.functions.memory", functions.memory.map(|v| json!(v))),
+        ("brain.functions.risk", functions.risk.map(|v| json!(v))),
     ];
     let entries: Vec<_> = entries
         .into_iter()
@@ -177,9 +239,11 @@ pub async fn choose(
     brain.rewrite_timeouts.store(0, Ordering::Relaxed);
     brain.route_timeouts.store(0, Ordering::Relaxed);
     locked(&brain.pace).follow(&saved);
-    if !saved.enabled {
-        locked(&brain.pace).start_fresh();
+    if !saved.enabled || !saved.functions.memory {
         brain.stop_notes();
+    }
+    if !saved.enabled || !saved.functions.intent {
+        locked(&brain.pace).start_fresh();
         // The screen drops its notice, so an outage that goes on is told again after "on".
         *locked(&brain.health) = Health::default();
     }

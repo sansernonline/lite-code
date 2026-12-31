@@ -234,7 +234,7 @@ pub async fn propose(
         let decision = store.brain_decision(turn_id).map_err(db_failed)?;
         let config = settings::load(&store).map_err(db_failed)?;
         let is_open = turn.is_running
-            && config.enabled
+            && config.is_rewriting()
             && turn.is_chat_enabled != Some(false)
             && is_worth_asking(&turn.text)
             && decision.is_some_and(|d| is_open_to_rewriting(&d) && !d.is_rewrite_asked());

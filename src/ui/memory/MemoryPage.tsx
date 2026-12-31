@@ -8,9 +8,10 @@ import { Dialog } from "../connections/Dialog";
 import { useLoad, useReloadOn } from "../obs/use-load";
 import { PageHead } from "../shell/PageHead";
 import { Empty, Loading, ReadError } from "../shell/PageState";
+import { useStore } from "../store";
 import { Confirm } from "../tools/LiveActions";
 import { MemoryDialog } from "./MemoryDialog";
-import { authorText, editedText, importedText, memoryFailure, TIERS, usedText } from "./memory-text";
+import { authorText, editedText, importedText, memoryFailure, noteText, TIERS, usedText } from "./memory-text";
 
 type Open =
   | { kind: "edit"; tier: MemoryTier; item?: MemoryItem }
@@ -69,7 +70,11 @@ function TierTable({ items, title, onEdit, onDelete }: TierProps) {
 }
 
 export function MemoryPage({ chatId, onGo }: { chatId: string | null; onGo: (page: string) => void }) {
-  const { memory } = appChats();
+  const { memory, brain } = appChats();
+  const { data: config } = useLoad(() => brain.api.config(chatId ?? undefined), chatId ?? "");
+  // The switch of a chat that is not there yet lives in the store.
+  const newChat = useStore(brain.store).chats.new;
+  const note = noteText(config && !chatId ? { ...config, chatEnabled: newChat ?? null } : config);
   const { data, isFailed, reload } = useLoad(() => memory.list(chatId), chatId ?? "");
   const [open, setOpen] = useState<Open | null>(null);
   const [notice, setNotice] = useState("");
@@ -146,7 +151,7 @@ export function MemoryPage({ chatId, onGo }: { chatId: string | null; onGo: (pag
 
   return (
     <>
-      <PageHead page="memory" sub="ความจำ 3 ชั้น — Mini Brain เขียนให้อัตโนมัติ คุณแก้และลบได้ทุกรายการ" onGo={onGo}>
+      <PageHead page="memory" sub={note.sub} onGo={onGo}>
         <button type="button" className="btn" disabled={isFileOpen || !data} onClick={() => void openFile()}>
           เปิดเป็นไฟล์ข้อความ
         </button>
@@ -190,8 +195,12 @@ export function MemoryPage({ chatId, onGo }: { chatId: string | null; onGo: (pag
         {data?.length === 0 && (
           <Empty
             title="ยังไม่มีความจำ"
-            text="พอคุยกันไปสักพัก Mini Brain จะจดเป้าหมาย ข้อจำกัด และข้อเท็จจริงที่ใช้ซ้ำไว้ให้ คุณแก้และลบได้ทุกรายการ"
-            action={{ label: "ไปที่แชต", onAct: () => onGo("home") }}
+            text={note.empty}
+            action={
+              note.goTo === "brain"
+                ? { label: "ไปที่หน้า “Mini Brain”", onAct: () => onGo("brain") }
+                : { label: "ไปที่แชต", onAct: () => onGo("home") }
+            }
           />
         )}
         {data &&

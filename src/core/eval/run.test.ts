@@ -214,12 +214,14 @@ test("FR-BRAIN-14_stop_ends_the_wait_too", async () => {
   expect(r.requests).toHaveLength(1);
 });
 
-/** A client that cannot reach the provider for the cases of `isDead`. */
-function deadRig(isDead: (caseAt: number) => boolean) {
+/** A client that fails with `isDead`, or with what it returns, for the cases it names. */
+function deadRig(isDead: (caseAt: number) => boolean | "timeout") {
   const r = rig();
   const { client } = r.deps;
   r.deps.client = async (request) => {
-    if (isDead(r.stored().cases.length)) throw new Error("no route");
+    const end = isDead(r.stored().cases.length);
+    if (end === "timeout") return { status: 408, body: null };
+    if (end) throw new Error("no route");
     return client(request);
   };
   return r;
@@ -233,6 +235,16 @@ test("FR-BRAIN-14_a_dead_endpoint_ends_the_run_after_three_cases_and_keeps_them"
   expect(r.stored().cases).toHaveLength(4);
   expect(r.stored().cases[3].base.errorCode).toBe("unreachable");
   expect(r.stored().finishedAt).toBeNull();
+});
+
+test("FR-BRAIN-14_an_endpoint_that_hangs_ends_the_run_after_three_cases_too", async () => {
+  const r = deadRig((at) => (at === 2 ? true : at > 0 && "timeout"));
+
+  expect(await r.run("brain", setOf(55))).toBe(UNREACHABLE);
+
+  const ends = r.stored().cases.map(({ base, tested }) => [base.errorCode, tested.errorCode]);
+  expect(ends).toEqual([null, "timeout", "unreachable", "timeout"].map((end) => [end, end]));
+  expect(UNREACHABLE).toContain("ไม่ตอบ");
 });
 
 test("FR-BRAIN-14_an_endpoint_that_comes_back_does_not_end_the_run", async () => {

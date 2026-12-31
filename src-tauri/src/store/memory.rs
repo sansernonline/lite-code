@@ -362,7 +362,8 @@ impl Store {
         Ok(added as usize)
     }
 
-    /// Nobody takes notes from a turn whose question is not the user's own new words.
+    /// Nobody takes notes from a turn whose question is not the user's own new words, or that was asked
+    /// while the notes were off.
     pub fn skip_notes(&self, turn_id: &str) -> Result<()> {
         let sql = "UPDATE turns SET memory_read_at = started_at WHERE id = ?1";
         self.conn.execute(sql, [turn_id])?;

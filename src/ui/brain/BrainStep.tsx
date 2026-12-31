@@ -1,5 +1,5 @@
 /** The Mini Brain step of one turn's trace (FR-BRAIN-10). A turn that was off or raw has none. */
-import type { BrainDecision, BrainNotRun } from "../../core/brain/brain";
+import type { BrainDecision, BrainFunctions, BrainNotRun } from "../../core/brain/brain";
 import { useLoad } from "../obs/use-load";
 import { intentText, modelText, NOT_RUNNING, NOT_WAITED, REASONS, SENT_HERE, SKIPPED, wasSentHere } from "./brain-text";
 
@@ -47,16 +47,20 @@ function routeLines(d: BrainDecision) {
 function facts(d: BrainDecision): [string, string[]][] {
   const where = wasSentHere(d) ? [SENT_HERE] : [];
   const { intent, rewrite, route } = d.promptVersions;
+  const wasOn = (name: keyof BrainFunctions) => name in d.promptVersions;
   const notSent = d.reason === "too_slow" ? NOT_WAITED : "ไม่ได้ส่งให้โมเดล";
-  return [
+  const lines: [string, string[], (keyof BrainFunctions)?][] = [
     ["โมเดล", [modelText(d), ...where]],
     ["เจตนา", intentLines(d)],
     ["เวลาที่ใช้", [`${d.durationMs.toLocaleString("en-US")} มิลลิวินาที`]],
-    ["ข้อความที่ปรับ", rewriteLines(d)],
-    ["เส้นทาง", routeLines(d)],
+    ["ข้อความที่ปรับ", rewriteLines(d), "rewrite"],
+    ["เส้นทาง", routeLines(d), "route"],
     ["รุ่นของคำสั่ง", [intent ?? notSent, rewrite ?? "", route ?? ""].filter(Boolean)],
     // Judged for each command, not once a turn.
-    ["ระดับความเสี่ยง", ["ประเมินทีละคำสั่งที่จะรัน ไม่ใช่ทีละข้อความ"]],
+    ["ระดับความเสี่ยง", ["ประเมินทีละคำสั่งที่จะรัน ไม่ใช่ทีละข้อความ"], "risk"],
+  ];
+  return [
+    ...lines.filter(([, , name]) => !name || wasOn(name)).map(([term, values]): [string, string[]] => [term, values]),
     ...d.notRun.map((name): [string, string[]] => [NOT_RUN[name], [NOT_RUNNING]]),
   ];
 }

@@ -1,5 +1,7 @@
 use super::super::tests::{asked, endpoint, sent_user, Fake, Rig, CHAT};
 use super::*;
+use crate::memory::command::for_turn;
+use crate::providers::tests::Server;
 use crate::store::{MemoryItem, Tier};
 
 fn found(items: &[(&str, &str)]) -> String {
@@ -10,13 +12,47 @@ fn found(items: &[(&str, &str)]) -> String {
     json!({ "items": items }).to_string()
 }
 
+/// What the model was last given to take notes from.
+fn read_last(server: &Server) -> String {
+    let requests = server.requests();
+    let sent = requests.iter().rfind(|r| r.starts_with(CHAT)).unwrap();
+    let text = &sent_user(sent)["trusted"]["user_message"];
+    text.as_str().unwrap().to_owned()
+}
+
 impl Rig {
     fn finished(&self, text: &str) -> String {
         let turn = self.turn(text);
+        self.answer(&turn);
+        turn
+    }
+
+    fn answer(&self, turn_id: &str) {
         let answer = json!([{ "type": "text", "text": "ตอบ" }]).to_string();
         let store = self.store.lock().unwrap();
-        store.save_answer(&turn, &answer, "complete", "A").unwrap();
-        turn
+        store
+            .save_answer(turn_id, &answer, "complete", "A")
+            .unwrap();
+    }
+
+    /// What the app does with each turn before the model is asked.
+    fn recall(&self, turn_id: &str) {
+        for_turn(&self.store.lock().unwrap(), turn_id, true).unwrap();
+    }
+
+    /// One of the three switches that stop the notes.
+    fn switch_notes(&self, name: &str, is_on: bool) {
+        match name {
+            "function" => self.set(json!({ "functions": { "memory": is_on } })),
+            "app" => self.set(json!({ "enabled": is_on })),
+            _ => {
+                let store = self.store.lock().unwrap();
+                let chat = &self.conversation;
+                store.save_chat_brain_enabled(chat, Some(is_on)).unwrap();
+                return;
+            }
+        }
+        .unwrap();
     }
 
     fn note(&self, turn_id: &str) -> Noted {
@@ -168,6 +204,90 @@ fn fr_mem_02_with_mini_brain_off_nothing_is_read_or_asked() {
     rig.set(json!({ "enabled": true })).unwrap();
     assert_eq!(rig.note(&turn).changed, 1);
     assert_eq!(rig.note(&turn).reason, Some("nothing_new"));
+}
+
+#[test]
+fn fr_brain_03_fr_mem_02_said_while_off_is_not_read_when_it_is_on_before_the_answer_ends() {
+    let server = endpoint(&found(&[("decision", "ใช้ Go")]));
+    for name in ["function", "app", "chat"] {
+        let rig = Rig::new(&format!("mem-off-{name}"), &server.url);
+        rig.switch_notes(name, false);
+        let turn = rig.turn("ใช้ Go");
+        rig.recall(&turn);
+
+        rig.switch_notes(name, true);
+        rig.answer(&turn);
+
+        assert_eq!(rig.note(&turn).reason, Some("nothing_new"), "{name}");
+        assert_eq!(rig.kept(), [], "{name}");
+    }
+    assert_eq!(asked(&server, CHAT), 0);
+}
+
+#[test]
+fn fr_brain_03_fr_mem_02_said_while_off_is_not_read_after_the_app_closed_midway() {
+    let server = endpoint(&found(&[]));
+    let rig = Rig::new("mem-off-closed", &server.url);
+    rig.switch_notes("function", false);
+    rig.recall(&rig.turn("ใช้ Go"));
+    rig.store.lock().unwrap().recover_interrupted().unwrap();
+    rig.switch_notes("function", true);
+
+    rig.note(&rig.finished("ทำเว็บต่อ"));
+
+    assert_eq!(read_last(&server), "ทำเว็บต่อ");
+}
+
+/// Its notes failed or were cancelled, and then came a message with the notes off.
+#[test]
+fn fr_brain_03_fr_mem_02_said_while_on_and_not_read_yet_is_read_after_an_off_turn() {
+    let server = endpoint(&found(&[]));
+    let rig = Rig::new("mem-off-between", &server.url);
+    let first = rig.turn("ทำเว็บ");
+    rig.recall(&first);
+    rig.answer(&first);
+    rig.switch_notes("function", false);
+    let off = rig.turn("ใช้ Go");
+    rig.recall(&off);
+    rig.answer(&off);
+    assert_eq!(rig.note(&off).reason, Some("off"));
+    rig.switch_notes("function", true);
+
+    rig.note(&rig.finished("ทำต่อ"));
+
+    assert_eq!(read_last(&server), "ทำเว็บ\nทำต่อ");
+}
+
+/// The memory goes with the turn only after the user chose between the two wordings.
+#[test]
+fn fr_brain_03_fr_mem_02_said_while_off_is_not_read_when_it_is_on_before_the_wording_is_chosen() {
+    let server = endpoint(r#"{"intent":"question"}"#);
+    let rig = Rig::new("mem-off-wording", &server.url);
+    rig.switch_notes("function", false);
+    let turn = rig.turn("ใช้ Go");
+    let run = super::super::run(&rig.store, &rig.secrets, &rig.brain, &turn, false);
+    tauri::async_runtime::block_on(run).unwrap();
+
+    rig.switch_notes("function", true);
+    rig.recall(&turn);
+    rig.answer(&turn);
+
+    assert_eq!(rig.note(&turn).reason, Some("nothing_new"));
+}
+
+#[test]
+fn fr_brain_03_fr_mem_02_a_mark_that_cannot_be_kept_does_not_stop_the_message() {
+    let rig = Rig::bare("mem-off-fails");
+    rig.switch_notes("function", false);
+    let turn = rig.turn("จำไว้ว่าฉันใช้ tab");
+    let sql = "CREATE TRIGGER no_mark BEFORE UPDATE OF memory_read_at ON turns \
+               BEGIN SELECT RAISE(ABORT, 'full'); END";
+    let store = rig.store.lock().unwrap();
+    store.conn().execute_batch(sql).unwrap();
+
+    let memory = for_turn(&store, &turn, true).unwrap();
+
+    assert_eq!(memory.items.len(), 1);
 }
 
 #[test]

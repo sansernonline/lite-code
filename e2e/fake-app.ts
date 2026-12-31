@@ -45,6 +45,8 @@ export type FakeBrain = {
   stats?: BrainStats;
   /** The threshold cannot be kept. */
   isMinRefused?: boolean;
+  /** The switch of a function cannot be kept. */
+  isFunctionRefused?: boolean;
   /** The app does not wait for Mini Brain. */
   paused?: { medianMs: number; inTimeCount: number; count: number };
 };
@@ -71,6 +73,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
             answerMin: 0.95,
             connectionId: null,
             model: null,
+            functions: { intent: true, rewrite: true, route: true, memory: true, risk: true },
           },
           chats: {},
           decisions: {},
@@ -176,7 +179,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
             case "brain_config_get":
               return asked();
             case "brain_config_set": {
-              const { timeoutMs, idleUnloadMin, answerMin, connectionId, model } = a.change;
+              const { functions, ...change } = a.change;
+              const { timeoutMs, idleUnloadMin, answerMin, connectionId, model } = change;
+              if (functions && brain.isFunctionRefused) throw "db_failed";
               if (answerMin !== undefined && (brain.isMinRefused || !(answerMin >= 0.5 && answerMin <= 0.99)))
                 throw "brain_answer_range";
               if (model && brain.isChoiceHeld) await new Promise((done) => Object.assign(window, { __answer: done }));
@@ -184,8 +189,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
               if (timeoutMs !== undefined && !(timeoutMs >= 100 && timeoutMs <= 5000)) throw "brain_timeout_range";
               if (idleUnloadMin !== undefined && !(idleUnloadMin >= 1 && idleUnloadMin <= 240))
                 throw "brain_idle_range";
-              Object.assign(state.config, a.change);
-              if (!state.config.enabled) state.isDown = false;
+              Object.assign(state.config, change);
+              Object.assign(state.config.functions, functions);
+              if (!state.config.enabled || !state.config.functions.intent) state.isDown = false;
               if (connectionId === "") Object.assign(state.config, { connectionId: null, model: null });
               keep();
               return asked();
@@ -199,7 +205,8 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 .map((m: any) => ({ ...m, place: placeOf(m.model) }));
             case "brain_run": {
               const { conversationId } = db.turns[a.turnId];
-              if (a.directSend || !state.config.enabled || state.chats[conversationId] === false)
+              const { enabled, functions } = state.config;
+              if (a.directSend || !enabled || !functions.intent || state.chats[conversationId] === false)
                 return { state: "off", isNoticeDue: false, isKeyUnreadable: false, decision: null };
               const reason = brain.reason ?? null;
               const isFound = !["no_connection", "no_model"].includes(reason ?? "");
@@ -214,7 +221,13 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 reason,
                 isSchemaValid: reason !== "off_schema",
                 durationMs: 41,
-                promptVersions: { intent: isSent ? "PR-BRAIN-INTENT-001 v2" : null },
+                // One that is off is left out.
+                promptVersions: {
+                  intent: isSent ? "PR-BRAIN-INTENT-001 v2" : null,
+                  ...(functions.rewrite && { rewrite: null }),
+                  ...(functions.route && { route: null }),
+                  ...(functions.risk && { risk: null }),
+                },
                 notRun: ["skill", "context"],
                 rewriteReason: null,
                 rewrittenText: null,
@@ -238,7 +251,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
             }
             case "brain_rewrite": {
               const { conversationId } = db.turns[a.turnId];
-              if (!brain.rewrite) return null;
+              if (!brain.rewrite || !state.config.functions.rewrite) return null;
               const reason = brain.rewrite.startsWith("!") ? brain.rewrite.slice(1) : null;
               const rewrittenText = reason ? null : brain.rewrite;
               Object.assign(state.decisions[a.turnId], { rewriteReason: reason, rewrittenText, rewriteMs: 32 });
@@ -250,7 +263,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
               return { original, rewritten: rewrittenText, isAuto: !!state.autos?.[conversationId] };
             }
             case "brain_answer_here": {
-              if (!brain.answer) return null;
+              if (!brain.answer || !state.config.functions.route) return null;
               const { text, confidence } = brain.answer;
               const min = state.config.answerMin;
               const isAnsweredHere = confidence >= min;

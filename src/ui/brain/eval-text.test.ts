@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { EvalAnswer, EvalRun } from "../../core/eval/evals";
 import { reportOf } from "../../core/eval/report";
-import { answerText, ASSUMED, lookedText, noBrainText, resultText } from "./eval-text";
+import { answerText, ASSUMED, lookedText, noBrainText, offFunctionsText, resultText } from "./eval-text";
 
 const answer = (score: number | null, isBrainUsed = false): EvalAnswer => ({
   score,
@@ -45,6 +45,16 @@ test("FR-BRAIN-14_without_a_usable_model_the_page_says_what_to_do", () => {
   expect(noBrainText("none", false)).toContain("เลือกโมเดล");
   expect(noBrainText("looking", false)).toContain("กำลังอ่าน");
   expect(noBrainText("found", true)).toContain("กุญแจ");
+});
+
+test("FR-BRAIN-03_14_a_comparison_needs_the_functions_that_look_at_a_question", () => {
+  const on = { intent: true, rewrite: true, route: true, memory: true, risk: true };
+
+  expect(offFunctionsText(on)).toBeNull();
+  expect(offFunctionsText({ ...on, rewrite: false, route: false })).toContain("ปิด “เกลาคำถาม” และ “เลือกเส้นทาง” ไว้");
+  expect(offFunctionsText({ ...on, intent: false })).toContain("ปิด “แยกแยะเจตนา” ไว้");
+  // The questions of the set run no command, and no notes are taken from them.
+  expect(offFunctionsText({ ...on, memory: false, risk: false })).toBeNull();
 });
 
 test("FR-BRAIN-14_the_estimate_says_that_a_question_may_be_asked_twice", () => {

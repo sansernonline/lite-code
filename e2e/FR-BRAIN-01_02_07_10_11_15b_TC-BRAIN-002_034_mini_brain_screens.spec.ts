@@ -198,8 +198,8 @@ test("FR-BRAIN-02_the_page_shows_what_works_and_no_sample_figure", async ({ page
   await advanced(page);
   await expect(main(page).getByText("ยังไม่มีข้อมูล")).toHaveCount(3);
   await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(3);
-  await expect(main(page).getByText("ทำงาน", { exact: true })).toHaveCount(5);
-  await expect(main(page).getByRole("switch")).toHaveCount(1);
+  // The five that run, and all of Mini Brain.
+  await expect(main(page).getByRole("switch")).toHaveCount(6);
   await expect(main(page)).toContainText("ยกระดับความเสี่ยงได้ ลดไม่ได้");
   for (const sample of ["412", "31%", "กฎเลือกเส้นทาง", "ทดลองเทียบ"])
     await expect(main(page)).not.toContainText(sample);

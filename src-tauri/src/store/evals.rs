@@ -218,6 +218,12 @@ impl Store {
             "brain.answerMin",
             "brain.connectionId",
             "brain.model",
+            // One that is off is not called there either.
+            "brain.functions.intent",
+            "brain.functions.rewrite",
+            "brain.functions.route",
+            "brain.functions.memory",
+            "brain.functions.risk",
             IMPORTED,
         ];
         for name in names {

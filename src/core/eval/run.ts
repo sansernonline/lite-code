@@ -164,7 +164,7 @@ export async function runEval(input: EvalInput, deps: EvalDeps, onCase: () => vo
     routeLabel: route.connection.name,
     modelLabel: route.modelLabel,
   });
-  let unreachable = 0;
+  let deadCount = 0;
   try {
     for (const [at, question] of dataset.cases.entries()) {
       const answers = {} as Pick<EvalCase, Way>;
@@ -176,9 +176,9 @@ export async function runEval(input: EvalInput, deps: EvalDeps, onCase: () => vo
       }
       await deps.evals.save(runId, { caseId: question.id, ...answers });
       onCase();
-      const isDead = WAYS.every((way) => answers[way].errorCode === "unreachable");
-      unreachable = isDead ? unreachable + 1 : 0;
-      if (unreachable === MOST_UNREACHABLE) return UNREACHABLE;
+      const isDead = WAYS.every((way) => DEAD.includes(answers[way].errorCode));
+      deadCount = isDead ? deadCount + 1 : 0;
+      if (deadCount === MOST_DEAD) return UNREACHABLE;
     }
     return null;
   } finally {
@@ -187,5 +187,6 @@ export async function runEval(input: EvalInput, deps: EvalDeps, onCase: () => vo
 }
 export const STOPPED = "หยุดตามที่สั่งแล้ว";
 /** Cases in a row. Each takes two waits, and nothing says that the next one will do better. */
-const MOST_UNREACHABLE = 3;
-export const UNREACHABLE = `ต่อปลายทางไม่ได้ ${MOST_UNREACHABLE} ข้อติดกัน จึงหยุดรอบนี้ — ตรวจว่าปลายทางเปิดอยู่และเครื่องต่ออินเทอร์เน็ตได้ แล้วรันใหม่`;
+const MOST_DEAD = 3;
+const DEAD: (string | null)[] = ["unreachable", "timeout"];
+export const UNREACHABLE = `ต่อปลายทางไม่ได้หรือปลายทางไม่ตอบ ${MOST_DEAD} ข้อติดกัน จึงหยุดรอบนี้ — ตรวจว่าปลายทางเปิดอยู่และเครื่องต่ออินเทอร์เน็ตได้ แล้วรันใหม่`;

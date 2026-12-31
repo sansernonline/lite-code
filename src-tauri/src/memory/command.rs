@@ -1,7 +1,7 @@
 //! What the memory page and the turn loop call (API-SPEC memory_*).
 use super::text_file::{read_import, Edited, MAX_IMPORT_BYTES};
 use super::{order_in, EditFile};
-use crate::brain::{Brain, Noted};
+use crate::brain::{skip_while_off, Brain, Noted};
 use crate::data::window_of;
 use crate::file_dialog;
 use crate::keychain::app_secret_store;
@@ -79,9 +79,10 @@ pub struct TurnMemory {
 
 /// Follows an order to remember in the question, then gives all that goes with it to the model.
 /// `is_typed`: the question is new and in the user's own words; nothing is ever kept from another.
-pub(super) fn for_turn(store: &Store, turn_id: &str, is_typed: bool) -> Result<TurnMemory> {
+pub(crate) fn for_turn(store: &Store, turn_id: &str, is_typed: bool) -> Result<TurnMemory> {
     let (chat, question) = store.running_question(turn_id)?;
     let mut refusal = None;
+    skip_while_off(store, &chat, turn_id);
     if !is_typed {
         store.skip_notes(turn_id)?;
     } else if let Some(order) = order_in(&question) {

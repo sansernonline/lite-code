@@ -99,7 +99,7 @@ export function createBrainStore(core: TauriCore) {
   async function saveConfig(change: BrainChange) {
     const config = await api.setConfig(change);
     store.set({ config });
-    if (change.enabled === false) store.set({ notice: null });
+    if (change.enabled === false || change.functions?.intent === false) store.set({ notice: null });
     return config;
   }
 

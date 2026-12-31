@@ -453,7 +453,7 @@ pub async fn answer_here(
                 && d.route.took_ms.is_none()
         };
         let is_open = turn.is_running
-            && config.enabled
+            && config.is_routing()
             && turn.is_chat_enabled != Some(false)
             && is_worth_asking(&turn.text)
             && decision.is_some_and(is_question);

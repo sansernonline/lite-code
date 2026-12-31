@@ -19,6 +19,7 @@ pub mod trial;
 
 pub use crate::providers::is_local_model;
 pub use intent::INTENTS;
+pub(crate) use memory::skip_while_off;
 pub use memory::{take_notes, Noted};
 pub use reason::Reason;
 pub use rewrite::{decide, propose, Proposal};
@@ -226,7 +227,7 @@ impl Drop for Running<'_> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
-    /// Switched off or skipped by the user: no call, no step in the trace.
+    /// Mini Brain or its intent step is switched off, or skipped by the user: no call, no step in the trace.
     Off,
     Ran,
     /// The question goes as typed; `decision.reason` says why.
@@ -445,9 +446,11 @@ pub async fn run(
             store.mark_direct_send(turn_id).map_err(db_failed)?;
             return Ok((Outcome::off(), After::default()));
         }
+        // Again with the memory of the turn: the user may take long to choose between two wordings first.
+        skip_while_off(&store, &turn.conversation_id, turn_id);
         (turn, settings::load(&store).map_err(db_failed)?)
     };
-    if !config.enabled || turn.is_chat_enabled == Some(false) {
+    if !config.is_asking(turn.is_chat_enabled) {
         return Ok((Outcome::off(), After::default()));
     }
     let paused = {
@@ -485,15 +488,19 @@ pub async fn run(
         connection_id: asked.pick.as_ref().map(|p| p.row.id.clone()),
         model: asked.pick.as_ref().map(|p| p.model.clone()),
         is_on_device: asked.is_on_device,
-        prompt_versions_json: prompt_versions(asked.is_sent),
+        prompt_versions_json: prompt_versions(&config, asked.is_sent),
         ..BrainDecision::default()
     };
     let chosen = config.connection_id.as_deref();
     let is_key_unreadable = reason == Some(Reason::NoConnection)
         && chosen.is_some_and(|id| is_key_unreadable(store, secrets, id));
     let step = timed(&asked, &config, started, took, reason);
+    let is_on = is_still_asking(store, &turn.conversation_id);
+    let step = step.filter(|_| is_on);
     let is_pausing = step.is_some_and(|step| locked(&brain.pace).count(&config, step));
-    let (is_second_timeout, is_notice_due) = {
+    let (is_second_timeout, is_notice_due) = if !is_on {
+        (false, false)
+    } else {
         let mut health = locked(&brain.health);
         // One of a runtime that did not even list its models was no load.
         if asked.is_sent {
@@ -514,7 +521,7 @@ pub async fn run(
     let usage = usage_of(&turn.conversation_id, &asked, &decision);
     let saved = locked(store).save_brain_decision(&decision, usage.as_ref());
     saved.map_err(db_failed)?;
-    let hold = hold_of(&config, &asked, reason);
+    let hold = hold_of(&config, &asked, reason).filter(|_| is_on);
     let outcome = Outcome {
         is_key_unreadable,
         ..Outcome::of(decision, is_notice_due)
@@ -526,12 +533,29 @@ pub async fn run(
     Ok((outcome, after))
 }
 
-fn prompt_versions(is_sent: bool) -> String {
-    json!({
+/// Switched off while the model was asked: it is not kept loaded, and its trouble is no news.
+fn is_still_asking(store: &Mutex<Store>, conversation_id: &str) -> bool {
+    let store = locked(store);
+    let chat = store.chat_brain_enabled(conversation_id);
+    matches!((settings::load(&store), chat), (Ok(config), Ok(chat)) if config.is_asking(chat))
+}
+
+/// `null` for a function that has not run; one that is switched off is left out, and so is its line in
+/// the trace.
+fn prompt_versions(config: &Settings, is_sent: bool) -> String {
+    let mut versions = json!({
         "intent": is_sent.then_some(intent::PROMPT_ID),
-        "rewrite": null, "route": null, "skill": null, "context": null, "risk": null,
-    })
-    .to_string()
+        "skill": null, "context": null,
+    });
+    let switches = [
+        ("rewrite", config.functions.rewrite),
+        ("route", config.functions.route),
+        ("risk", config.functions.risk),
+    ];
+    for (name, _) in switches.iter().filter(|(_, is_on)| *is_on) {
+        versions[*name] = Value::Null;
+    }
+    versions.to_string()
 }
 
 /// A turn of a pause: nothing is waited for (D179).
@@ -551,7 +575,7 @@ fn send_at_once(
         reason: Some(Reason::TooSlow.code().into()),
         connection_id: Some(choice.connection_id),
         model: Some(choice.model),
-        prompt_versions_json: prompt_versions(false),
+        prompt_versions_json: prompt_versions(&config, false),
         ..BrainDecision::default()
     };
     let saved = locked(store).save_brain_decision(&decision, None);

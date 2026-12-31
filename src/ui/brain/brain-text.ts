@@ -1,5 +1,5 @@
 /** Mini Brain's words, from the mockup (round 23) and the test cases; only what runs today is claimed. */
-import type { BrainDecision, BrainReason } from "../../core/brain/brain";
+import type { BrainConfig, BrainDecision, BrainFunctions, BrainReason } from "../../core/brain/brain";
 
 export const NOTICE_DOWN =
   "สมองเล็กในเครื่องเริ่มไม่ได้ — ส่งข้อความโดยตรงให้แล้ว ตรวจว่าติดตั้งโมเดลในเครื่องแล้วที่หน้า “Mini Brain”";
@@ -11,6 +11,33 @@ export const PAUSED =
 /** The turn is stored before it is measured, so nothing says which ones were. */
 export const NOT_WAITED = "ไม่ได้รอผล — บางข้อความใช้วัดเวลากับตัวรันในเครื่องนี้";
 export const NOT_RUNNING = "ยังไม่ทำงาน";
+export const MAIN_SWITCH = "เปิด Mini Brain ทั้งระบบ";
+export const FUNCTION_NAMES: Record<keyof BrainFunctions, string> = {
+  intent: "แยกแยะเจตนา",
+  rewrite: "เกลาคำถาม",
+  route: "เลือกเส้นทาง",
+  memory: "เขียนความจำ",
+  risk: "ประเมินความเสี่ยง (แนะนำเท่านั้น)",
+};
+
+type Switches = Pick<BrainConfig, "enabled" | "functions">;
+/** What to switch on, and where, for one function to run; `""` when the app's switches are on. */
+export function switchesText({ enabled, functions }: Switches, name: keyof BrainFunctions) {
+  const off = [!enabled && MAIN_SWITCH, !functions[name] && FUNCTION_NAMES[name]].filter(Boolean);
+  if (!off.length) return "";
+  const place = functions[name] ? "" : " ใน “ตั้งค่าขั้นสูง”";
+  return `เปิดสวิตช์ “${off.join("” และ “")}” ที่หน้า “Mini Brain”${place}`;
+}
+
+/** Whether Mini Brain looks at commands. `config` is missing until it is read: then neither is claimed. */
+export function riskText(config?: Switches | null) {
+  if (!config)
+    return `เมื่อเปิด “${FUNCTION_NAMES.risk}” ไว้ Mini Brain ช่วยประเมินคำสั่งที่จะรันด้วย — ยกระดับได้ ลดไม่ได้`;
+  const off = switchesText(config, "risk");
+  return off
+    ? `ตอนนี้ Mini Brain ไม่ได้ช่วยประเมินคำสั่ง — ${off} · การตรวจด้านบนยังทำงานเหมือนเดิม`
+    : "Mini Brain ช่วยประเมินคำสั่งที่จะรันด้วย (แนะนำเท่านั้น) — ยกระดับได้ ลดไม่ได้ · แชตที่ปิด Mini Brain ไว้ไม่มีขั้นนี้";
+}
 
 const INTENTS: Record<string, string> = {
   question: "ถามคำถาม",

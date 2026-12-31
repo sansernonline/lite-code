@@ -46,7 +46,7 @@ fn nfr_perf_06_15f_time_of_each_part_after_the_deadline() {
             original_text: message.clone(),
             fallback: "timeout".into(),
             reason: Some("timeout".into()),
-            prompt_versions_json: prompt_versions(true),
+            prompt_versions_json: prompt_versions(&config, true),
             ..BrainDecision::default()
         };
         let at = Instant::now();

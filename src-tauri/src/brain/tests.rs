@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 mod after;
+mod functions;
 mod pause;
 
 const GOOD: &str = r#"{"intent":"code_edit"}"#;

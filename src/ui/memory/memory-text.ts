@@ -1,5 +1,7 @@
 /** Words of the memory page (mockup round 23). */
+import type { BrainConfig } from "../../core/brain/brain";
 import type { MemoryEdited, MemoryItem, MemoryTier } from "../../core/memory/memory";
+import { switchesText } from "../brain/brain-text";
 import { failureText } from "../tools/failure-text";
 
 export const TIERS: { tier: MemoryTier; title: string; hint: string }[] = [
@@ -15,6 +17,27 @@ export const TIERS: { tier: MemoryTier; title: string; hint: string }[] = [
   },
   { tier: "user", title: "ชั้นผู้ใช้ — อยู่จนกว่าจะลบ", hint: "ความชอบส่วนตัวที่ใช้ร่วมกันทุก workspace" },
 ];
+
+const SUB = "ความจำ 3 ชั้น";
+const YOURS = "คุณแก้และลบได้ทุกรายการ";
+
+const CHAT_SWITCH = "เลือก “เปิด” ที่แถว Mini Brain ในเมนู “ตัวเลือกเพิ่มเติม” ของแชตนี้";
+type Switches = Pick<BrainConfig, "enabled" | "functions" | "chatEnabled">;
+
+/** What the page says of who writes. `config` is missing until it is read: then nothing is claimed. */
+export function noteText(config?: Switches | null) {
+  if (!config) return { goTo: "home", sub: `${SUB} — ${YOURS}`, empty: `กด “เพิ่ม” เพื่อเขียนเองได้ ${YOURS}` };
+  const byApp = switchesText(config, "memory");
+  const steps = [byApp, config.chatEnabled === false && CHAT_SWITCH].filter(Boolean);
+  if (!steps.length)
+    return {
+      goTo: "home",
+      sub: `${SUB} — Mini Brain เขียนให้อัตโนมัติ ${YOURS}`,
+      empty: `พอคุยกันไปสักพัก Mini Brain จะจดเป้าหมาย ข้อจำกัด และข้อเท็จจริงที่ใช้ซ้ำไว้ให้ ${YOURS}`,
+    };
+  const off = `ตอนนี้ Mini Brain ไม่ได้เขียนให้ — ${steps.join(" แล้ว")}`;
+  return { goTo: byApp ? "brain" : "home", sub: `${SUB} · ${off}`, empty: `${off} หรือกด “เพิ่ม” เพื่อเขียนเอง` };
+}
 
 const FAILURES: Record<string, string> = {
   memory_conflict: "รายการนี้ถูกปรับปรุงพร้อมกัน — โหลดเวอร์ชันล่าสุดให้แล้ว ตรวจแล้วแก้ซ้ำอีกครั้ง",

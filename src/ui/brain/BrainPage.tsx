@@ -5,9 +5,10 @@ import { appChats } from "../chat/live/chat-store";
 import { useLoad } from "../obs/use-load";
 import { PageHead } from "../shell/PageHead";
 import { Loading, ReadError } from "../shell/PageState";
-import { NOT_RUNNING, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
+import { MAIN_SWITCH, NOTICE_KEY, PAUSED, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
 import { BrainAnswerMin } from "./BrainAnswerMin";
 import { BrainEvals } from "./BrainEvals";
+import { BrainFunctions } from "./BrainFunctions";
 import { BrainModel } from "./BrainModel";
 import { BrainSavings } from "./BrainSavings";
 import { BrainTimes } from "./BrainTimes";
@@ -16,17 +17,6 @@ const LAST_RUN = "ครั้งล่าสุดที่ Mini Brain ทำ�
 const NONE = "ยังไม่มีข้อมูล";
 const SUB = "โมเดลเล็กในเครื่องที่ช่วยดูข้อความก่อนส่งให้โมเดลใหญ่";
 
-const FUNCTIONS: [string, string][] = [
-  ["แยกแยะเจตนา", "ข้อความนี้เป็นงานแบบไหน"],
-  ["เกลาคำถาม", "เกลาและขยายคำถาม — แสดงส่วนต่างให้ดูก่อนส่งเสมอ"],
-  ["เลือกเส้นทาง", "ตอบคำถามจากความจำเองเมื่อมั่นใจพอ ไม่งั้นส่งต่อโมเดลใหญ่"],
-  ["จับคู่ทักษะ (skill)", "หาวิธีทำงานที่สอนไว้ซึ่งตรงกับข้อความนี้"],
-  ["ประกอบบริบท", "คัดเฉพาะบริบทที่เกี่ยวข้อง"],
-  ["สรุปข้อความเข้าบริบท", "ย่อสิ่งที่คุยกันไว้"],
-  ["เขียนความจำ", "เขียนความจำระดับแชตให้อัตโนมัติ"],
-  ["ประเมินความเสี่ยง (แนะนำเท่านั้น)", "ยกระดับได้ ลดไม่ได้"],
-];
-const RUNNING = ["แยกแยะเจตนา", "เกลาคำถาม", "เลือกเส้นทาง", "เขียนความจำ", "ประเมินความเสี่ยง (แนะนำเท่านั้น)"];
 const RULES: [string, string][] = [
   ["ห้ามเติมข้อเท็จจริงที่คุณไม่ได้ระบุ", "จัดโครงสร้าง ชี้จุดกำกวม และดึงบริบทที่มีอยู่จริงเท่านั้น"],
   ["แสดงส่วนต่างก่อนส่งเสมอ", "คุณเห็นสิ่งที่ถูกแก้และปฏิเสธได้ ยกเว้นแชตที่คุณสั่งไว้ว่าไม่ต้องถามอีก"],
@@ -59,16 +49,15 @@ function Stats({ status, timeoutMs }: { status: BrainStatus; timeoutMs: number }
   );
 }
 
-function List({ rows, chip }: { rows: [string, string][]; chip?: (index: number) => string }) {
+function Rules() {
   return (
     <div className="card">
-      {rows.map(([title, text], i) => (
+      {RULES.map(([title, text]) => (
         <div key={title} className="tog">
           <div>
             <b>{title}</b>
             <small>{text}</small>
           </div>
-          {chip && <span className={chip(i) === NOT_RUNNING ? "chip" : "chip g"}>{chip(i)}</span>}
         </div>
       ))}
     </div>
@@ -159,7 +148,7 @@ function Loaded({ config, status, stats, list, onChange, onGo }: LoadedProps) {
       <div className="card brainswitch">
         <div className="tog">
           <div>
-            <b>เปิด Mini Brain ทั้งระบบ</b>
+            <b>{MAIN_SWITCH}</b>
             <small>สวิตช์หลัก — ปิดแล้วทุกข้อความส่งตรงถึงโมเดลใหญ่ หน้าที่ด้านล่างทั้งหมดหยุด · ค่าเริ่มต้นเปิด</small>
           </div>
           <button
@@ -167,7 +156,7 @@ function Loaded({ config, status, stats, list, onChange, onGo }: LoadedProps) {
             role="switch"
             className="sw"
             aria-checked={enabled}
-            aria-label="เปิด Mini Brain ทั้งระบบ"
+            aria-label={MAIN_SWITCH}
             onClick={toggle}
           />
         </div>
@@ -192,12 +181,12 @@ function Loaded({ config, status, stats, list, onChange, onGo }: LoadedProps) {
           <Stats status={status} timeoutMs={config.timeoutMs} />
           <p className="sect">หน้าที่ของ Mini Brain</p>
           <p className="hint brainhint">
-            ตอนนี้ทำงานเฉพาะการแยกแยะเจตนา การเกลาคำถาม การเลือกเส้นทาง และการเขียนความจำ —
-            ถ้าล้มเหลวจะส่งข้อความต้นฉบับต่อทันที
+            ปิดเปิดแต่ละหน้าที่ที่ทำงานแล้วได้ — ถ้าล้มเหลวจะส่งข้อความต้นฉบับต่อทันที
+            ส่วนการประเมินความเสี่ยงที่ล้มเหลวถือว่าเสี่ยงสูงสุด
           </p>
-          <List rows={FUNCTIONS} chip={(i) => (RUNNING.includes(FUNCTIONS[i][0]) ? "ทำงาน" : NOT_RUNNING)} />
+          <BrainFunctions config={config} onChange={onChange} />
           <p className="sect">กติกาที่บังคับกับ Mini Brain</p>
-          <List rows={RULES} />
+          <Rules />
           <div className="card brainmincard">
             <BrainAnswerMin saved={config.answerMin} onSave={(answerMin) => onChange({ answerMin })} />
           </div>

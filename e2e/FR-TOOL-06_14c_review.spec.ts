@@ -213,7 +213,8 @@ test("FR-EXEC-09_the_policy_page_shows_the_checks_the_levels_and_tries_a_command
   await expect(page.getByText("ตรวจก่อนรันทุกคำสั่ง")).toBeVisible();
   await expect(page.getByRole("cell", { name: "4 ทำลายล้าง" })).toBeVisible();
   await expect(page.getByText("ลบทั้งระบบไฟล์")).toBeVisible();
-  await expect(page.getByText(/Mini Brain.*ยังไม่ได้ต่อใช้/)).toBeVisible();
+  // This core has no Mini Brain to ask about its switch.
+  await expect(page.getByText(/^เมื่อเปิด “ประเมินความเสี่ยง \(แนะนำเท่านั้น\)” ไว้/)).toBeVisible();
 
   await page.getByLabel("พิมพ์คำสั่งที่อยากทดสอบ").fill("git status");
   await page.getByRole("button", { name: "ทดสอบ", exact: true }).click();

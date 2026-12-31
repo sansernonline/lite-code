@@ -4,7 +4,7 @@ import { appConnections } from "../connections/connections-store";
 import { formatMoney, type MoneySetting } from "../chat/logic/currency";
 import { useStore } from "../store";
 import { findModel, type Found } from "./brain-found";
-import { intentText, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
+import { FUNCTION_NAMES, intentText, REASONS, SENT_HERE, wasSentHere } from "./brain-text";
 import type { BrainChoice, BrainState, createBrainStore } from "./brain-store";
 
 type Props = { brain: ReturnType<typeof createBrainStore>; chatId: string | null };
@@ -32,7 +32,8 @@ export function BrainQuick({ brain, chatId, money, close }: Props & { money: Mon
   const isOn = current === "on" || current === "raw";
   const found = findModel(state.config, connections);
   const last = state.last[key];
-  const isWorking = isOn && !state.notice && (last ? !last.reason : found === "found");
+  const { intent, rewrite } = state.config.functions;
+  const isWorking = isOn && intent && !state.notice && (last ? !last.reason : found === "found");
   return (
     <>
       <h4>ตั้งได้ทันที</h4>
@@ -63,7 +64,7 @@ export function BrainQuick({ brain, chatId, money, close }: Props & { money: Mon
         <b>Mini Brain {isOn ? "เปิด" : "ปิด"}</b>
         <span className="bt">{lineText(state, key, found, money)}</span>
       </div>
-      {isOn && chatId && state.rewriteAuto[chatId] && (
+      {isOn && intent && rewrite && chatId && state.rewriteAuto[chatId] && (
         <div className="brainline">
           <span className="bt">แชตนี้ใช้ข้อความที่ Mini Brain ปรับให้เสมอ โดยไม่ถาม</span>
           <button type="button" className="btn sm" onClick={() => void brain.setRewriteAuto(chatId, false)}>
@@ -85,6 +86,7 @@ function lineText(state: BrainState, key: string, found: Found, money: MoneySett
     return `ปิดทั้งระบบ และตั้งปิดแชตนี้ไว้ด้วย — ${SENT_STRAIGHT}`;
   if (current === "off" || current === "allOff") return `ปิดอยู่ — ${SENT_STRAIGHT}`;
   if (current === "raw") return "ส่งดิบครั้งนี้ — ข้อความถัดไปไม่ผ่าน Mini Brain";
+  if (!state.config?.functions.intent) return `ปิด “${FUNCTION_NAMES.intent}” ไว้ — ${SENT_STRAIGHT}`;
   const last = state.last[key];
   if (last?.reason === "cancelled") return REASONS.cancelled;
   if (last?.intent && wasSentHere(last) && !state.notice) {
