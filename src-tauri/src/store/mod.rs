@@ -50,7 +50,7 @@ pub use memory::{Category, MemoryItem, MemorySource, NewMemory, Note, Tier, MAX_
 pub use params::MAX_PARAMS_BYTES;
 pub use plans::{PlanComment, PlanDoc};
 pub use prices::{ModelPrice, PricedModel};
-pub use queue::{NewQueued, Queue, QueueSent};
+pub use queue::{NewQueued, Queue, QueueCount, QueueSent};
 pub use raw_log::{Message, NewMessage};
 pub use trace::{ContextPart, MaskCount, TraceInput, TurnTrace};
 pub use usage::{cost_of, ModelCost, NewUsage, Priced, UsageRow, MAX_FIGURE};

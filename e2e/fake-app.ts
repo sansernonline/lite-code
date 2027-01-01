@@ -2,6 +2,7 @@
 import { expect, type Page } from "@playwright/test";
 import type { BrainStats } from "../src/core/brain/brain";
 import { COMMAND_ARGS } from "../src/core/chat/fake-core";
+import { openHome } from "./open-home";
 
 type Options = {
   status?: number;
@@ -457,8 +458,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
     },
     { ...options, commandArgs: COMMAND_ARGS },
   );
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: /วันนี้อยากให้ช่วยอะไร/ })).toBeVisible({ timeout: 20_000 }); // a busy machine is slow to start
+  await openHome(page);
 }
 
 export const rail = (page: Page) => page.getByRole("navigation", { name: "เมนูหลัก" });

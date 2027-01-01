@@ -12,6 +12,7 @@ import { RoomDialog } from "../RoomDialog";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
+import { queueCost } from "../queue/queue-cost";
 import { QueuePanel } from "../queue/QueuePanel";
 import { PlanDrawer } from "../plan/PlanDrawer";
 import { focusBranch, type AgainActions } from "../AnswerActions";
@@ -152,6 +153,20 @@ export function LiveChat(props: ChatPageProps) {
   const rewrite = thread?.rewrite;
   const queues = useStore(chats.queue.store);
   const queue = queues.byChat[chatId ?? ""];
+  // Before the chat and the models are read, the sum would be too small or all unknown.
+  const isPriceable = threadLoad === "ready" && models.load !== "loading" && !models.searching.length;
+  const queueEstimate = useMemo(
+    () =>
+      isPriceable && queue
+        ? queueCost(
+            queue.items,
+            (id) => models.choices.find((c) => c.id === id)?.route,
+            (text, to) => chats.historyFor(chatId, text, to),
+            money,
+          )
+        : null,
+    [isPriceable, queue, rows, thread?.compactions, models.choices, money],
+  );
   const isRunning = !!live || !!thread?.isStarting;
   // The words of a round that waits for a choice are that round's, not the queue's.
   const isQueueing = !!chatId && isRunning && !rewrite?.isEditing;
@@ -384,6 +399,7 @@ export function LiveChat(props: ChatPageProps) {
             <QueuePanel
               key={chatId}
               queue={queue}
+              cost={queueEstimate}
               isAnswering={isRunning}
               isGoing={!!queues.going[chatId]}
               waitingFor={

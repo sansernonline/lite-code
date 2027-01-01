@@ -7,6 +7,7 @@ import { Icon } from "./icons";
 import { OPEN_CHAT_TITLE } from "./mock-data";
 import { ChatPage, type ChatIntent } from "../chat/ChatPage";
 import { openModelPicker } from "../chat/Picker";
+import { QueueChip } from "../chat/queue/QueueChip";
 import { NewPage } from "../home/NewPage";
 import { RunPage } from "../home/RunPage";
 import { CONVERSATION_CHAT_ID } from "../chat/PreviewChat";
@@ -138,8 +139,9 @@ export function Shell({ themeController }: { themeController: ThemeController })
       <div className="main">
         {view === "home" && (
           <header className="hhead">
-            <div className="ht">
+            <div className="ht r12-hq">
               <b>{title}</b>
+              <QueueChip count={data.queueCounts?.[chatId ?? ""]} />
             </div>
             {data.openProject && (
               <button

@@ -1,4 +1,5 @@
 /** What the jobs page and the rail say of each chat, from the same facts. */
+import type { QueueCount } from "../../core/chat/queue";
 import type { WorkStatus } from "../../core/status/models";
 import type { Round } from "../chat/live/chat-store";
 
@@ -79,6 +80,20 @@ export function jobsOf(
     return [{ chatId: id, title, status, round, ...sayOf(waiting, round) }];
   });
   return byUrgency(jobs);
+}
+
+/** The chats with messages waiting and no job card of their own: after a restart, that is every one. */
+export function queuedOnly(
+  chats: readonly { id: string; title: string }[],
+  jobs: readonly Job[],
+  counts: Readonly<Record<string, QueueCount>>,
+) {
+  const shown = new Set(jobs.map((job) => job.chatId));
+  const titles = new Map(chats.map(({ id, title }) => [id, title]));
+  return Object.entries(counts).flatMap(([chatId, count]) => {
+    const title = titles.get(chatId) ?? count.title;
+    return title === undefined || shown.has(chatId) ? [] : [{ chatId, title, count }];
+  });
 }
 
 /** Newest first among equals. */

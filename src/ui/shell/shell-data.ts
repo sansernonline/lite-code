@@ -1,6 +1,7 @@
 /** What the shell shows around the pages: in the app what is stored, in the preview the mockup's sample. */
 import { useEffect } from "react";
 import { DATA_IMPORTED } from "../../core/data/export/archive";
+import type { QueueCount } from "../../core/chat/queue";
 import type { WorkStatus } from "../../core/status/models";
 import { liveCore } from "../app-source";
 import { appChats } from "../chat/live/chat-store";
@@ -35,6 +36,8 @@ export type ShellData = {
   /** Tells the app which chat is on screen. */
   viewChat?: (chatId: string | null) => void;
   stopAll?: () => void;
+  /** Of every chat with messages waiting. */
+  queueCounts?: Readonly<Record<string, QueueCount>>;
 };
 
 const PREVIEW: ShellData = {
@@ -53,9 +56,11 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
   const connectionState = useStore(connections.store);
   const { connectionId } = useStore(activeModel);
   const { pending } = useStore(chats.tools.store);
+  const { counts } = useStore(chats.queue.store);
 
   useEffect(() => {
     void chats.loadList();
+    void chats.queue.loadCounts();
     void connections.load();
     const reload = () => {
       void chats.reload().then(onImported);
@@ -80,6 +85,7 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
     statusOf,
     viewChat: chats.view,
     stopAll: chats.stopEverything,
+    queueCounts: counts,
   };
 }
 

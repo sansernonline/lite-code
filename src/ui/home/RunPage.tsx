@@ -1,16 +1,18 @@
 /** "งานที่กำลังทำ": one card per chat, saying whose turn it is. It draws only what the stores push. */
 import { useState, type ReactNode } from "react";
+import type { QueueCount } from "../../core/chat/queue";
 import type { WorkStatus } from "../../core/status/models";
 import { liveCore } from "../app-source";
 import { appChats } from "../chat/live/chat-store";
 import type { ChatIntent } from "../chat/ChatPage";
+import { QueueChip } from "../chat/queue/QueueChip";
 import { Dialog } from "../connections/Dialog";
 import { PageHead } from "../shell/PageHead";
 import { Empty, Loading, PartlyRead, ReadError } from "../shell/PageState";
 import { StatusMark } from "../status/StatusMark";
 import { useStore } from "../store";
 import { titleOf } from "../tools/RequestDetail";
-import { jobsOf, sampleJobs, type Job } from "./run-view";
+import { jobsOf, queuedOnly, sampleJobs, type Job } from "./run-view";
 
 type Props = {
   /** The sample chats and their status; the app reads its own stores. */
@@ -68,14 +70,14 @@ function JobButtons({ job, onGo, onOpenChat, onStop }: CardActions & { job: Job 
   );
 }
 
-function JobCard({ job, ...actions }: CardActions & { job: Job }) {
+function JobCard({ job, queued, ...actions }: CardActions & { job: Job; queued?: QueueCount }) {
   const { title, status, round, say, also } = job;
   const tone = TONES[status] ?? "wait";
   return (
     <article className={`job j-${tone}`} aria-label={title}>
       <div className="jh">
         <div>
-          <b>{title}</b>
+          <b>{title}</b> <QueueChip count={queued} />
           <div className="narr">
             <span className={DOTS[tone]} aria-hidden="true" />
             <span>{say}</span>
@@ -98,6 +100,32 @@ function JobCard({ job, ...actions }: CardActions & { job: Job }) {
   );
 }
 
+type Queued = ReturnType<typeof queuedOnly>;
+
+function QueuedChats({ chats, onOpenChat }: Pick<Props, "onOpenChat"> & { chats: Queued }) {
+  return (
+    <section className="card r12-cq" aria-label="แชตที่มีคิวรออยู่">
+      <b>แชตที่มีคิวรออยู่</b>
+      {chats.map(({ chatId, title, count }) => (
+        <div className="row" key={chatId}>
+          <span>{title}</span>
+          <QueueChip count={count} />
+          {count.paused && <span className="hint">ถึงตาคุณ — กด “ทำต่อคิว” ในแชต</span>}
+          <span className="spacer" />
+          <button
+            type="button"
+            className="btn sm ghost"
+            aria-label={`เปิดแชต ${title}`}
+            onClick={() => onOpenChat(chatId)}
+          >
+            เปิดแชต
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 const NoJob = ({ onGo }: Pick<Props, "onGo">) => (
   <Empty
     title="ยังไม่มีงานที่ทำอยู่"
@@ -117,36 +145,55 @@ function LiveRun({ onGo, onOpenChat }: Props) {
   const chats = appChats();
   const { list, rounds } = useStore(chats.store);
   const { pending } = useStore(chats.tools.store);
+  const { counts, countsLoad } = useStore(chats.queue.store);
   const [stopping, setStopping] = useState<Job | null>(null);
   const requests = pending.map((p) => ({ conversationId: p.conversationId, title: titleOf(p) }));
   const jobs = jobsOf(list.items, rounds, requests);
+  const queued = queuedOnly(list.items, jobs, counts);
+  const isEmpty = !jobs.length && !queued.length;
+  const isListFailed = list.load === "failed";
+  const isFailed = isListFailed || countsLoad === "failed";
+  const reread = () => {
+    void chats.loadList();
+    void chats.queue.loadCounts();
+  };
   const stop = () => {
     chats.stop(stopping!.chatId);
     setStopping(null);
   };
 
   const body = () => {
-    if (!jobs.length && list.load === "loading") return <Loading />;
-    if (!jobs.length && list.load === "failed")
+    if (isEmpty && isFailed)
       return (
         <ReadError
           title="อ่านสถานะงานไม่ได้"
           text="งานที่กำลังทำไม่ได้หยุดไปด้วย — แค่หน้านี้อ่านสถานะล่าสุดไม่ได้ ลองอีกครั้ง หรือดูจากหน้า “ประวัติงาน”"
-          onRetry={() => void chats.loadList()}
+          onRetry={reread}
           onGo={onGo}
         />
       );
-    if (!jobs.length) return <NoJob onGo={onGo} />;
-    return jobs.map((job) => (
-      <JobCard key={job.chatId} job={job} onGo={onGo} onOpenChat={onOpenChat} onStop={setStopping} />
-    ));
+    if (isEmpty && (list.load === "loading" || countsLoad === "loading")) return <Loading />;
+    if (isEmpty) return <NoJob onGo={onGo} />;
+    return (
+      <>
+        {queued.length > 0 && <QueuedChats chats={queued} onOpenChat={onOpenChat} />}
+        {jobs.map((job) => (
+          <JobCard
+            key={job.chatId}
+            job={job}
+            queued={counts[job.chatId]}
+            onGo={onGo}
+            onOpenChat={onOpenChat}
+            onStop={setStopping}
+          />
+        ))}
+      </>
+    );
   };
 
   return (
     <Frame onGo={onGo}>
-      {jobs.length > 0 && list.load === "failed" && (
-        <PartlyRead what="รายชื่อแชต" onRetry={() => void chats.loadList()} />
-      )}
+      {!isEmpty && isFailed && <PartlyRead what={isListFailed ? "รายชื่อแชต" : "คิวที่รออยู่"} onRetry={reread} />}
       {body()}
       {stopping && (
         <Dialog title="หยุดงานนี้?" onClose={() => setStopping(null)}>

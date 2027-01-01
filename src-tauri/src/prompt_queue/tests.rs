@@ -431,3 +431,48 @@ fn tc_queue_018_the_item_being_sent_counts_against_the_limit() {
     assert_eq!(full.unwrap_err().code(), "queue_full");
     assert_eq!(c.texts().len(), 20);
 }
+
+#[test]
+fn fr_queue_07_tc_queue_019_the_counts_of_every_chat_with_waiting_items() {
+    let c = chat("q-counts");
+    assert!(c.store.queue_counts().unwrap().is_empty());
+    let other = c.store.new_conversation("u").unwrap();
+    let quiet = c.store.new_conversation("v").unwrap();
+    let first = c.add("ข้อ B");
+    c.add("ข้อ C");
+    let removed = c
+        .store
+        .queue_add(&item(&other, SECRET_WORDS), Balanced)
+        .unwrap();
+    c.store.queue_add(&item(&other, "ข้อ E"), Balanced).unwrap();
+    c.store.queue_add(&item(&quiet, "ข้อ F"), Balanced).unwrap();
+    c.store.queue_remove(&removed).unwrap();
+    c.store.queue_pause(&other, "user").unwrap();
+    c.send(&first, Balanced).unwrap();
+    c.store
+        .conn()
+        .execute("DELETE FROM conversations WHERE id = ?1", [&quiet])
+        .unwrap();
+
+    let counts = c.store.queue_counts().unwrap();
+
+    let mut found: Vec<_> = counts
+        .iter()
+        .map(|q| {
+            (
+                q.conversation_id.clone(),
+                q.title.clone(),
+                q.waiting,
+                q.paused,
+            )
+        })
+        .collect();
+    found.sort();
+    let mut wanted = vec![
+        (c.id.clone(), "t".into(), 1, false),
+        (other, "u".into(), 1, true),
+    ];
+    wanted.sort();
+    assert_eq!(found, wanted);
+    assert!(!serde_json::to_string(&counts).unwrap().contains("ข้อ"));
+}

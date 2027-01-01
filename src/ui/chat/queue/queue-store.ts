@@ -1,5 +1,12 @@
 /** The queue of each chat, and sending the next item once a turn has ended well. */
-import { tauriQueue, type NewQueued, type PauseReason, type Queue, type QueueItem } from "../../../core/chat/queue";
+import {
+  tauriQueue,
+  type NewQueued,
+  type PauseReason,
+  type Queue,
+  type QueueCount,
+  type QueueItem,
+} from "../../../core/chat/queue";
 import type { ModelChoice } from "../../../core/chat/models";
 import type { ChatRoute } from "../../../core/chat/turn";
 import type { Invoke } from "../../../core/secrets";
@@ -34,21 +41,58 @@ export interface QueueDeps {
 
 export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
   const core = tauriQueue(invoke);
-  /** `going`: the next item is on its way, so no hold is to be shown. */
-  const store = createStore<{ byChat: Record<string, Queue | undefined>; going: Record<string, boolean> }>({
-    byChat: {},
-    going: {},
-  });
+  /**
+   * `going`: the next item is on its way, so no hold is to be shown. `counts`: of every chat with
+   * waiting items, opened or not; the chat header and the jobs page both read it. `countsLoad`:
+   * until it is `ready`, a chat missing from `counts` may still have a queue.
+   */
+  const store = createStore<{
+    byChat: Record<string, Queue | undefined>;
+    going: Record<string, boolean>;
+    counts: Record<string, QueueCount>;
+    countsLoad: "loading" | "ready" | "failed";
+  }>({ byChat: {}, going: {}, counts: {}, countsLoad: "loading" });
   /** Chats whose next item is being looked at, with the model the user agreed may sum up: two looks must not both send it. */
   const looking = new Map<string, ChatRoute | undefined>();
   const adding = new Set<string>();
   const setGoing = (chatId: string, isGoing: boolean) =>
     store.set((s) => ({ going: { ...s.going, [chatId]: isGoing } }));
 
+  function keep(chatId: string, queue: Queue) {
+    const waiting = queue.items.filter((i) => i.status === "queued").length;
+    store.set((s) => {
+      const { [chatId]: _, ...counts } = s.counts;
+      if (waiting) counts[chatId] = { ...s.counts[chatId], waiting, paused: queue.paused };
+      return { byChat: { ...s.byChat, [chatId]: queue }, counts };
+    });
+  }
+
+  async function loadCounts() {
+    const before = store.get().byChat;
+    try {
+      const found = (await core.counts()) ?? [];
+      store.set((s) => {
+        const counts: Record<string, QueueCount> = Object.fromEntries(
+          found.map(({ conversationId, ...count }) => [conversationId, count]),
+        );
+        // A queue read while this was on its way is the newer one.
+        for (const [chatId, queue] of Object.entries(s.byChat)) {
+          if (queue === before[chatId]) continue;
+          if (s.counts[chatId]) counts[chatId] = { ...counts[chatId], ...s.counts[chatId] };
+          else delete counts[chatId];
+        }
+        return { counts, countsLoad: "ready" };
+      });
+    } catch (error) {
+      deps.onError(error);
+      store.set({ countsLoad: "failed" });
+    }
+  }
+
   async function load(chatId: string) {
     try {
       const queue = await core.list(chatId);
-      if (queue) store.set((s) => ({ byChat: { ...s.byChat, [chatId]: queue } }));
+      if (queue) keep(chatId, queue);
       return queue;
     } catch (error) {
       deps.onError(error);
@@ -138,6 +182,7 @@ export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
     store,
     send: core.send,
     load,
+    loadCounts,
     next,
     pause,
     itemsOf,
@@ -180,8 +225,8 @@ export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
       return refused;
     },
     /** Core holds every queue on an emergency stop; an import replaces them. */
-    reloadAll: () => Promise.all(Object.keys(store.get().byChat).map(load)),
-    clear: () => store.set({ byChat: {}, going: {} }),
+    reloadAll: () => Promise.all([loadCounts(), ...Object.keys(store.get().byChat).map(load)]),
+    clear: () => store.set({ byChat: {}, going: {}, counts: {}, countsLoad: "loading" }),
   };
 }
 export type QueueStore = ReturnType<typeof createQueueStore>;

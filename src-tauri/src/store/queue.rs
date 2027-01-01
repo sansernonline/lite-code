@@ -28,6 +28,17 @@ pub struct QueueItem {
     pub revision: i64,
 }
 
+/// One chat's queue as other pages show it: never the words. No `Debug`: the title is not for logs.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QueueCount {
+    pub conversation_id: String,
+    /// The chat list holds only the newest chats.
+    pub title: String,
+    pub waiting: i64,
+    pub paused: bool,
+}
+
 /// The turn opened for an item, with the words that go in it.
 #[derive(Debug, Serialize)]
 pub struct QueueSent {
@@ -131,6 +142,26 @@ impl Store {
             paused: held.is_some(),
             pause_reason: held.flatten(),
         })
+    }
+
+    /// Every chat with waiting items, opened on screen or not (FR-QUEUE-07).
+    pub fn queue_counts(&self) -> Result<Vec<QueueCount>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT q.owner_id, count(*), coalesce(s.paused, 0), c.title FROM prompt_queue q \
+             JOIN conversations c ON c.id = q.owner_id \
+             LEFT JOIN queue_state s USING (owner_kind, owner_id) \
+             WHERE q.owner_kind = 'chat' AND q.status = 'queued' GROUP BY q.owner_id \
+             ORDER BY c.updated_at DESC",
+        )?;
+        let counts = stmt.query_map([], |r| {
+            Ok(QueueCount {
+                conversation_id: r.get(0)?,
+                waiting: r.get(1)?,
+                paused: r.get(2)?,
+                title: r.get(3)?,
+            })
+        })?;
+        Ok(counts.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Keeps the message with the terms of this moment. `caution` is core's own, never the screen's.

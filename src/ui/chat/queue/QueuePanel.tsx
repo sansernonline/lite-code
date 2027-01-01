@@ -33,6 +33,8 @@ export interface QueueActions {
 
 type Props = QueueActions & {
   queue: Queue | undefined;
+  /** What the waiting items are estimated to cost. */
+  cost?: { text: string; words: string } | null;
   /** A turn of this chat is running. */
   isAnswering: boolean;
   /** The next item is on its way. */
@@ -46,7 +48,7 @@ const WAITING = {
   words: "รอบนี้รอคุณเลือกถ้อยคำ — คิวไม่หยุด แต่รอจนรอบนี้จบแล้วจึงส่งรายการถัดไป",
 };
 
-export function QueuePanel({ queue, isAnswering, isGoing, waitingFor, ...actions }: Props) {
+export function QueuePanel({ queue, cost, isAnswering, isGoing, waitingFor, ...actions }: Props) {
   const [editing, setEditing] = useState<{ itemId: string; text: string }>();
   const [said, setSaid] = useState("");
   /** Why the last change was refused, where it is seen. */
@@ -151,9 +153,16 @@ export function QueuePanel({ queue, isAnswering, isGoing, waitingFor, ...actions
         <span className="r12q-ti">
           <ChatIcon name="queue" />
           <b>
-            คิว {items.length}/{MAX_QUEUED}
+            คิว {waiting.length}/{MAX_QUEUED}
+            {items.length > waiting.length && ` · กำลังส่ง ${items.length - waiting.length}`}
           </b>
         </span>
+        {cost && (
+          <span className="r12q-cost" title={cost.words}>
+            {cost.text}
+            <span className="vh"> — {cost.words}</span>
+          </span>
+        )}
         <span className="spacer" />
         {waiting.length > 0 && !isHeld && (
           <button

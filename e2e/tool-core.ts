@@ -1,8 +1,9 @@
 /** The unit tests' fake core (src/core/chat/fake-core.ts), running in the page, for the tool screens. */
-import { expect, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import type { FakeRound, fakeCore } from "../src/core/chat/fake-core";
 import type { GrantView, PendingRequest, Rule } from "../src/core/tools/commands";
+import { openHome } from "./open-home";
 
 export interface ToolSetup {
   /** The model's rounds, in order; afterwards it answers in words. */
@@ -29,6 +30,10 @@ export interface ToolSetup {
   hasTraces?: boolean;
   /** Requests already waiting when the app opens. */
   pending?: Partial<PendingRequest>[];
+  /** The connection is a paid server with these prices, not Ollama on this computer. */
+  prices?: { model: string; inMicros: number; outMicros: number }[];
+  /** A chat as a restart leaves it: not opened, its queue held. */
+  held?: { title: string; texts: string[] };
 }
 
 export type Fake = ReturnType<typeof fakeCore> & { emit: (event: string, payload: unknown) => void };
@@ -88,7 +93,7 @@ function install(setup: ToolSetup & { grantShape: object }) {
     };
   };
 
-  const ready = import(/* @vite-ignore */ "/src/core/chat/fake-core.ts" as string).then((module) => {
+  const ready = import(/* @vite-ignore */ "/src/core/chat/fake-core.ts" as string).then(async (module) => {
     const fake = module.fakeCore();
     fake.connections.push({
       id: "conn-1",
@@ -100,7 +105,22 @@ function install(setup: ToolSetup & { grantShape: object }) {
       status: "ready",
       hasSecret: false,
       secretHint: null,
+      ...(setup.prices && {
+        name: "คลาวด์",
+        baseUrl: "https://llm.example.com/v1",
+        presetId: null,
+        dataRoute: "direct",
+        modelPrices: setup.prices,
+      }),
     });
+    if (setup.held) {
+      const { title, texts } = setup.held;
+      await fake.core.invoke("conversation_create", { title });
+      const conversationId = fake.conversations[0].id;
+      const item = { conversationId, modelChoiceId: "conn-1\nllama3", modelLabel: "llama3", mode: "chat" };
+      for (const text of texts) await fake.core.invoke("queue_add", { item: { ...item, text } });
+      await fake.core.invoke("queue_pause", { conversationId, reason: "app_restarted" });
+    }
     fake.provider.script = setup.script ?? [];
     if (setup.models) fake.provider.models = setup.models;
     if (setup.windows) fake.provider.windows = setup.windows;
@@ -157,6 +177,7 @@ function install(setup: ToolSetup & { grantShape: object }) {
         .filter(([name]: [string]) => name === "turn_trace_save")
         .map(([, { turnId, trace }]: [string, any]) => ({ ...trace, turnId, requests: [] }))
         .reverse();
+    if (command === "queue_counts" && (window as any).isCountsBroken) throw "db_failed";
     const answer = await fake.core.invoke(command, args);
     if (command === "pending_decide" && args.decision === "approve") window.__ran.push(args.pendingId);
     // Only the side panel adds up the schema tokens of the list.
@@ -231,8 +252,7 @@ const CHANGES = [
 
 export async function toolCore(page: Page, setup: ToolSetup = {}) {
   await page.addInitScript(install, { setupChanges: CHANGES, ...setup, grantShape: GRANT });
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: /วันนี้อยากให้ช่วยอะไร/ })).toBeVisible({ timeout: 20_000 }); // a busy machine is slow to start
+  await openHome(page);
 }
 
 /** What the screens asked core to do, by command. */

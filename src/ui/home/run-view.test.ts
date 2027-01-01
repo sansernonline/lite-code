@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Round } from "../chat/live/chat-store";
-import { jobsOf } from "./run-view";
+import { jobsOf, queuedOnly } from "./run-view";
 
 const round = (patch: Partial<Round> = {}): Round => ({
   state: "done",
@@ -101,5 +101,30 @@ describe("FR-EASE-05_TC-EASE-006_a_sentence_says_whose_turn_it_is", () => {
 
   it("leaves out a chat that is not there", () => {
     expect(jobs({}, [["gone", "ขอเขียนไฟล์"]])).toEqual([]);
+  });
+});
+
+describe("FR-QUEUE-07 a chat whose only business is its queue", () => {
+  const counts = {
+    live: { waiting: 2, paused: false },
+    seen: { waiting: 1, paused: true },
+    gone: { waiting: 1, paused: true },
+  };
+
+  it("TC-QUEUE-019 is listed beside the jobs, never twice and never a deleted one", () => {
+    const listed = queuedOnly(chats, jobs({ live: round({ state: "running" }) }), counts);
+
+    expect(listed).toEqual([{ chatId: "seen", title: "seen", count: { waiting: 1, paused: true } }]);
+  });
+
+  it("TC-QUEUE-019 keeps a chat older than the list under the title core gave", () => {
+    const old = { waiting: 1, paused: true, title: "แชตเก่า" };
+
+    const listed = queuedOnly(chats, [], { old, seen: { ...old, title: "ชื่อก่อนเปลี่ยน" } });
+
+    expect(listed.map((q) => [q.chatId, q.title])).toEqual([
+      ["old", "แชตเก่า"],
+      ["seen", "seen"],
+    ]);
   });
 });

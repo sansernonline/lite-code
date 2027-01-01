@@ -54,7 +54,7 @@ function setup(wrap: (fake: ReturnType<typeof fakeCore>) => void = () => {}) {
   const quiet = () => new Promise((done) => setTimeout(done, 20));
   const forget = () => void (choices = choices.filter((c) => c.route.model !== "qwen"));
   const stop = () => chats.stop(CHAT, Date.now() + LATER);
-  return { fake, chats, begin, add, requests, asked, queue, texts, held, sent, quiet, forget, stop };
+  return { fake, chats, terms, begin, add, requests, asked, queue, texts, held, sent, quiet, forget, stop };
 }
 
 describe("FR-QUEUE-01 a message typed while a turn runs", () => {
@@ -502,5 +502,103 @@ describe("FR-QUEUE review round 1", () => {
     q.fake.brain.proposal = null;
     await q.chats.chooseWords(CHAT, "accept");
     await q.sent("ข้อ A", "ข้อ B ให้ละเอียด", "ข้อ C");
+  });
+});
+
+describe("FR-QUEUE-07 the number queued in each chat", () => {
+  const counts = (q: ReturnType<typeof setup>) => q.chats.queue.store.get().counts;
+
+  it("TC-QUEUE-019 follows an add, a removal and a send, and is gone at 0", async () => {
+    const q = setup();
+    await q.begin();
+    await q.add("ข้อ B");
+    await q.add("ข้อ C");
+    const two = counts(q)[CHAT];
+
+    await q.chats.queue.remove(CHAT, q.queue().items[1].itemId);
+    const one = counts(q)[CHAT];
+    q.fake.release();
+    await q.sent("ข้อ A", "ข้อ B");
+
+    expect(two).toEqual({ waiting: 2, paused: false });
+    expect(one).toEqual({ waiting: 1, paused: false });
+    await vi.waitFor(() => expect(counts(q)).toEqual({}));
+  });
+
+  it("TC-QUEUE-019 knows the held queue of a chat not opened, without its words", async () => {
+    const q = setup();
+    await q.begin();
+    await q.add("ข้อ B");
+    await q.chats.queue.pause(CHAT, "user");
+    const fresh = createQueueStore(q.fake.core.invoke, {} as never);
+
+    await fresh.loadCounts();
+
+    expect(fresh.store.get().counts).toEqual({ [CHAT]: { title: "ข้อ A", waiting: 1, paused: true } });
+    expect(fresh.store.get().byChat).toEqual({});
+  });
+});
+
+describe("FR-QUEUE-07 the counts stay true", () => {
+  const OTHER = "chat-2";
+  /** A message waiting in a chat that is not open. */
+  const queueElsewhere = (q: ReturnType<typeof setup>) =>
+    q.fake.core.invoke("queue_add", { item: { ...q.terms("ข้อ Z"), conversationId: OTHER } });
+
+  it("TC-QUEUE-019 the emergency stop reads them again", async () => {
+    const q = setup();
+    await queueElsewhere(q);
+    await q.chats.queue.loadCounts();
+
+    q.chats.stopEverything();
+
+    await vi.waitFor(() => expect(q.chats.queue.store.get().counts[OTHER]?.paused).toBe(true));
+  });
+
+  it("TC-QUEUE-019 the reload after an import reads them again", async () => {
+    const q = setup();
+    await queueElsewhere(q);
+
+    await q.chats.reload();
+
+    expect(q.chats.queue.store.get().counts[OTHER]?.waiting).toBe(1);
+  });
+
+  it("TC-QUEUE-019 a failed read is kept as failed until one works", async () => {
+    const q = setup();
+    let isBroken = true;
+    const invoke = async (command: string, args?: Record<string, unknown>) => {
+      if (isBroken) throw "db_failed";
+      return q.fake.core.invoke(command, args!);
+    };
+    const queue = createQueueStore(invoke, { onError: () => {} } as never);
+
+    await queue.loadCounts();
+    const failed = queue.store.get().countsLoad;
+    isBroken = false;
+    await queue.loadCounts();
+
+    expect([failed, queue.store.get().countsLoad]).toEqual(["failed", "ready"]);
+  });
+
+  it("TC-QUEUE-019 a slow read does not overwrite a number written while it was on its way", async () => {
+    const q = setup();
+    await queueElsewhere(q);
+    let arrive = () => {};
+    const invoke = async (command: string, args?: Record<string, unknown>) => {
+      const answer = await q.fake.core.invoke(command, args!);
+      if (command === "queue_counts") await new Promise<void>((done) => (arrive = done));
+      return answer;
+    };
+    const queue = createQueueStore(invoke, { onError: () => {} } as never);
+
+    const slow = queue.loadCounts();
+    await queueElsewhere(q);
+    await queue.load(OTHER);
+    await vi.waitFor(() => expect(queue.store.get().counts[OTHER].waiting).toBe(2));
+    arrive();
+    await slow;
+
+    expect(queue.store.get().counts[OTHER].waiting).toBe(2);
   });
 });

@@ -1,7 +1,7 @@
 //! API-SPEC 4.2.14 `queue_*`, for a chat's queue. The web view runs the turns; core holds the rules.
 use crate::policy::command::PolicyState;
 use crate::policy::CautionLevel;
-use crate::store::{NewQueued, Queue, QueueSent, Result, Store};
+use crate::store::{NewQueued, Queue, QueueCount, QueueSent, Result, Store};
 use std::sync::Mutex;
 use tauri::State;
 
@@ -25,6 +25,11 @@ fn caution(policy: &State<PolicyState>) -> CautionLevel {
 #[tauri::command(async)]
 pub fn queue_list(conversation_id: String, store: Database) -> std::result::Result<Queue, String> {
     with(store, |s| s.queue(&conversation_id))
+}
+
+#[tauri::command(async)]
+pub fn queue_counts(store: Database) -> std::result::Result<Vec<QueueCount>, String> {
+    with(store, |s| s.queue_counts())
 }
 
 #[tauri::command(async)]

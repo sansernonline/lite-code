@@ -173,6 +173,7 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   memory_write: ["turnId"],
   emergency_stop: [],
   queue_list: ["conversationId"],
+  queue_counts: [],
   queue_add: ["item"],
   queue_update: ["itemId", "text", "expectedRevision"],
   queue_reorder: ["conversationId", "itemIds"],
@@ -396,6 +397,7 @@ export function fakeCore() {
   const memoriesOf = (chat: string | null) =>
     memory.items.filter((m) => m.tier !== "session" || m.conversationId === chat);
   const queued = fakeQueue({
+    titleOf: (chat) => conversations.find((c) => c.id === chat)?.title,
     turnsOf: (chat) => Object.values(turns).filter((t) => t.conversationId === chat),
     statusOf: (turnId) => turns[turnId]?.status,
     begin: ({ conversationId, contentJson, mode }) => {

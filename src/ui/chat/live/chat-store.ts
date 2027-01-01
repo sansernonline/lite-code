@@ -1357,7 +1357,7 @@ export function createChats(
     unbegun.clear();
     store.set({ threads: {}, rounds: {}, attachments: {} });
     queue.clear();
-    await loadList();
+    await Promise.all([loadList(), queue.loadCounts()]);
     const ids = new Set(store.get().list.items.map((c) => c.id));
     store.set((s) => ({ unsaved: s.unsaved.filter((u) => ids.has(u.chatId)) }));
     return ids;

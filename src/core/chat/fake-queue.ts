@@ -4,6 +4,7 @@ import type { NewQueued, PauseReason, QueueItem } from "./queue";
 type Args = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 type Kept = Omit<QueueItem, "status"> & { status: string; turnId?: string };
 type Turns = {
+  titleOf: (chat: string) => string | undefined;
   turnsOf: (chat: string) => { status: string }[];
   statusOf: (turnId: string) => string | undefined;
   begin: (turn: { conversationId: string; contentJson: string; mode: string }) => { turnId: string; messageId: string };
@@ -46,6 +47,13 @@ export function fakeQueue(core: Turns) {
       const { reason } = of(conversationId);
       return structuredClone({ items: waiting(conversationId), paused: !!reason, pauseReason: reason });
     },
+    queue_counts: () =>
+      Object.keys(queues).flatMap((conversationId) => {
+        settle(conversationId);
+        const count = waiting(conversationId).filter((i) => i.status === "queued").length;
+        const paused = !!of(conversationId).reason;
+        return count ? [{ conversationId, title: core.titleOf(conversationId), waiting: count, paused }] : [];
+      }),
     queue_add: ({ item }) => {
       const { conversationId: chat, text, ...terms } = item as NewQueued & { conversationId: string };
       const words = textOf(text);

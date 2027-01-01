@@ -37,6 +37,14 @@ export interface Queue {
   pauseReason: PauseReason | null;
 }
 
+/** One chat's queue as other pages show it. */
+export interface QueueCount {
+  waiting: number;
+  paused: boolean;
+  /** As core read it, for a chat the list no longer holds. */
+  title?: string;
+}
+
 export type NewQueued = Pick<
   QueueItem,
   "text" | "modelChoiceId" | "modelLabel" | "isLocal" | "isRaw" | "mode" | "permission"
@@ -45,6 +53,7 @@ export type NewQueued = Pick<
 export function tauriQueue(invoke: Invoke) {
   return {
     list: (conversationId: string) => invoke("queue_list", { conversationId }) as Promise<Queue | null>,
+    counts: () => invoke("queue_counts", {}) as Promise<(QueueCount & { conversationId: string })[] | null>,
     add: async (conversationId: string, item: NewQueued) =>
       void (await invoke("queue_add", { item: { ...item, conversationId } })),
     update: async (itemId: string, text: string, expectedRevision: number) =>

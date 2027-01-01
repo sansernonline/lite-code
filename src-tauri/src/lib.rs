@@ -139,6 +139,7 @@ pub fn run() {
             chat::plan_comment_add,
             chat::plan_comment_delete,
             prompt_queue::queue_list,
+            prompt_queue::queue_counts,
             prompt_queue::queue_add,
             prompt_queue::queue_update,
             prompt_queue::queue_reorder,
