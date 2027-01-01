@@ -441,6 +441,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
           // No tool is offered here; the tool screens have their own core (tool-core.ts).
           case "tool_list":
             return null;
+          // No queue is kept here either: its tests use the tool screens' core.
+          case "queue_list":
+            return null;
           // No plan is made here; the plan screens use the tool screens' core.
           case "plan_get":
             return [];

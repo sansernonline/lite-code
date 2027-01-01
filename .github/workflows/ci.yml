@@ -78,4 +78,11 @@ jobs:
       - name: What the page showed when a browser test failed
         if: failure()
         shell: bash
-        run: cat test-results/*/error-context.md 2>/dev/null | head -n 400 || true
+        run: |
+          cat test-results/*/error-context.md 2>/dev/null | head -n 400 || true
+          # A status of -1, or a file that is not listed, never came.
+          for trace in test-results/*/trace.zip; do
+            echo "== $trace"
+            unzip -p "$trace" '*.network' | node scripts/qa/trace-requests.mjs || true
+            unzip -p "$trace" '*.trace' | grep -E '"type":"console"|pageError' | cut -c1-400 | head -n 40 || true
+          done
