@@ -38,6 +38,8 @@ export type ShellData = {
   stopAll?: () => void;
   /** Of every chat with messages waiting. */
   queueCounts?: Readonly<Record<string, QueueCount>>;
+  /** Of chats with a queue, which may be older than the list. */
+  queueTitles?: Readonly<Record<string, string>>;
 };
 
 const PREVIEW: ShellData = {
@@ -56,7 +58,7 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
   const connectionState = useStore(connections.store);
   const { connectionId } = useStore(activeModel);
   const { pending } = useStore(chats.tools.store);
-  const { counts } = useStore(chats.queue.store);
+  const { counts, titles } = useStore(chats.queue.store);
 
   useEffect(() => {
     void chats.loadList();
@@ -86,6 +88,7 @@ function useLiveShell(onImported: (chatIds: Set<string>) => void): ShellData {
     viewChat: chats.view,
     stopAll: chats.stopEverything,
     queueCounts: counts,
+    queueTitles: titles,
   };
 }
 

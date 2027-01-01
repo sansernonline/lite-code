@@ -539,6 +539,36 @@ describe("FR-QUEUE-07 the number queued in each chat", () => {
   });
 });
 
+describe("FR-QUEUE-07 what a chat older than the list is called", () => {
+  it("TC-QUEUE-019 keeps the order core gave when one of them is read again", async () => {
+    const held = ["old-1", "old-2"].map((conversationId) => ({ conversationId, title: conversationId, waiting: 1 }));
+    const invoke = async (command: string) =>
+      command === "queue_counts"
+        ? held.map((h) => ({ ...h, paused: true }))
+        : { items: [{ status: "queued" }], paused: true, pauseReason: "user" };
+    const queue = createQueueStore(invoke, {} as never);
+    await queue.loadCounts();
+
+    await queue.load("old-1");
+
+    expect(Object.keys(queue.store.get().counts)).toEqual(["old-1", "old-2"]);
+  });
+
+  it("TC-QUEUE-019 knows its title after the last item has gone", async () => {
+    const invoke = async (command: string) =>
+      command === "queue_counts"
+        ? [{ conversationId: "old", title: "แชตเก่า", waiting: 1, paused: true }]
+        : { items: [], paused: false, pauseReason: null };
+    const queue = createQueueStore(invoke, {} as never);
+    await queue.loadCounts();
+
+    await queue.load("old");
+
+    expect(queue.store.get().counts).toEqual({});
+    expect(queue.store.get().titles).toEqual({ old: "แชตเก่า" });
+  });
+});
+
 describe("FR-QUEUE-07 the counts stay true", () => {
   const OTHER = "chat-2";
   /** A message waiting in a chat that is not open. */

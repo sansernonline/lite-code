@@ -44,14 +44,16 @@ export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
   /**
    * `going`: the next item is on its way, so no hold is to be shown. `counts`: of every chat with
    * waiting items, opened or not; the chat header and the jobs page both read it. `countsLoad`:
-   * until it is `ready`, a chat missing from `counts` may still have a queue.
+   * until it is `ready`, a chat missing from `counts` may still have a queue. `titles`: as core read
+   * them, kept once the queue is empty, for the chats older than the list.
    */
   const store = createStore<{
     byChat: Record<string, Queue | undefined>;
     going: Record<string, boolean>;
     counts: Record<string, QueueCount>;
     countsLoad: "loading" | "ready" | "failed";
-  }>({ byChat: {}, going: {}, counts: {}, countsLoad: "loading" });
+    titles: Record<string, string>;
+  }>({ byChat: {}, going: {}, counts: {}, countsLoad: "loading", titles: {} });
   /** Chats whose next item is being looked at, with the model the user agreed may sum up: two looks must not both send it. */
   const looking = new Map<string, ChatRoute | undefined>();
   const adding = new Set<string>();
@@ -61,8 +63,10 @@ export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
   function keep(chatId: string, queue: Queue) {
     const waiting = queue.items.filter((i) => i.status === "queued").length;
     store.set((s) => {
-      const { [chatId]: _, ...counts } = s.counts;
-      if (waiting) counts[chatId] = { ...s.counts[chatId], waiting, paused: queue.paused };
+      // Written in place: a key taken out and put back would move the chat to the end.
+      const counts = { ...s.counts };
+      if (waiting) counts[chatId] = { ...counts[chatId], waiting, paused: queue.paused };
+      else delete counts[chatId];
       return { byChat: { ...s.byChat, [chatId]: queue }, counts };
     });
   }
@@ -81,7 +85,8 @@ export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
           if (s.counts[chatId]) counts[chatId] = { ...counts[chatId], ...s.counts[chatId] };
           else delete counts[chatId];
         }
-        return { counts, countsLoad: "ready" };
+        const named = found.flatMap((c) => (c.title ? [[c.conversationId, c.title]] : []));
+        return { counts, countsLoad: "ready", titles: { ...s.titles, ...Object.fromEntries(named) } };
       });
     } catch (error) {
       deps.onError(error);
@@ -226,7 +231,7 @@ export function createQueueStore(invoke: Invoke, deps: QueueDeps) {
     },
     /** Core holds every queue on an emergency stop; an import replaces them. */
     reloadAll: () => Promise.all([loadCounts(), ...Object.keys(store.get().byChat).map(load)]),
-    clear: () => store.set({ byChat: {}, going: {}, counts: {}, countsLoad: "loading" }),
+    clear: () => store.set({ byChat: {}, going: {}, counts: {}, countsLoad: "loading", titles: {} }),
   };
 }
 export type QueueStore = ReturnType<typeof createQueueStore>;

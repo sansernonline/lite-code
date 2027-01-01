@@ -82,7 +82,10 @@ export function jobsOf(
   return byUrgency(jobs);
 }
 
-/** The chats with messages waiting and no job card of their own: after a restart, that is every one. */
+/**
+ * The chats with messages waiting and no job card of their own: after a restart, that is every one.
+ * In the order of the list, then those older than it.
+ */
 export function queuedOnly(
   chats: readonly { id: string; title: string }[],
   jobs: readonly Job[],
@@ -90,7 +93,10 @@ export function queuedOnly(
 ) {
   const shown = new Set(jobs.map((job) => job.chatId));
   const titles = new Map(chats.map(({ id, title }) => [id, title]));
-  return Object.entries(counts).flatMap(([chatId, count]) => {
+  const listed = chats.flatMap(({ id }) => (counts[id] ? [id] : []));
+  const older = Object.keys(counts).filter((id) => !titles.has(id));
+  return [...listed, ...older].flatMap((chatId) => {
+    const count = counts[chatId];
     const title = titles.get(chatId) ?? count.title;
     return title === undefined || shown.has(chatId) ? [] : [{ chatId, title, count }];
   });

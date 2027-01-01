@@ -155,6 +155,7 @@ export function QueuePanel({ queue, cost, isAnswering, isGoing, waitingFor, ...a
           <b>
             คิว {waiting.length}/{MAX_QUEUED}
             {items.length > waiting.length && ` · กำลังส่ง ${items.length - waiting.length}`}
+            {items.length >= MAX_QUEUED && " · เต็ม"}
           </b>
         </span>
         {cost && (

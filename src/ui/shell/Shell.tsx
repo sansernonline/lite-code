@@ -117,7 +117,7 @@ export function Shell({ themeController }: { themeController: ThemeController })
       : undefined;
   const isOverviewShown = view === "home" && overview !== "closed";
   const allChats = [...data.projects.flatMap((p) => p.chats), ...data.others];
-  const title = allChats.find((c) => c.id === chatId)?.title ?? OPEN_CHAT_TITLE;
+  const title = allChats.find((c) => c.id === chatId)?.title ?? data.queueTitles?.[chatId ?? ""] ?? OPEN_CHAT_TITLE;
 
   return (
     <div

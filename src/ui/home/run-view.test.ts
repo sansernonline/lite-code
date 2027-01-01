@@ -123,8 +123,18 @@ describe("FR-QUEUE-07 a chat whose only business is its queue", () => {
     const listed = queuedOnly(chats, [], { old, seen: { ...old, title: "ชื่อก่อนเปลี่ยน" } });
 
     expect(listed.map((q) => [q.chatId, q.title])).toEqual([
-      ["old", "แชตเก่า"],
       ["seen", "seen"],
+      ["old", "แชตเก่า"],
     ]);
+  });
+
+  it("TC-QUEUE-019 lists in the order of the chats, whichever was counted last", () => {
+    const one = { waiting: 1, paused: true };
+
+    const first = queuedOnly(chats, [], { live: one, done: one });
+    const second = queuedOnly(chats, [], { done: one, live: one });
+
+    expect(first.map((q) => q.chatId)).toEqual(["done", "live"]);
+    expect(second).toEqual(first);
   });
 });

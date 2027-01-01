@@ -33,7 +33,7 @@ export interface ToolSetup {
   /** The connection is a paid server with these prices, not Ollama on this computer. */
   prices?: { model: string; inMicros: number; outMicros: number }[];
   /** A chat as a restart leaves it: not opened, its queue held. */
-  held?: { title: string; texts: string[] };
+  held?: { title: string; texts: string[]; /** Older than the chats core lists. */ isUnlisted?: boolean };
 }
 
 export type Fake = ReturnType<typeof fakeCore> & { emit: (event: string, payload: unknown) => void };
@@ -179,6 +179,8 @@ function install(setup: ToolSetup & { grantShape: object }) {
         .reverse();
     if (command === "queue_counts" && (window as any).isCountsBroken) throw "db_failed";
     const answer = await fake.core.invoke(command, args);
+    if (command === "conversation_list" && setup.held?.isUnlisted)
+      return answer.filter((c: { title: string }) => c.title !== setup.held!.title);
     if (command === "pending_decide" && args.decision === "approve") window.__ran.push(args.pendingId);
     // Only the side panel adds up the schema tokens of the list.
     if (command === "tool_list" && (window as any).isToolListBroken) {

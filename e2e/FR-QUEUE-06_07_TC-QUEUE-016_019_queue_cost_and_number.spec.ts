@@ -124,3 +124,28 @@ test("FR-QUEUE-07_TC-QUEUE-019_a_job_still_shows_when_the_counts_are_not_read", 
 
   await expect(page.getByRole("alert")).toBeHidden();
 });
+
+test("FR-QUEUE-07_TC-QUEUE-019_a_chat_older_than_the_list_keeps_its_title", async ({ page }) => {
+  await toolCore(page, { held: { title: "งานเก่ามาก", texts: ["ข้อ B"], isUnlisted: true } });
+  await goTo(page, "งานที่กำลังทำ");
+  await page.getByRole("button", { name: "เปิดแชต งานเก่ามาก", exact: true }).click();
+  await expect(page.locator(".hhead .r12-hq b")).toHaveText("งานเก่ามาก");
+
+  await queue(page).getByRole("button", { name: "ลบรายการที่ 1 ออกจากคิว" }).click();
+
+  await expect(headerCount(page)).toBeHidden();
+  await expect(page.locator(".hhead .r12-hq b")).toHaveText("งานเก่ามาก");
+});
+
+test("FR-QUEUE-06_TC-QUEUE-018_a_full_queue_says_so_while_one_is_being_sent", async ({ page }) => {
+  const title = page.getByRole("region", { name: "คิวข้อความของแชตนี้" }).locator(".r12q-ti b");
+  await queuedBehindA(
+    page,
+    Array.from({ length: 20 }, (_, n) => `ข้อ ${n + 1}`),
+  );
+  await expect(title).toHaveText("คิว 20/20 · เต็ม");
+
+  await page.evaluate(() => window.__fake.release());
+
+  await expect(title).toHaveText("คิว 19/20 · กำลังส่ง 1 · เต็ม");
+});
