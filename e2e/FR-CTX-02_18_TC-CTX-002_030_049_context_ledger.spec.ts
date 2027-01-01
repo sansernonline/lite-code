@@ -103,5 +103,5 @@ for (const width of [1440, 1024])
 
     const table = panel.locator(".tbl-scroll").first();
     expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    await page.screenshot({ path: `../_to_delete/2026-12-31-row20a/ledger-${width}.png` });
+    await page.screenshot({ path: `../.workspace/e2e-shots/row20a/ledger-${width}.png` });
   });

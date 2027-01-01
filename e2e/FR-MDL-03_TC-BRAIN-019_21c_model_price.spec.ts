@@ -3,7 +3,7 @@ import realModels from "../src/core/providers/connections/fixtures/openrouter-mo
 import { addOllama, calls, fakeCore, input, rail, send, thread } from "./fake-app";
 
 const CLOUD = "gpt-oss:120b-cloud";
-const SHOTS = "../_to_delete/2026-12-31-row21";
+const SHOTS = "../.workspace/e2e-shots/row21";
 // About 2,000 tokens.
 const LONG = "a".repeat(8000);
 const drawer = (page: Page) => page.getByRole("dialog", { name: /^ราคาโมเดลของ/ });

@@ -16,7 +16,7 @@ cd lite-code
 python scripts/docs/docx_edit.py ids ../docs/Lite-Code-SRS.docx
 python scripts/docs/docx_edit.py replace ../docs/Lite-Code-SRS.docx "คำเดิม" "คำใหม่"          # ลองก่อน
 python scripts/docs/docx_edit.py replace ../docs/Lite-Code-SRS.docx "คำเดิม" "คำใหม่" --write  # บันทึก
-powershell -File scripts/docs/export_pdf.ps1 -OutDir ../_to_delete/<YYYY-MM-DD>-docs-check
+powershell -File scripts/docs/export_pdf.ps1 -OutDir ../.workspace/<YYYY-MM-DD>-docs-check
 ```
 
-ก่อนแก้ไฟล์ที่ส่งออกไปแล้ว ให้สำรองไว้ใน `_to_delete/` ก่อน และนับรหัสด้วย `ids` ทั้งก่อนและหลังแก้ ตัวเลขต้องเท่ากัน
+ก่อนแก้ไฟล์ที่ส่งออกไปแล้ว ให้สำรองไว้ใน `.workspace/` ก่อน และนับรหัสด้วย `ids` ทั้งก่อนและหลังแก้ ตัวเลขต้องเท่ากัน

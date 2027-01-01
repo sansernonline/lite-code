@@ -57,7 +57,7 @@ for (const width of [1440, 1024])
     await expect(cut(page).first()).toContainText("tell me of holidays");
     await expect(cut(page).first()).toContainText("ไม่มีเนื้อหาตรงกับคำถาม");
     await cut(page).first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `../_to_delete/2026-12-31-row20d/cut-${width}.png` });
+    await page.screenshot({ path: `../.workspace/e2e-shots/row20d/cut-${width}.png` });
     const small = await lastBody(page);
     expect(small).not.toContain("holidays holidays");
 
@@ -68,7 +68,7 @@ for (const width of [1440, 1024])
     await pull(page, "invoices").click();
     await expect(cut(page).filter({ hasText: "ดึงกลับแล้ว" })).toHaveCount(2);
     await cut(page).first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `../_to_delete/2026-12-31-row20d/restored-${width}.png` });
+    await page.screenshot({ path: `../.workspace/e2e-shots/row20d/restored-${width}.png` });
     expect(await panel(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 
     await ask(page, "go on", "second answer");
@@ -119,6 +119,6 @@ test("FR-CTX-18_the_closest_turn_that_had_no_room_is_named_in_the_chat_at_1024",
   const note = thread(page).getByText(/^ไม่ได้ส่ง “ช่วยอ่านเอกสารนี้ครับ .*…” .*“ดึงกลับ”/);
   await expect(note).toBeVisible();
   await note.scrollIntoViewIfNeeded();
-  await page.screenshot({ path: "../_to_delete/2026-12-31-row20d/closest-1024.png" });
+  await page.screenshot({ path: "../.workspace/e2e-shots/row20d/closest-1024.png" });
   expect(await thread(page).evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
 });

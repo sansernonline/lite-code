@@ -3,7 +3,7 @@ import { addOllama, fakeCore, rail } from "./fake-app";
 
 const BRAIN = "ผลประเมินเปิด/ปิด Mini Brain";
 const CONTEXT = "ผลประเมินการคัดบริบท";
-const SHOTS = "../_to_delete/2026-12-31-row21";
+const SHOTS = "../.workspace/e2e-shots/row21";
 // Holds some of the facts of each set, so the two ways do not score alike.
 const REPLIES = ["8443 LD-7291 42 45 404 350 640 teal", "8443 5544 PostgreSQL 750 1020 205 LD-7291 350 7291"];
 

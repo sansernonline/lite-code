@@ -13,7 +13,7 @@ npm run verify          # from lite-code/ ; first run compiles Rust (minutes), l
 
 - Exit 0 = every check PASS. Exit 1 = any FAIL, app not ready in 240 s (`VERIFY_READY_MS`), no `h1` in 30 s (`VERIFY_H1_MS`, measured 5-13 s), or zero checks ran.
 - Output lines: `PASS|FAIL <check> | expected=... actual=...`.
-- Evidence goes to `../_to_delete/verify-runs/<timestamp>/`: `app-1440x900.png`, `app-1024x768.png`, matching `mockup-*.png` (same size and pixel ratio, taken from `../mockup/Lite-Code-Mockup.html`), `tauri-dev.log`. Open the PNGs with the Read tool and compare app vs mockup yourself.
+- Evidence goes to `../.workspace/verify-runs/<timestamp>/`: `app-1440x900.png`, `app-1024x768.png`, matching `mockup-*.png` (same size and pixel ratio, taken from `../mockup/Lite-Code-Mockup.html`), `tauri-dev.log`. Open the PNGs with the Read tool and compare app vs mockup yourself.
 - Feature map = the `check(...)` calls in `test/e2e/verify.mjs` (single source; add one line per feature there, do not describe steps in prose). Today: heading, native shell present, graphite tokens, two window sizes.
 
 ## How it connects
@@ -26,7 +26,7 @@ Runs `npm run dev` (tauri dev) with env `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=-
 - If the dev child dies before the window is ready, verify fails at once with `app exited early` plus the last 15 log lines (full log: `tauri-dev.log` in the run dir).
 - Test data: the app opens its encrypted database at start, so verify runs it as `com.litecode.app.verify` (`tauri dev --config`), with its own `%LOCALAPPDATA%\com.litecode.app.verify\` folder, removed after the run. Windows Credential Manager is shared with the real app (service `lite-code`): the database key is reused, and a check that adds a connection must remove it. Never the user's real data, real provider API keys or paid calls.
 - Check no orphans after a run: `tasklist | grep -i "lite-code\|cargo"` must be empty. A foreign `lite-code.exe` (not started by this run) is left alone.
-- Never commit anything under `_to_delete/`.
+- Never commit anything under `.workspace/`.
 
 ## Other OS (ยังไม่ได้ทดสอบ)
 

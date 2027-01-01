@@ -241,7 +241,7 @@ test("FR-QUEUE-04_resume_asks_about_the_summary_and_the_item_is_sent", async ({ 
   await expect(queue(page)).toBeHidden();
 });
 
-const SHOTS = "../_to_delete/2027-01-01-row65";
+const SHOTS = "../.workspace/e2e-shots/row65";
 for (const width of [1440, 1024]) {
   test(`FR-QUEUE-03_queue_looks_at_${width}`, async ({ page }) => {
     const shot = (state: string) => page.screenshot({ path: `${SHOTS}/queue-${state}-${width}.png` });

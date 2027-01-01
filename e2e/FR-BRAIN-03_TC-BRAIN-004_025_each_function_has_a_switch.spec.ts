@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { addOllama, calls, fakeCore, input, rail, send, thread, type FakeBrain } from "./fake-app";
 
-const SHOTS = "../_to_delete/2027-01-01-row22";
+const SHOTS = "../.workspace/e2e-shots/row22";
 const FUNCTIONS = [
   "แยกแยะเจตนา",
   "เกลาคำถาม",

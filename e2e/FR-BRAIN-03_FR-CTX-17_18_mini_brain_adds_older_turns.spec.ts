@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { input, send, thread } from "./fake-app";
 import { asked, toolCore } from "./tool-core";
 
-const SHOTS = "../_to_delete/2027-01-01-row22";
+const SHOTS = "../.workspace/e2e-shots/row22";
 const TOPICS = ["database", "holidays", "football", "invoices", "painting", "sculpture", "airplane", "keyboard"];
 /** About 2,900 tokens. */
 const about = (topic: string) => `${topic} `.repeat(Math.ceil(11_600 / (topic.length + 1)));

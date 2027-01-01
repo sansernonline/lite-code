@@ -12,7 +12,7 @@ import { chromium } from "@playwright/test";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const mockup = resolve(root, "..", "mockup", "Lite-Code-Mockup.html");
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-const outDir = resolve(root, "..", "_to_delete", "verify-runs", stamp);
+const outDir = resolve(root, "..", ".workspace", "verify-runs", stamp);
 const READY_MS = Number(process.env.VERIFY_READY_MS ?? 240000); // first cargo build can be slow
 const H1_MS = Number(process.env.VERIFY_H1_MS ?? 30000); // measured 5-13 s
 // The app opens its database at start: under its own identifier it gets its own data folder, never the user's.

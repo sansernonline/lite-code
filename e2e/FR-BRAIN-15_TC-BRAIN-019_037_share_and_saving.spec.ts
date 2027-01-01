@@ -24,7 +24,7 @@ for (const width of [1440, 1024]) {
     await expect(card(page, SAVING)).toHaveText("฿1.39");
     await expect(page.getByRole("main")).toContainText("16 จาก 50 ข้อความที่ได้คำตอบแล้ว");
     await expect(page.getByRole("main")).toContainText("ไม่นับ 3 ข้อความที่ไม่ทราบราคา");
-    await page.screenshot({ path: `../_to_delete/2026-12-31-row21/savings-${width}.png` });
+    await page.screenshot({ path: `../.workspace/e2e-shots/row21/savings-${width}.png` });
   });
 }
 
@@ -39,7 +39,7 @@ test("FR-BRAIN-15_figures_that_cannot_be_read_leave_the_settings_usable", async 
   await expect(page.getByRole("alert")).toContainText("ส่วนหนึ่งของหน้านี้อ่านไม่ได้");
   await main_switch.click();
   await expect(main_switch).toHaveAttribute("aria-checked", "false");
-  await page.screenshot({ path: "../_to_delete/2026-12-31-row21/savings-failed.png" });
+  await page.screenshot({ path: "../.workspace/e2e-shots/row21/savings-failed.png" });
 
   await page.evaluate(() => delete (window as any).__config.fail.brain_stats_get);
   await page.getByRole("button", { name: "ลองอ่านอีกครั้ง" }).click();
@@ -54,5 +54,5 @@ test("FR-BRAIN-15_TC-BRAIN-037_nothing_asked_yet_is_zero", async ({ page }) => {
   await expect(card(page, SAVING)).toHaveText("฿0.00");
   await expect(page.getByRole("main")).not.toContainText("NaN");
   await expect(page.getByRole("alert")).toHaveCount(0);
-  await page.screenshot({ path: "../_to_delete/2026-12-31-row21/savings-empty.png" });
+  await page.screenshot({ path: "../.workspace/e2e-shots/row21/savings-empty.png" });
 });
