@@ -85,11 +85,18 @@ pub fn run_in_background<'s>(
     })
 }
 
-/// Waits until `runner` lists `count` started commands.
+/// Waits until `count` commands have their process; one is listed before its process is made.
 pub fn wait_for_started(runner: &Runner, count: usize) {
     // Only the set-up: a busy build machine once needed over 10 s to start three shells.
     let end = Instant::now() + Duration::from_secs(40);
-    while runner.processes().len() < count {
+    let started = || {
+        runner
+            .processes()
+            .iter()
+            .filter(|p| p.pid.is_some())
+            .count()
+    };
+    while started() < count {
         assert!(Instant::now() < end, "commands did not start");
         std::thread::sleep(Duration::from_millis(10));
     }
