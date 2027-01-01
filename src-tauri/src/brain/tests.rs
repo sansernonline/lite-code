@@ -222,6 +222,19 @@ impl Rig {
         settings::set_settings(&self.store, serde_json::from_value(change).unwrap())
     }
 
+    /// Switches it off, or the chat with `None`, while the model works on its `nth` call.
+    pub(super) fn off_during(&self, server: &Server, nth: usize, off: Option<Value>) {
+        while asked(server, CHAT) < nth {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        match off {
+            Some(off) => _ = self.set(off).unwrap(),
+            None => locked(&self.store)
+                .save_chat_brain_enabled(&self.conversation, Some(false))
+                .unwrap(),
+        }
+    }
+
     pub(super) fn turn(&self, text: &str) -> String {
         let content = json!([{ "type": "text", "text": text }]).to_string();
         let store = self.store.lock().unwrap();
@@ -268,7 +281,7 @@ fn fr_brain_01_a_turn_is_classified_by_the_local_model_and_stored() {
     assert_eq!(made.model.as_deref(), Some(MODEL));
     assert!(made.is_on_device);
     assert_eq!(made.prompt_versions["intent"], "PR-BRAIN-INTENT-001 v2");
-    assert_eq!(made.not_run, ["skill", "context"]);
+    assert_eq!(made.not_run, ["skill"]);
     let stored = view(&rig.store, &made.turn_id).unwrap().unwrap();
     assert_eq!(stored.intent.as_deref(), Some("code_edit"));
     let requests = server.requests();
@@ -402,9 +415,9 @@ fn fr_brain_04_tc_brain_005_tc_brain_032_an_answer_off_the_schema_is_not_used() 
                 "durationMs": stored.duration_ms,
                 "promptVersions": {
                     "intent": "PR-BRAIN-INTENT-001 v2",
-                    "rewrite": null, "route": null, "skill": null, "context": null, "risk": null,
+                    "rewrite": null, "route": null, "skill": null, "risk": null,
                 },
-                "notRun": ["skill", "context"],
+                "notRun": ["skill"],
                 "rewriteReason": null,
                 "rewrittenText": null,
                 "editedText": null,
@@ -415,6 +428,9 @@ fn fr_brain_04_tc_brain_005_tc_brain_032_an_answer_off_the_schema_is_not_used() 
                 "routeMs": null,
                 "routeConfidence": null,
                 "routeMin": null,
+                "contextReason": null,
+                "contextMs": null,
+                "contextCount": null,
             }),
             "{content}"
         );

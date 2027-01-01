@@ -2,7 +2,9 @@
 //! user's own typed words are read, never an answer, a file or a tool's result, so none of those can put
 //! anything into memory. The model points at words; it cannot add any of its own.
 use super::endpoint::Call;
-use super::{ask_model, hold_of, locked, settings, usage_of, Asked, Brain, Reason};
+use super::{
+    ask_model, hold_of, locked, settings, usage_of, Asked, Brain, Caller, Reason, Settings,
+};
 use crate::keychain::SecretStore;
 use crate::memory::{is_sensitive, order_in};
 use crate::store::{BrainDecision, Category, MemorySource, Note, Store};
@@ -181,13 +183,12 @@ fn parse(content: &str, source: &str) -> Result<Vec<Note>, Reason> {
 }
 
 /// What is said while the notes are off is never read, also when they are on before the turn ends. A mark
-/// that cannot be kept does not hold the message back.
-pub(crate) fn skip_while_off(store: &Store, conversation_id: &str, turn_id: &str) {
+/// that cannot be kept does not hold the message back; `false` says so.
+pub(crate) fn skip_while_off(store: &Store, conversation_id: &str, turn_id: &str) -> bool {
     let chat = store.chat_brain_enabled(conversation_id);
-    if let (Ok(config), Ok(chat)) = (settings::load(store), chat) {
-        if !config.is_noting(chat) {
-            let _ = store.skip_notes(turn_id);
-        }
+    match (settings::load(store), chat) {
+        (Ok(config), Ok(chat)) if !config.is_noting(chat) => store.skip_notes(turn_id).is_ok(),
+        _ => true,
     }
 }
 
@@ -247,7 +248,8 @@ pub async fn take_notes(
         let _ = locked(store).add_usage(&usage);
     }
     // The call took the user's own time to unload away.
-    if let Some(hold) = hold_of(&config, &asked, reason) {
+    let caller: Caller = (&source.conversation_id, Settings::is_noting);
+    if let Some(hold) = hold_of(&config, &asked, reason, caller) {
         hold.send(store, secrets, brain).await;
     }
     match reason {

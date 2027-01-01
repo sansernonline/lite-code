@@ -75,6 +75,8 @@ pub struct TurnMemory {
     pub items: Vec<MemoryItem>,
     /// Why what the user told the app to remember was not kept: an error code.
     pub refusal: Option<&'static str>,
+    /// That nothing is to be noted of this turn could not be written down.
+    pub is_mark_lost: bool,
 }
 
 /// Follows an order to remember in the question, then gives all that goes with it to the model.
@@ -82,7 +84,7 @@ pub struct TurnMemory {
 pub(crate) fn for_turn(store: &Store, turn_id: &str, is_typed: bool) -> Result<TurnMemory> {
     let (chat, question) = store.running_question(turn_id)?;
     let mut refusal = None;
-    skip_while_off(store, &chat, turn_id);
+    let is_mark_lost = !skip_while_off(store, &chat, turn_id);
     if !is_typed {
         store.skip_notes(turn_id)?;
     } else if let Some(order) = order_in(&question) {
@@ -103,6 +105,7 @@ pub(crate) fn for_turn(store: &Store, turn_id: &str, is_typed: bool) -> Result<T
     Ok(TurnMemory {
         items: store.use_memories(&chat)?,
         refusal,
+        is_mark_lost,
     })
 }
 

@@ -57,6 +57,7 @@ pub struct Functions {
     pub route: bool,
     pub memory: bool,
     pub risk: bool,
+    pub context: bool,
 }
 
 /// What is left out stays as it is.
@@ -68,20 +69,29 @@ pub struct FunctionsChange {
     route: Option<bool>,
     memory: Option<bool>,
     risk: Option<bool>,
+    context: Option<bool>,
 }
 
 impl Settings {
-    /// Only for a message whose intent was asked for.
-    pub(super) fn is_rewriting(&self) -> bool {
-        self.enabled && self.functions.intent && self.functions.rewrite
+    /// Only for a message whose intent was asked for. `chat` is the chat's own switch, here and below.
+    pub(super) fn is_rewriting(&self, chat: Option<bool>) -> bool {
+        self.is_asking(chat) && self.functions.rewrite
     }
 
     /// Only for a message whose intent is a question.
-    pub(super) fn is_routing(&self) -> bool {
-        self.enabled && self.functions.intent && self.functions.route
+    pub(super) fn is_routing(&self, chat: Option<bool>) -> bool {
+        self.is_asking(chat) && self.functions.route
     }
 
-    /// `chat` is the chat's own switch.
+    /// Only for a message whose intent was asked for: that step finds out whether the model answers here.
+    pub(super) fn is_picking(&self, chat: Option<bool>) -> bool {
+        self.is_asking(chat) && self.functions.context
+    }
+
+    pub(super) fn is_advising(&self, chat: Option<bool>) -> bool {
+        self.enabled && self.functions.risk && chat != Some(false)
+    }
+
     pub(super) fn is_asking(&self, chat: Option<bool>) -> bool {
         self.enabled && self.functions.intent && chat != Some(false)
     }
@@ -125,10 +135,9 @@ pub(super) fn load(store: &Store) -> Result<Settings> {
             .filter(|t| !t.is_empty()))
     };
     let answer_min = store.setting("brain.answerMin")?.and_then(|v| v.as_f64());
-    let is_on = |key: &str| -> Result<bool> {
-        let found = store.setting(key)?.and_then(|v| v.as_bool());
-        Ok(found.unwrap_or(true))
-    };
+    let switch =
+        |key: &str| -> Result<Option<bool>> { Ok(store.setting(key)?.and_then(|v| v.as_bool())) };
+    let is_on = |key: &str| -> Result<bool> { Ok(switch(key)?.unwrap_or(true)) };
     Ok(Settings {
         enabled: is_on("brain.enabled")?,
         timeout_ms: number("brain.timeoutMs", TIMEOUT_MS, DEFAULT_TIMEOUT_MS)?,
@@ -144,6 +153,8 @@ pub(super) fn load(store: &Store) -> Result<Settings> {
             route: is_on("brain.functions.route")?,
             memory: is_on("brain.functions.memory")?,
             risk: is_on("brain.functions.risk")?,
+            // Off until it is measured to bring back what the app left out (D254).
+            context: switch("brain.functions.context")?.unwrap_or(false),
         },
     })
 }
@@ -204,6 +215,10 @@ pub(super) fn set_settings(
         ("brain.functions.route", functions.route.map(|v| json!(v))),
         ("brain.functions.memory", functions.memory.map(|v| json!(v))),
         ("brain.functions.risk", functions.risk.map(|v| json!(v))),
+        (
+            "brain.functions.context",
+            functions.context.map(|v| json!(v)),
+        ),
     ];
     let entries: Vec<_> = entries
         .into_iter()
@@ -238,6 +253,7 @@ pub async fn choose(
     brain.memory_timeouts.store(0, Ordering::Relaxed);
     brain.rewrite_timeouts.store(0, Ordering::Relaxed);
     brain.route_timeouts.store(0, Ordering::Relaxed);
+    brain.context_timeouts.store(0, Ordering::Relaxed);
     locked(&brain.pace).follow(&saved);
     if !saved.enabled || !saved.functions.memory {
         brain.stop_notes();

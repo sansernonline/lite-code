@@ -179,11 +179,11 @@ fn fr_brain_03_tc_brain_025_with_all_off_the_message_goes_as_typed_and_nothing_i
 }
 
 #[test]
-fn fr_brain_03_every_function_is_on_until_it_is_switched_off() {
+fn fr_brain_03_every_function_is_on_until_it_is_switched_off_but_the_one_not_measured() {
     let (_server, rig) = rig("fn-default");
     let shown = |rig: &Rig| serde_json::to_value(settings(&rig.store).unwrap()).unwrap();
     let mut on = json!({
-        "intent": true, "rewrite": true, "route": true, "memory": true, "risk": true,
+        "intent": true, "rewrite": true, "route": true, "memory": true, "risk": true, "context": false,
     });
     assert_eq!(shown(&rig)["functions"], on);
 
@@ -276,6 +276,63 @@ fn fr_brain_03_switched_off_during_the_call_nothing_is_kept_loaded_or_told() {
 
         assert!(after.hold.is_none(), "case {at}");
     }
+}
+
+/// Also when the switch is pressed after the answer: it is looked at once, just before the call.
+#[test]
+fn fr_brain_03_a_function_switched_off_meanwhile_keeps_no_model_loaded() {
+    let content = r#"{"status":"unclear","refs":[],"missing":["topic"]}"#;
+    let offs = [
+        Some(json!({ "functions": { "rewrite": false } })),
+        Some(json!({ "functions": { "intent": false } })),
+        Some(json!({ "enabled": false })),
+        // The chat's own switch.
+        None,
+    ];
+    let holds = |server: &Server| asked(server, "POST /api/generate ");
+    for (at, off) in offs.into_iter().enumerate() {
+        let shared = Arc::new(Mutex::new(Fake::ollama()));
+        let server = serve_shared(shared.clone());
+        let rig = Rig::bare(&format!("fn-hold{at}"));
+        rig.connect(&format!("{}/v1", server.url), "on_device", "ollama");
+        rig.set(json!({ "connectionId": ID, "model": MODEL, "timeoutMs": 5000 }))
+            .unwrap();
+        let turn = rig.turn(GO_ON);
+        rig.run_all(&turn, false);
+        shared.lock().unwrap().content = content.into();
+        let asking = propose(&rig.store, &rig.secrets, &rig.brain, &turn);
+        let (proposal, hold) = tauri::async_runtime::block_on(asking).unwrap();
+        assert!(proposal.is_some());
+        let before = holds(&server);
+
+        match off {
+            Some(off) => _ = rig.set(off).unwrap(),
+            None => locked(&rig.store)
+                .save_chat_brain_enabled(&rig.conversation, Some(false))
+                .unwrap(),
+        }
+        let sent = hold.unwrap();
+        let sent = sent.send(&rig.store, &rig.secrets, &rig.brain);
+        tauri::async_runtime::block_on(sent);
+
+        assert_eq!(holds(&server), before, "case {at}");
+    }
+}
+
+#[test]
+fn fr_brain_03_the_trace_names_the_older_turns_only_when_that_is_on() {
+    let (_server, rig) = rig("fn-context");
+    let versions = |rig: &Rig| {
+        let turn = rig.turn(GO_ON);
+        rig.run_all(&turn, false);
+        let stored = view(&rig.store, &turn).unwrap().unwrap();
+        stored.prompt_versions
+    };
+    assert_eq!(versions(&rig).get("context"), None);
+
+    switch(&rig, "context", true);
+
+    assert_eq!(versions(&rig).get("context"), Some(&Value::Null));
 }
 
 #[test]

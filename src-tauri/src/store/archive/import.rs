@@ -280,6 +280,7 @@ fn check_decision(columns: &[Column], values: &[Option<Sql>]) -> Result<()> {
         .all(|name| value_of(columns, values, name).is_none())
         && is_rewrite_sound(columns, values)
         && is_route_sound(columns, values)
+        && is_context_sound(columns, values)
         && text("intent").is_none_or(|intent| INTENTS.contains(&intent))
         && text("model").is_none_or(is_named)
         && (matches!(
@@ -302,6 +303,12 @@ fn is_rewrite_sound(columns: &[Column], values: &[Option<Sql>]) -> bool {
         Some("edited") => is_filled("rewritten_text") && is_filled("edited_text"),
         Some(_) => false,
     }
+}
+
+/// Turns were named by a call that took time and had no trouble.
+fn is_context_sound(columns: &[Column], values: &[Option<Sql>]) -> bool {
+    let is_there = |name: &str| value_of(columns, values, name).is_some();
+    !is_there("context_count") || (is_there("context_ms") && !is_there("context_reason"))
 }
 
 /// An answer of its own was to a question, and was as sure as the user asked for.

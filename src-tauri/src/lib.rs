@@ -61,6 +61,7 @@ pub fn run() {
             brain::command::brain_run,
             brain::command::brain_rewrite,
             brain::command::brain_answer_here,
+            brain::command::brain_context,
             brain::command::brain_rewrite_decide,
             brain::command::brain_rewrite_auto_set,
             brain::command::brain_cancel,

@@ -259,6 +259,7 @@ mod tests {
                 route: true,
                 memory: true,
                 risk: true,
+                context: false,
             },
         }
     }

@@ -3,7 +3,9 @@
 //! raise the level (CON-09). It gets the command and what the parser found, never what a tool, a file or a web
 //! page said.
 use super::endpoint::Call;
-use super::{ask_model, hold_of, locked, settings, side_usage, Asked, Brain, Hold, Reason};
+use super::{
+    ask_model, hold_of, locked, settings, side_usage, Asked, Brain, Caller, Hold, Reason, Settings,
+};
 use crate::keychain::SecretStore;
 use crate::policy::{CommandFacts, RiskLevel};
 use crate::store::Store;
@@ -171,11 +173,7 @@ pub async fn advise(
         let store = locked(store);
         let chat = store.chat_brain_enabled(question.conversation_id);
         match (settings::load(&store), chat) {
-            (Ok(config), Ok(chat))
-                if config.enabled && config.functions.risk && chat != Some(false) =>
-            {
-                config
-            }
+            (Ok(config), Ok(chat)) if config.is_advising(chat) => config,
             (Ok(_), Ok(_)) => return (Advice::Off, None),
             _ => return (failed(Reason::BadBody), None),
         }
@@ -223,7 +221,8 @@ pub async fn advise(
         }
         reason => failed(reason),
     });
-    (advice, hold_of(&config, &asked, reason))
+    let caller: Caller = (question.conversation_id, Settings::is_advising);
+    (advice, hold_of(&config, &asked, reason, caller))
 }
 
 #[cfg(test)]

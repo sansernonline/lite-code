@@ -1809,9 +1809,13 @@ select.inp {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.sent-list small,
 .cut-list small {
   font-size: 12px;
   color: var(--ink-3);
+}
+.sent-list small {
+  display: block;
 }
 .cut-list .btn {
   margin-top: 0;

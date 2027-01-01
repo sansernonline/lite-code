@@ -463,3 +463,27 @@ fn fr_brain_06_tc_brain_008_the_eval_set_with_a_real_model() {
         assert!(changed * 10 <= count, "{changed} of {count}");
     }
 }
+
+#[test]
+fn fr_brain_03_05_a_rewrite_that_comes_after_switching_off_is_not_offered() {
+    for (at, off) in [Some(json!({ "functions": { "rewrite": false } })), None]
+        .into_iter()
+        .enumerate()
+    {
+        let server = runtime(UNSURE, TOPIC, Duration::from_millis(600));
+        let rig = Rig::new(&format!("rw-meanwhile{at}"), &server.url);
+        rig.set(json!({ "timeoutMs": 5000 })).unwrap();
+
+        let (turn, offered) = std::thread::scope(|scope| {
+            let offering = scope.spawn(|| offer(&rig, "ทำต่อ"));
+            rig.off_during(&server, 2, off);
+            offering.join().unwrap()
+        });
+
+        assert!(offered.is_none(), "case {at}");
+        let made = stored(&rig, &turn);
+        assert_eq!((made.rewritten_text, made.rewrite_ms), (None, None));
+        // The call was made all the same.
+        assert_eq!(rig.brain_usage().len(), 2);
+    }
+}

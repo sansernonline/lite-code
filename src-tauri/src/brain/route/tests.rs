@@ -746,3 +746,27 @@ fn fr_brain_13_tc_brain_016_the_eval_set_with_a_real_model() {
     // EVALUATION-POLICY: at most 2% wrong and 3% falsely local.
     assert_eq!((wrong, false_local), (0, 0));
 }
+
+#[test]
+fn fr_brain_03_13_an_answer_that_comes_after_switching_off_is_not_given() {
+    for (at, off) in [Some(json!({ "functions": { "route": false } })), None]
+        .into_iter()
+        .enumerate()
+    {
+        let wait = Duration::from_millis(600);
+        let (server, rig) = rig_with(&format!("rt-meanwhile{at}"), QUESTION, SURE, wait);
+        rig.set(json!({ "timeoutMs": 5000 })).unwrap();
+
+        let (turn, given) = std::thread::scope(|scope| {
+            let asking = scope.spawn(|| ask(&rig, ASKS));
+            rig.off_during(&server, 2, off);
+            asking.join().unwrap()
+        });
+
+        assert!(given.is_none(), "case {at}");
+        let made = stored(&rig, &turn);
+        assert!(!made.is_answered && made.took_ms.is_none());
+        // The call was made all the same.
+        assert_eq!(rig.brain_usage().len(), 2);
+    }
+}

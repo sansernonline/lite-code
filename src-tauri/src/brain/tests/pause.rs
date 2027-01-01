@@ -458,3 +458,39 @@ fn fr_brain_08_15f_the_pause_starts_also_when_the_third_turn_checks_the_runtime_
     assert_eq!(third.as_deref(), Some("timeout"));
     assert!(slow.shown().is_some());
 }
+
+/// Counted, it would be the first of the three that start the pause.
+#[test]
+fn fr_brain_03_08_a_call_during_which_the_app_or_the_chat_goes_off_does_not_count() {
+    let switches: [fn(&Rig, bool); 2] = [
+        |rig, is_on| _ = rig.set(json!({ "enabled": is_on })).unwrap(),
+        |rig, is_on| {
+            let store = locked(&rig.store);
+            let chat = (!is_on).then_some(false);
+            store
+                .save_chat_brain_enabled(&rig.conversation, chat)
+                .unwrap();
+        },
+    ];
+    for (at, switch) in switches.into_iter().enumerate() {
+        let slow = Slow::new(&format!("pause-off-meanwhile{at}"), Fake::default());
+        slow.keep_seen_here();
+        let turn = slow.rig.turn("hi");
+        let sent = slow.chats();
+        std::thread::scope(|scope| {
+            let running = scope.spawn(|| slow.rig.run_all(&turn, false));
+            while slow.chats() == sent {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            switch(&slow.rig, false);
+            running.join().unwrap();
+        });
+        assert_eq!(slow.rig.reason(&turn).as_deref(), Some("timeout"));
+        switch(&slow.rig, true);
+
+        assert_eq!([slow.reason(), slow.reason()], ["timeout"; 2]);
+        assert!(slow.shown().is_none(), "case {at}");
+        assert_eq!(slow.reason(), "timeout");
+        assert!(slow.shown().is_some(), "case {at}");
+    }
+}

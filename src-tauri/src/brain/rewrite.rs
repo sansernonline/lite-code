@@ -4,8 +4,8 @@
 use super::endpoint::Call;
 use super::memory::paths_in;
 use super::{
-    ask_model, count_timeouts, db_failed, hold_of, locked, settings, side_usage, Asked, Brain,
-    Hold, Reason, MAX_TIMEOUTS,
+    ask_model, count_timeouts, db_failed, hold_of, is_still_on, locked, settings, side_usage,
+    Asked, Brain, Caller, Hold, Reason, Settings, MAX_TIMEOUTS,
 };
 use crate::keychain::SecretStore;
 use crate::memory::{is_sensitive, order_in};
@@ -234,8 +234,7 @@ pub async fn propose(
         let decision = store.brain_decision(turn_id).map_err(db_failed)?;
         let config = settings::load(&store).map_err(db_failed)?;
         let is_open = turn.is_running
-            && config.is_rewriting()
-            && turn.is_chat_enabled != Some(false)
+            && config.is_rewriting(turn.is_chat_enabled)
             && is_worth_asking(&turn.text)
             && decision.is_some_and(|d| is_open_to_rewriting(&d) && !d.is_rewrite_asked());
         if !is_open || brain.rewrite_timeouts.load(Ordering::Relaxed) >= MAX_TIMEOUTS {
@@ -261,6 +260,12 @@ pub async fn propose(
     let took = started.elapsed().as_millis() as i64;
     count_timeouts(&brain.rewrite_timeouts, reason);
     let usage = side_usage(&turn.conversation_id, &asked, took, reason);
+    let caller: Caller = (&turn.conversation_id, Settings::is_rewriting);
+    if !is_still_on(store, caller) {
+        // As if it had not been asked, except for the call.
+        let _ = usage.map(|usage| locked(store).add_usage(&usage));
+        return nothing;
+    }
     let offered = found.ok().flatten();
     let version = asked.is_sent.then_some(PROMPT_ID);
     let code = reason.map(Reason::code);
@@ -272,7 +277,7 @@ pub async fn propose(
             usage.as_ref(),
         )
         .map_err(db_failed)?;
-    let hold = hold_of(&config, &asked, reason);
+    let hold = hold_of(&config, &asked, reason, caller);
     let proposal = offered.map(|rewritten| Proposal {
         original: turn.text,
         rewritten,

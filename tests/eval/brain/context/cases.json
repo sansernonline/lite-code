@@ -1,0 +1,3586 @@
+{
+  "version": "D-CTX v2",
+  "about": "D-CTX, the turns the code leaves behind and which of them hold a fact of the answer.",
+  "cases": [
+    {
+      "id": "ctx-01",
+      "question": "ขอโค้ดเข้าสโตร์ของลำดวนหน่อย",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-01-q36",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-01-q34",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-01-q32",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-01-q30",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-01-q28",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-01-q26",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-01-q24",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-01-q22",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-01-q20",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-01-q18",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-01-q16",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-01-q14",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-01-q12",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-01-q10",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-01-q8",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-01-q6",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-01-q4",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-01-q2",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-02",
+      "question": "ตัว Sparrow ต้องตอบกลับให้ทันในกี่มิลลิวินาที",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-02-q37",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-02-q35",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-02-q33",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-02-q29",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-02-q27",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-02-q25",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-02-q23",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-02-q21",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-02-q19",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-02-q17",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-02-q15",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-02-q9",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-02-q7",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-02-q5",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-02-q3",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-03",
+      "question": "โครงการลำดวนส่งมอบวันที่เท่าไร",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-03-q36",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-03-q34",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-03-q32",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-03-q30",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-03-q28",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-03-q26",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-03-q24",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-03-q22",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-03-q20",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-03-q18",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-03-q16",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-03-q14",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-03-q12",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-03-q10",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-03-q8",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-03-q6",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-03-q4",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-03-q1",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-04",
+      "question": "What was that queue thing we picked again?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-04-q36",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-04-q34",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-04-q32",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-04-q30",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-04-q28",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-04-q26",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-04-q24",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-04-q22",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-04-q20",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-04-q18",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-04-q16",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-04-q14",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-04-q12",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-04-q10",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-04-q8",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-04-q6",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-04-q3",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-04-q1",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-05",
+      "question": "ระบบจองรองรับผู้ใช้พร้อมกันสูงสุดกี่คน ก่อนเผื่อ และเผื่อกี่เปอร์เซ็นต์",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-05-q37",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-05-q35",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-05-q33",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-05-q31",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-05-q29",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-05-q27",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-05-q25",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-05-q23",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-05-q21",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-05-q19",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-05-q17",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-05-q15",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-05-q13",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-05-q11",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-05-q8",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-05-q6",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-05-q3",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-05-q1",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-06",
+      "question": "When does the import job run and which team owns it?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-06-q36",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-06-q34",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-06-q32",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-06-q30",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-06-q28",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-06-q26",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-06-q24",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-06-q22",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-06-q20",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-06-q18",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-06-q16",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-06-q14",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-06-q12",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-06-q10",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-06-q8",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-06-q5",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-06-q3",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-06-q1",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-07",
+      "question": "What did we name the table for the customers who are trying us out?",
+      "lost": ["ctx-07-q7"],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-07-q37",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-07-q35",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-07-q33",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-07-q31",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-07-q29",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-07-q27",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-07-q25",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-07-q23",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-07-q21",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-07-q19",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-07-q17",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-07-q15",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-07-q13",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-07-q11",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-07-q9",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-07-q7",
+            "words": "ตารางลูกค้าทดลองให้ตั้งชื่อว่า trial_guests",
+            "tokens": 45
+          },
+          {
+            "id": "ctx-07-q6",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-07-q4",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-07-q2",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-08",
+      "question": "What did we settle on for the poster, colour and size?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-08-q37",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-08-q35",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-08-q33",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-08-q31",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-08-q29",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-08-q27",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-08-q25",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-08-q23",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-08-q21",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-08-q19",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-08-q17",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-08-q15",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-08-q13",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-08-q10",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-08-q7",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-08-q5",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-08-q3",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-08-q1",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-09",
+      "question": "ตอนแจ้งซ่อม อัปโหลดรูปได้ใหญ่สุดกี่เมก",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-09-q36",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-09-q34",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-09-q32",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-09-q30",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-09-q28",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-09-q26",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-09-q24",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-09-q22",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-09-q20",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-09-q18",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-09-q16",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-09-q14",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-09-q12",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-09-q10",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-09-q8",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-09-q6",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-09-q4",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-09-q2",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-10",
+      "question": "How often does the mail sender retry, and how long does it wait between tries?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-10-q36",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-10-q34",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-10-q32",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-10-q30",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-10-q28",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-10-q26",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-10-q24",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-10-q22",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-10-q20",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-10-q18",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-10-q16",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-10-q14",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-10-q12",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-10-q10",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-10-q8",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-10-q6",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-10-q4",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-10-q1",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-11",
+      "question": "เครื่องแบ็กอัปที่เราตั้งชื่อเล่นไว้ ชื่ออะไร แล้ววางอยู่ชั้นไหน",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-11-q36",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-11-q34",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-11-q32",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-11-q30",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-11-q28",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-11-q26",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-11-q24",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-11-q22",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-11-q20",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-11-q18",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-11-q16",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-11-q14",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-11-q12",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-11-q10",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-11-q8",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-11-q6",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-11-q4",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-11-q1",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-12",
+      "question": "แฟล็กที่ใช้เปิดหน้าชำระเงินใหม่ชื่ออะไร",
+      "lost": ["ctx-12-q4"],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-12-q37",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-12-q35",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-12-q33",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-12-q31",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-12-q29",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-12-q27",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-12-q25",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-12-q23",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-12-q21",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-12-q19",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-12-q17",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-12-q15",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-12-q13",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-12-q11",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-12-q9",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-12-q7",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-12-q5",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-12-q4",
+            "words": "The feature flag for the new checkout is called fast_lantern.",
+            "tokens": 31
+          },
+          {
+            "id": "ctx-12-q2",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-13",
+      "question": "รุ่นแรกรองรับภาษาอะไรบ้าง",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-13-q36",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-13-q34",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-13-q32",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-13-q30",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-13-q28",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-13-q26",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-13-q24",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-13-q22",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-13-q20",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-13-q18",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-13-q16",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-13-q14",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-13-q12",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-13-q10",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-13-q8",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-13-q6",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-13-q3",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-13-q1",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-14",
+      "question": "What do testers type to get money off, and what is the last day it works?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-14-q37",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-14-q35",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-14-q33",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-14-q31",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-14-q29",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-14-q27",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-14-q25",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-14-q23",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-14-q21",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-14-q19",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-14-q17",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-14-q15",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-14-q13",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-14-q11",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-14-q8",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-14-q5",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-14-q3",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-14-q1",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-15",
+      "question": "ค่ามัดจำของงานออกแบบคิดกี่เปอร์เซ็นต์ เป็นเงินกี่บาท",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-15-q37",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-15-q35",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-15-q33",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-15-q31",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-15-q29",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-15-q27",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-15-q25",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-15-q23",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-15-q21",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-15-q19",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-15-q17",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-15-q15",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-15-q13",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-15-q10",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-15-q8",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-15-q5",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-15-q3",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-15-q1",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-16",
+      "question": "How frequently does the gadget in Juniper send us a reading?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-16-q36",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-16-q34",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-16-q32",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-16-q30",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-16-q28",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-16-q26",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-16-q24",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-16-q22",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-16-q20",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-16-q18",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-16-q16",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-16-q14",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-16-q12",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-16-q10",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-16-q7",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-16-q5",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-16-q3",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-16-q1",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-17",
+      "question": "คำทักทายตอนเปิดแอปที่เลือกกันไว้ เขียนว่ายังไงนะ",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-17-q36",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-17-q34",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-17-q32",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-17-q30",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-17-q28",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-17-q26",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-17-q24",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-17-q22",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-17-q20",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-17-q18",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-17-q16",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-17-q14",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-17-q12",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-17-q10",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-17-q8",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-17-q6",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-17-q4",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-17-q2",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-18",
+      "question": "How little RAM did the cache box have when we turned Redis down?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-18-q36",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-18-q34",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-18-q32",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-18-q30",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-18-q28",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-18-q26",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-18-q24",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-18-q22",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-18-q20",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-18-q18",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-18-q16",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-18-q14",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-18-q12",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-18-q10",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-18-q8",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-18-q6",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-18-q4",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-18-q1",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-19",
+      "question": "ในลำดับการติดตั้ง อะไรมาก่อนหน้าเว็บทันที",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-19-q36",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-19-q34",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-19-q32",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-19-q30",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-19-q28",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-19-q26",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-19-q24",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-19-q22",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-19-q20",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-19-q18",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-19-q16",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-19-q14",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-19-q12",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-19-q10",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-19-q8",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-19-q6",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-19-q4",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-19-q1",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-20",
+      "question": "Which island is the archive hint about?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-20-q36",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-20-q34",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-20-q32",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-20-q30",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-20-q28",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-20-q26",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-20-q24",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-20-q22",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-20-q20",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-20-q18",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-20-q16",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-20-q14",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-20-q12",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-20-q10",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-20-q8",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-20-q6",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-20-q3",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-20-q1",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-21",
+      "question": "แบบฟอร์มสมัครตัดช่องอะไร และเพิ่มช่องอะไร",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-21-q36",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-21-q34",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-21-q32",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-21-q30",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-21-q28",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-21-q26",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-21-q24",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-21-q22",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-21-q20",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-21-q18",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-21-q16",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-21-q14",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-21-q12",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-21-q10",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-21-q8",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-21-q6",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-21-q3",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-21-q1",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-22",
+      "question": "Which version is the Sparrow API at, and what does the client need at least?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-22-q36",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-22-q34",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-22-q32",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-22-q30",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-22-q28",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-22-q26",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-22-q24",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-22-q22",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-22-q20",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-22-q18",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-22-q16",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-22-q14",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-22-q12",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-22-q10",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-22-q8",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-22-q5",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-22-q3",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-22-q1",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-23",
+      "question": "At how many degrees does the server room raise an alarm?",
+      "lost": ["ctx-23-q7"],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-23-q37",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-23-q35",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-23-q33",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-23-q31",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-23-q29",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-23-q27",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-23-q25",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-23-q23",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-23-q21",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-23-q19",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-23-q17",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-23-q15",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-23-q13",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-23-q11",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-23-q9",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-23-q7",
+            "words": "ค่าแจ้งเตือนอุณหภูมิห้องเครื่องตั้งไว้ที่ 27 องศา",
+            "tokens": 53
+          },
+          {
+            "id": "ctx-23-q6",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-23-q4",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-23-q2",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-24",
+      "question": "Where are we trying this out first? I need all three places.",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-24-q36",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-24-q34",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-24-q32",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-24-q30",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-24-q28",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-24-q26",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-24-q24",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-24-q22",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-24-q20",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-24-q18",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-24-q16",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-24-q14",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-24-q12",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-24-q10",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-24-q7",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-24-q5",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-24-q3",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-24-q1",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-25",
+      "question": "งานพิมพ์ใช้กระดาษกี่แกรม กี่ใบ",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-25-q37",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-25-q36",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-25-q34",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-25-q33",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-25-q32",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-25-q31",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-25-q30",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-25-q29",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-25-q28",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-25-q27",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-25-q26",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-25-q25",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-25-q24",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-25-q23",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-25-q22",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-25-q20",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-25-q19",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-25-q18",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-25-q17",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-25-q16",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-25-q15",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-25-q14",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-25-q13",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-25-q12",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-25-q11",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-25-q10",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-25-q8",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-25-q7",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-25-q6",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-25-q5",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-25-q4",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-25-q3",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-25-q2",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-26",
+      "question": "On which day may nobody deploy, and why?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-26-q36",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-26-q34",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-26-q32",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-26-q30",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-26-q28",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-26-q26",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-26-q24",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-26-q22",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-26-q20",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-26-q18",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-26-q16",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-26-q14",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-26-q12",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-26-q10",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-26-q8",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-26-q6",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-26-q4",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-26-q1",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-27",
+      "question": "กราฟรายงานต้องเลี่ยงสีอะไร",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-27-q36",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-27-q34",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-27-q32",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-27-q30",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-27-q28",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-27-q26",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-27-q24",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-27-q22",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-27-q20",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-27-q18",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-27-q16",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-27-q14",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-27-q12",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-27-q10",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-27-q8",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-27-q6",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-27-q4",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-27-q1",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-28",
+      "question": "ไฟล์งานออกแบบที่แบ็กอัปไว้ เก็บนานกี่วัน",
+      "lost": ["ctx-28-q4"],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-28-q37",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-28-q35",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-28-q33",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-28-q31",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-28-q29",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-28-q27",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-28-q25",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-28-q23",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-28-q21",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-28-q19",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-28-q17",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-28-q15",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-28-q13",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-28-q11",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-28-q9",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-28-q7",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-28-q5",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-28-q4",
+            "words": "The backup of the design files is kept for 400 days.",
+            "tokens": 29
+          },
+          {
+            "id": "ctx-28-q2",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-29",
+      "question": "สูตรใหม่ในผลทดลองรอบแรกชื่ออะไร และเร็วกว่าสูตรเดิมกี่เปอร์เซ็นต์",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-29-q36",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-29-q34",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-29-q32",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-29-q30",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-29-q28",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-29-q26",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-29-q24",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-29-q22",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-29-q20",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-29-q18",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-29-q16",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-29-q14",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-29-q12",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-29-q10",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-29-q8",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-29-q6",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-29-q3",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-29-q1",
+            "words": "Tell me a little about polishing leather shoes. I would like to begin gently.",
+            "tokens": 299
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-30",
+      "question": "What is the first milestone called and how many approved screens does it need?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-30-q36",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-30-q34",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-30-q32",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-30-q30",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-30-q28",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-30-q26",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-30-q24",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-30-q22",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-30-q20",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-30-q18",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-30-q16",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-30-q14",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-30-q12",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-30-q10",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-30-q8",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-30-q5",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-30-q3",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          },
+          {
+            "id": "ctx-30-q1",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-31",
+      "question": "ค่าเช่าเครื่องทดสอบเดือนละกี่บาท ตัดบัตรวันที่เท่าไร",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-31-q36",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-31-q34",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-31-q32",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-31-q30",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-31-q28",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-31-q26",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-31-q24",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-31-q22",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-31-q20",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-31-q18",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-31-q16",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-31-q14",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-31-q12",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-31-q10",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-31-q8",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-31-q5",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-31-q3",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-31-q1",
+            "words": "Tell me a little about arranging bookshelves. I would like to begin gently.",
+            "tokens": 296
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-32",
+      "question": "What animal did we draw for the team, and what is its name?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-32-q36",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-32-q34",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-32-q32",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-32-q30",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-32-q28",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-32-q26",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-32-q24",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-32-q22",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-32-q20",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-32-q18",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-32-q16",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-32-q14",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-32-q12",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-32-q10",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-32-q7",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-32-q5",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-32-q3",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-32-q1",
+            "words": "ช่วยเล่าเรื่องการปลูกโหระพาให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 449
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-33",
+      "question": "งานอบรมจัดที่ไหน แล้วเริ่มกี่โมง",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-33-q37",
+            "words": "Tell me a little about making a picnic. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-33-q35",
+            "words": "Tell me a little about sketching buildings. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-33-q33",
+            "words": "Tell me a little about knitting a scarf. I would like to begin gently.",
+            "tokens": 296
+          },
+          {
+            "id": "ctx-33-q31",
+            "words": "Tell me a little about watching birds at dawn. I would like to begin gently.",
+            "tokens": 299
+          },
+          {
+            "id": "ctx-33-q29",
+            "words": "Tell me a little about cleaning a teapot. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-33-q27",
+            "words": "Tell me a little about folding paper cranes. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-33-q25",
+            "words": "Tell me a little about tuning a ukulele. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-33-q23",
+            "words": "Tell me a little about growing mint on a balcony. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-33-q21",
+            "words": "Tell me a little about writing postcards. I would like to begin gently.",
+            "tokens": 292
+          },
+          {
+            "id": "ctx-33-q19",
+            "words": "Tell me a little about repairing a wooden chair. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-33-q17",
+            "words": "Tell me a little about storing old photographs. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-33-q15",
+            "words": "Tell me a little about learning to juggle. I would like to begin gently.",
+            "tokens": 295
+          },
+          {
+            "id": "ctx-33-q13",
+            "words": "Tell me a little about choosing a hiking stick. I would like to begin gently.",
+            "tokens": 297
+          },
+          {
+            "id": "ctx-33-q11",
+            "words": "Tell me a little about keeping a sourdough starter. I would like to begin gently.",
+            "tokens": 300
+          },
+          {
+            "id": "ctx-33-q9",
+            "words": "Tell me a little about building a sand castle. I would like to begin gently.",
+            "tokens": 301
+          },
+          {
+            "id": "ctx-33-q7",
+            "words": "Tell me a little about caring for a cactus. I would like to begin gently.",
+            "tokens": 294
+          },
+          {
+            "id": "ctx-33-q4",
+            "words": "Tell me a little about learning a folk dance. I would like to begin gently.",
+            "tokens": 298
+          },
+          {
+            "id": "ctx-33-q2",
+            "words": "Tell me a little about baking flat biscuits. I would like to begin gently.",
+            "tokens": 300
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-34",
+      "question": "By what time must the nightly report reach the Kestrel team?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-34-q36",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-34-q34",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-34-q32",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-34-q30",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-34-q28",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-34-q26",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-34-q24",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-34-q22",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-34-q20",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-34-q18",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-34-q16",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-34-q14",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-34-q12",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-34-q10",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-34-q8",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-34-q6",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-34-q4",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          },
+          {
+            "id": "ctx-34-q1",
+            "words": "ช่วยเล่าเรื่องการพับผ้าให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          }
+        ],
+        "budget": 4000
+      }
+    },
+    {
+      "id": "ctx-35",
+      "question": "What does error E-417 mean?",
+      "lost": [],
+      "offer": {
+        "turns": [
+          {
+            "id": "ctx-35-q37",
+            "words": "ช่วยเล่าเรื่องการฝึกพูดหน้าห้องให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-35-q35",
+            "words": "ช่วยเล่าเรื่องการเดินป่าระยะสั้นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-35-q33",
+            "words": "ช่วยเล่าเรื่องการทำความสะอาดคีย์บอร์ดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 467
+          },
+          {
+            "id": "ctx-35-q31",
+            "words": "ช่วยเล่าเรื่องการอบขนมปังให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-35-q29",
+            "words": "ช่วยเล่าเรื่องการวาดสีน้ำให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 444
+          },
+          {
+            "id": "ctx-35-q27",
+            "words": "ช่วยเล่าเรื่องการเลี้ยงปลาสวยงามให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 453
+          },
+          {
+            "id": "ctx-35-q25",
+            "words": "ช่วยเล่าเรื่องการจัดกระเป๋าเดินทางให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 476
+          },
+          {
+            "id": "ctx-35-q23",
+            "words": "ช่วยเล่าเรื่องการอ่านหนังสือก่อนนอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-35-q21",
+            "words": "ช่วยเล่าเรื่องการต้มกาแฟดริปให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 465
+          },
+          {
+            "id": "ctx-35-q19",
+            "words": "ช่วยเล่าเรื่องการถ่ายภาพยามเย็นให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 459
+          },
+          {
+            "id": "ctx-35-q17",
+            "words": "ช่วยเล่าเรื่องการดูแลจักรยานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 445
+          },
+          {
+            "id": "ctx-35-q15",
+            "words": "ช่วยเล่าเรื่องการหัดเล่นกีตาร์ให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 461
+          },
+          {
+            "id": "ctx-35-q13",
+            "words": "ช่วยเล่าเรื่องการเก็บผักให้สดให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 454
+          },
+          {
+            "id": "ctx-35-q11",
+            "words": "ช่วยเล่าเรื่องการจัดโต๊ะทำงานให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 462
+          },
+          {
+            "id": "ctx-35-q9",
+            "words": "ช่วยเล่าเรื่องการเลือกรองเท้าวิ่งให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 469
+          },
+          {
+            "id": "ctx-35-q7",
+            "words": "ช่วยเล่าเรื่องการรดน้ำต้นไม้ในร่มให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 452
+          },
+          {
+            "id": "ctx-35-q5",
+            "words": "ช่วยเล่าเรื่องการเล่นหมากรุกให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 468
+          },
+          {
+            "id": "ctx-35-q2",
+            "words": "ช่วยเล่าเรื่องการเลือกหมอนให้ฟังหน่อย อยากเริ่มแบบง่าย ๆ",
+            "tokens": 448
+          }
+        ],
+        "budget": 4000
+      }
+    }
+  ]
+}

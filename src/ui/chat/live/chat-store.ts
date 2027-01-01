@@ -10,12 +10,13 @@ import {
   type AttachmentBlock,
   type Content,
 } from "../../../core/chat/attachments";
+import { offerOf } from "../../../core/chat/add-back";
 import { assemble, type Assembled } from "../../../core/chat/assemble";
 import { blocksOf, RESUME_TEXT, tauriHistory, textOf, toCanonical } from "../../../core/chat/history";
 import type { Conversation, PlanComment, PlanDoc, StoredMessage } from "../../../core/chat/history";
-import { runTurn, type ChatRoute, type Chooser } from "../../../core/chat/turn";
+import { runTurn, type ChatRoute, type Chooser, type Wider } from "../../../core/chat/turn";
 import type { Step } from "../../../core/chat/turn-log";
-import type { LargeModel, RewriteChoice, RewriteProposal } from "../../../core/brain/brain";
+import type { ContextOffer, LargeModel, RewriteChoice, RewriteProposal } from "../../../core/brain/brain";
 import { readPlan } from "../../../core/plan/plan";
 import { COMPACTION_FAILED } from "../../../core/obs/turn";
 import { tauriObs } from "../../../core/obs/store";
@@ -298,6 +299,15 @@ interface Asked extends Assembled {
   text: string;
 }
 
+/** How a question goes, for the older turns that are added to it. */
+interface Sending {
+  chatId: string;
+  question: string;
+  contents: ReadonlyMap<string, Content>;
+  warnings: readonly string[];
+  canSeeImages: boolean;
+}
+
 type TurnResult = Awaited<ReturnType<typeof runTurn>>;
 
 /** What a finished turn holds, as the database would give it back. */
@@ -326,6 +336,10 @@ const prepared = (
   answerHere: (turnId: string, large: LargeModel) => {
     setPreparing(true);
     return step.answerHere(turnId, large).finally(() => setPreparing(false));
+  },
+  context: (turnId: string, offer: ContextOffer) => {
+    setPreparing(true);
+    return step.context(turnId, offer).finally(() => setPreparing(false));
   },
 });
 
@@ -827,6 +841,21 @@ export function createChats(
       need && (need.saved || input.summarizer)
         ? { ...need, summarizer: await summarizerFor(id, route, input.summarizer) }
         : undefined;
+    const offer = dropped.length ? offerOf(going.whole, going.asking, going) : null;
+    const sending = {
+      chatId: id,
+      question: going.asking.question,
+      contents,
+      warnings,
+      canSeeImages: route.canSeeImages !== false,
+    };
+    const addBack = offer && {
+      ...offer,
+      withTurns: async (ids: readonly string[]) => {
+        const wider = await widerBy(offer.withTurns(ids), sending);
+        return wider && { ...wider, compaction };
+      },
+    };
     const statusBefore = route.connection.status;
     const result = await runTurn(
       {
@@ -837,6 +866,7 @@ export function createChats(
         warnings,
         compaction,
         dropped,
+        ...(addBack && { addBack }),
         route,
         chosenBy,
         signal: controller.signal,
@@ -959,14 +989,36 @@ export function createChats(
     const restored = before.rows.filter((m) => m.isRestored).map((m) => m.id);
     const author = lastAuthor(withoutResent([...before.rows, question]));
     const isSwitched = !!author && !!modelLabel && author !== modelLabel;
-    const assembled = assemble(sent, {
+    const asking = {
       contextWindow,
       question: typedIn(before.rows, textOf(question)),
       compactions: before.compactions,
       keep: isSwitched ? sent.map((m) => m.id) : [...restored, ...planTurns],
       insertedId,
-    });
-    return { cut, insertedId, ...assembled };
+    };
+    const assembled = assemble(sent, asking);
+    return { cut, insertedId, whole: sent, asking, ...assembled };
+  }
+
+  /** What goes with the turns Mini Brain added; `null` when the user would have to be told more than before. */
+  async function widerBy(
+    wider: Assembled | null,
+    { chatId, question, contents, warnings, canSeeImages }: Sending,
+  ): Promise<Pick<Wider, "messages" | "blobs" | "dropped"> | null> {
+    if (!wider) return null;
+    const behindSummary = readBefore(wider.messages, wider.plan);
+    const attached = wider.messages.slice(behindSummary).flatMap((m) => attachmentsOf(m.blocks));
+    const isAllRead = attached.every((a) => contents.has(a.attachmentId) || (isImage(a.mime) && !canSeeImages));
+    const read = isAllRead
+      ? contents
+      : await contentsOf(wider.messages, files, {
+          conversationId: chatId,
+          question,
+          canSeeImages,
+          readBefore: behindSummary,
+        });
+    const { warnings: now, ...sent } = filled(wider.messages, read);
+    return now.join() === warnings.join() ? { ...sent, dropped: wider.dropped } : null;
   }
 
   const asked = (text: string, attached: AttachmentBlock[] = []) =>

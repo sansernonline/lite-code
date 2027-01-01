@@ -2,7 +2,7 @@
 use super::risk::{advise, Advice, Question};
 use super::trial::{Trial, Trials};
 use super::{
-    Brain, Change, DecisionView, Hold, LargeModel, ListedModel, LocalAnswer, Model, Outcome,
+    Brain, Change, DecisionView, Hold, LargeModel, ListedModel, LocalAnswer, Model, Offer, Outcome,
     Proposal, Settings, Status,
 };
 use crate::keychain::app_secret_store;
@@ -141,6 +141,23 @@ pub async fn brain_answer_here(
         keep_loaded(&app, trial, hold);
     }
     Ok(answer)
+}
+
+/// The ids of the older turns to send as well; `null`: what the app chose stands.
+#[tauri::command]
+pub async fn brain_context(
+    turn_id: String,
+    offer: Offer,
+    app: tauri::AppHandle,
+) -> Result<Option<Vec<String>>, String> {
+    let trial = app.state::<Trials>().of(&turn_id);
+    let (store, brain) = place_of(&app, &trial);
+    let secrets = app_secret_store();
+    let (picked, hold) = super::pick_turns(store, &secrets, brain, &turn_id, &offer).await?;
+    if let Some(hold) = hold {
+        keep_loaded(&app, trial, hold);
+    }
+    Ok(picked)
 }
 
 /// What the tools ask before a command is judged. On a worker thread: it waits for the model.

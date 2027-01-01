@@ -1,5 +1,5 @@
 /** The words of the evaluation part of the page "Mini Brain" (FR-BRAIN-14, FR-CTX-19). */
-import type { BrainFunctions } from "../../core/brain/brain";
+import type { BrainConfig, BrainFunctions } from "../../core/brain/brain";
 import type { Suite } from "../../core/eval/datasets";
 import type { EvalAnswer } from "../../core/eval/evals";
 import type { reportOf, Side, Spent } from "../../core/eval/report";
@@ -56,6 +56,15 @@ export function offFunctionsText(functions: BrainFunctions) {
   if (!off.length) return null;
   return `ปิด ${off.join(" และ ")} ไว้ ผลจึงไม่ใช่ของ Mini Brain เต็มชุด — เปิดที่ “ตั้งค่าขั้นสูง” หัวข้อ “หน้าที่ของ Mini Brain” ก่อน`;
 }
+
+/** Whether a chat of the user would get older turns added back now. */
+export const isBrainPicking = ({ enabled, functions }: Pick<BrainConfig, "enabled" | "functions">) =>
+  enabled && functions.intent && functions.context;
+export const PICKING = `เปิด “${FUNCTION_NAMES.context}” อยู่ แบบที่คัดแล้วจึงรวมช่วงที่ Mini Brain เพิ่มกลับด้วย`;
+export const pickedText = (count: number, all: number) =>
+  count
+    ? `Mini Brain ช่วยดูช่วงที่ระบบตัดออก ${count} จาก ${all} ข้อที่มีคะแนน — ช่วงที่เพิ่มกลับรวมอยู่ในผลแล้ว`
+    : "รอบนี้ระบบคัดเองทั้งหมด — Mini Brain ไม่ได้ช่วยดูข้อใด";
 
 const number = (n: number) => n.toLocaleString("en-US");
 export const scoreText = (score: number | null) => (score === null ? "—" : `${(score * 100).toFixed(1)}%`);

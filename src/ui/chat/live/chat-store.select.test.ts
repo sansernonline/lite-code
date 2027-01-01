@@ -1,52 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ContextPart } from "../../../core/obs/store";
+import { about, longChat, TOPICS } from "./long-chat-rig";
 import { threadView } from "./thread-view";
 import { setup } from "./tool-rig";
 
-/** About 2,900 tokens about one thing. */
-const about = (word: string, tokens = 2_900) => `${word} `.repeat((tokens * 4) / (word.length + 1));
-const TOPICS = [
-  "database",
-  "holidays",
-  "football",
-  "invoices",
-  "painting",
-  "sculpture",
-  "airplane",
-  "keyboard",
-  "zucchini",
-];
 const DOES_NOT_FIT =
   "ใส่รายการนี้กลับไม่ได้: บริบทจะเกินหน้าต่างของโมเดล — สรุปย่อก่อน หรือเลือกโมเดลที่หน้าต่างใหญ่กว่า";
 
-/** A chat of over 24,000 tokens: 9 turns, each about its own thing. */
-async function longChat() {
-  const rig = setup();
-  for (const topic of TOPICS) {
-    rig.fake.provider.script.push({ pieces: [about(topic)] });
-    await rig.send(`tell me of ${topic}`);
-  }
-  rig.fake.provider.script = [];
-  const last = () => JSON.stringify(rig.bodies().at(-1).messages);
-  const sentTopics = () => TOPICS.filter((topic) => last().includes(`${topic} ${topic}`));
-  const size = () =>
-    rig
-      .bodies()
-      .at(-1)
-      .messages.reduce((n: number, m: { content: string }) => n + m.content.length, 0);
-  const items = async (turn = rig.fake.named("turn_begin").length) =>
-    (await rig.fake.core.invoke("context_items_get", { turnId: `turn-${turn}` })) as Items;
-  return { ...rig, last, sentTopics, size, items };
-}
-interface Item {
-  itemRef: string | null;
-  itemType: string;
-  name: string;
-  tokens: number;
-  reason: string | null;
-  isRestored: boolean;
-}
-type Items = { sent: Item[]; dropped: Item[] };
 const sum = (items: { tokens: number }[]) => items.reduce((n, i) => n + i.tokens, 0);
 
 describe("FR-CTX-17_only_the_older_turns_that_matter_are_sent", () => {

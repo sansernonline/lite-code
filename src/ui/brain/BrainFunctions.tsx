@@ -8,12 +8,16 @@ const ROWS: Row[] = [
   {
     id: "intent",
     title: FUNCTION_NAMES.intent,
-    text: `ข้อความนี้เป็นงานแบบไหน — ปิดข้อนี้แล้ว “${FUNCTION_NAMES.rewrite}” และ “${FUNCTION_NAMES.route}” หยุดด้วย เพราะต้องใช้ผลจากข้อนี้`,
+    text: `ข้อความนี้เป็นงานแบบไหน — ปิดข้อนี้แล้ว “${FUNCTION_NAMES.rewrite}” “${FUNCTION_NAMES.route}” และ “${FUNCTION_NAMES.context}” หยุดด้วย เพราะต้องใช้ผลจากข้อนี้`,
   },
   { id: "rewrite", title: FUNCTION_NAMES.rewrite, text: "เกลาและขยายคำถาม — แสดงส่วนต่างให้ดูก่อนส่งเสมอ" },
   { id: "route", title: FUNCTION_NAMES.route, text: "ตอบคำถามจากความจำเองเมื่อมั่นใจพอ ไม่งั้นส่งต่อโมเดลใหญ่" },
   { title: "จับคู่ทักษะ (skill)", text: "หาวิธีทำงานที่สอนไว้ซึ่งตรงกับข้อความนี้" },
-  { title: "ประกอบบริบท", text: "คัดเฉพาะบริบทที่เกี่ยวข้อง" },
+  {
+    id: "context",
+    title: FUNCTION_NAMES.context,
+    text: "เมื่อแชตยาวจนระบบตัดข้อความเก่าออก ช่วยดูว่าคำถามนี้ต้องใช้ช่วงไหนที่ถูกตัด แล้วส่งเพิ่มให้ ไม่เกิน 3 ช่วง — เพิ่มได้อย่างเดียว ไม่เอาข้อความที่ระบบเลือกแล้วออก และส่งข้อความยาวขึ้นจึงใช้โทเค็นมากขึ้น · ปิดไว้ตั้งแต่แรก เพราะยังไม่ได้วัดผลกับโมเดลจริง",
+  },
   { title: "สรุปข้อความเข้าบริบท", text: "ย่อสิ่งที่คุยกันไว้" },
   {
     id: "memory",
@@ -26,7 +30,7 @@ const ROWS: Row[] = [
     text: "ยกระดับได้ ลดไม่ได้ — ปิดแล้วหายไปแค่การยกระดับจาก Mini Brain กฎตายตัวและหน้าขออนุมัติยังทำงานเหมือนเดิม",
   },
 ];
-const NEEDS_INTENT: (keyof Functions)[] = ["rewrite", "route"];
+const NEEDS_INTENT: (keyof Functions)[] = ["rewrite", "route", "context"];
 const STOPPED = `หยุดอยู่ เพราะปิด “${FUNCTION_NAMES.intent}” ไว้`;
 
 type Props = { config: BrainConfig; onChange: (change: BrainChange) => Promise<void> };

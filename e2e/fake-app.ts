@@ -73,7 +73,7 @@ export async function fakeCore(page: Page, options: Options = {}) {
             answerMin: 0.95,
             connectionId: null,
             model: null,
-            functions: { intent: true, rewrite: true, route: true, memory: true, risk: true },
+            functions: { intent: true, rewrite: true, route: true, memory: true, risk: true, context: false },
           },
           chats: {},
           decisions: {},
@@ -227,8 +227,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
                   ...(functions.rewrite && { rewrite: null }),
                   ...(functions.route && { route: null }),
                   ...(functions.risk && { risk: null }),
+                  ...(functions.context && { context: null }),
                 },
-                notRun: ["skill", "context"],
+                notRun: ["skill"],
                 rewriteReason: null,
                 rewrittenText: null,
                 editedText: null,
@@ -239,6 +240,9 @@ export async function fakeCore(page: Page, options: Options = {}) {
                 routeMs: null,
                 routeConfidence: null,
                 routeMin: null,
+                contextReason: null,
+                contextMs: null,
+                contextCount: null,
               };
               const isTrouble =
                 ["no_model", "unreachable", "http_status"].includes(reason ?? "") || !!brain.isKeyUnreadable;

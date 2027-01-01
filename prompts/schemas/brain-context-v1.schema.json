@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["refs"],
+  "properties": {
+    "refs": { "type": "array", "maxItems": 3, "items": { "type": "integer" } }
+  }
+}

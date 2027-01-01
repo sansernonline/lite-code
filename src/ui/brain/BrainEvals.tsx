@@ -22,11 +22,14 @@ import {
   EVAL_TEXT,
   failedText,
   HOW_SCORED,
+  isBrainPicking,
   KEEPS_SWITCHES,
   lookedText,
   NO_CAP,
   noBrainText,
   offFunctionsText,
+  pickedText,
+  PICKING,
   resultText,
   scoreText,
   sideText,
@@ -42,8 +45,18 @@ function useChoices() {
   }, [items, models]);
 }
 
+const LOOKED: Record<Suite, (count: number, all: number) => string> = { brain: lookedText, context: pickedText };
+
+interface SuitedProps {
+  suite: Suite;
+  /** Why it may not start. */
+  blocked?: string | null;
+  /** What is selected holds what Mini Brain adds back. */
+  isPicking?: boolean;
+}
+
 /** What will be sent and what it costs, before anything is. */
-function StartDialog({ suite, blocked, onClose }: { suite: Suite; blocked: string | null; onClose: () => void }) {
+function StartDialog({ suite, blocked = null, isPicking = false, onClose }: SuitedProps & { onClose: () => void }) {
   const choices = useChoices();
   const [money] = useMoneySetting();
   const [picked, setPicked] = useState(() => createModelMemory(localStorage).last()?.id);
@@ -51,13 +64,14 @@ function StartDialog({ suite, blocked, onClose }: { suite: Suite; blocked: strin
   const { what, ways } = EVAL_TEXT[suite];
   const plan = useLoad(async () => {
     const dataset = await loadDataset(suite);
-    return { dataset, route: choice?.route, ...(choice && estimateOf({ suite, dataset, route: choice.route })) };
+    const { route } = choice ?? {};
+    return { dataset, route, ...(route && estimateOf({ suite, dataset, route, isBrainPicking: isPicking })) };
   }, choice?.id ?? "");
   const { dataset, route, requestCount, costUsdMicros, isTooLong } = plan.data ?? {};
   // A figure of the model picked before must not be agreed to.
   const isReady = !!route && route === choice?.route;
   const start = () => {
-    appChats().evals.start({ suite, dataset: dataset!, route: route! });
+    appChats().evals.start({ suite, dataset: dataset!, route: route!, isBrainPicking: isPicking });
     onClose();
   };
 
@@ -93,7 +107,8 @@ function StartDialog({ suite, blocked, onClose }: { suite: Suite; blocked: strin
           {blocked}
         </p>
       )}
-      {suite === "brain" && <p className="hint">{KEEPS_SWITCHES}</p>}
+      {isPicking && <p className="hint">{PICKING}</p>}
+      {(suite === "brain" || isPicking) && <p className="hint">{KEEPS_SWITCHES}</p>}
       <p className="hint">{NO_CAP}</p>
       <div className="batch-actions">
         <button type="button" className="btn" onClick={onClose}>
@@ -167,15 +182,13 @@ function Result({ run }: { run: EvalRun }) {
       <p>{resultText(suite, report)}</p>
       {!report.isEnough && <p className="note">{tooFewText(run, report.scoredCount)}</p>}
       {report.failedCount > 0 && <p className="note warm">{failedText(report.failedCount)}</p>}
-      {suite === "brain" && report.scoredCount > 0 && (
-        <p className="hint">{lookedText(report.brainCount, report.scoredCount)}</p>
-      )}
+      {report.scoredCount > 0 && <p className="hint">{LOOKED[suite](report.brainCount, report.scoredCount)}</p>}
       <p className="hint">{spentText(report.spent, money)}</p>
     </>
   );
 }
 
-function Suited({ suite, blocked = null }: { suite: Suite; blocked?: string | null }) {
+function Suited({ suite, blocked, isPicking }: SuitedProps) {
   const { evals } = appChats();
   const { running, notices } = useStore(evals.store);
   const isRunning = running?.suite === suite;
@@ -216,7 +229,7 @@ function Suited({ suite, blocked = null }: { suite: Suite; blocked?: string | nu
         )}
       </div>
       <p className="hint">{HOW_SCORED}</p>
-      {opened === "start" && <StartDialog suite={suite} blocked={blocked} onClose={close} />}
+      {opened === "start" && <StartDialog suite={suite} blocked={blocked} isPicking={isPicking} onClose={close} />}
       {opened === "details" && latest.data && <Details run={latest.data} onClose={close} />}
     </section>
   );
@@ -227,7 +240,7 @@ export function BrainEvals({ config, isKeyUnreadable }: { config: BrainConfig; i
   return (
     <>
       <Suited suite="brain" blocked={offFunctionsText(config.functions) ?? noBrainText(found, isKeyUnreadable)} />
-      <Suited suite="context" />
+      <Suited suite="context" isPicking={isBrainPicking(config)} />
     </>
   );
 }

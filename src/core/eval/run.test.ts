@@ -1,5 +1,5 @@
 import { expect, test, vi } from "vitest";
-import type { Brain, BrainOutcome } from "../brain/brain";
+import type { Brain, BrainOutcome, ContextOffer } from "../brain/brain";
 import type { ChatRoute } from "../chat/turn";
 import type { UsageRecord } from "../obs/record";
 import type { ProviderRequest } from "../providers/connections/types";
@@ -342,6 +342,32 @@ test(
 
     expect(estimateOf({ ...input, route }).isTooLong).toBe(false);
     expect(estimateOf({ ...input, route: { ...route, contextWindow: 8_000 } }).isTooLong).toBe(true);
+  },
+  LONG_MS,
+);
+
+test(
+  "FR-BRAIN-03_FR-CTX-19_what_was_selected_holds_what_mini_brain_adds_back_when_that_is_on",
+  async () => {
+    const { version, cases } = await loadDataset("context");
+    const dataset = { version, cases: cases.slice(0, 4) };
+    const r = rig();
+    const context = vi.fn(async (_: string, offer: ContextOffer) => [offer.turns[0].id]);
+    r.deps.brain.context = context;
+    const input = { suite: "context" as const, dataset, route };
+
+    await r.run("context", dataset);
+    const sizes = r.requests.map((request) => request.body!.length);
+    expect(context).not.toHaveBeenCalled();
+    await runEval({ ...input, signal: r.controller.signal, isBrainPicking: true }, r.deps, () => {});
+
+    const more = r.requests.slice(8).map((request, at) => request.body!.length - sizes[at]);
+    expect(more.map((n) => n > 0)).toEqual([0, 1, 2, 3, 4, 5, 6, 7].map(isTestedAt));
+    expect(context).toHaveBeenCalledTimes(4);
+    expect(r.brain.rewrite).not.toHaveBeenCalled();
+    expect(reportOf(r.stored()).brainCount).toBe(4);
+    // What it may add is paid for, so it is in the sum the user agrees to.
+    expect(estimateOf({ ...input, isBrainPicking: true }).tokens).toBeGreaterThan(estimateOf(input).tokens);
   },
   LONG_MS,
 );

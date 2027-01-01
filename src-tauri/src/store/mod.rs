@@ -33,7 +33,9 @@ pub use attachments::{Attachment, NewAttachment};
 pub(crate) use audit_log::hmac_sha256;
 pub use audit_log::{AuditEntry, AuditRow, AuditSink, AUDIT_KEY};
 pub use autosave::{Autosave, AUTOSAVE_MAX_DELAY};
-pub use brain::{BrainDecision, BrainReply, BrainRoute, BrainStats, BrainTurn, RewriteChoice};
+pub use brain::{
+    BrainContext, BrainDecision, BrainReply, BrainRoute, BrainStats, BrainTurn, RewriteChoice,
+};
 pub use branches::Branch;
 #[cfg(test)]
 pub(crate) use chat::MAX_CONTENT_BYTES;

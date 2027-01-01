@@ -162,6 +162,7 @@ export function createBrainStore(core: TauriCore) {
   const stepOf = (chatId: string) => ({
     cancel: api.cancel,
     rewrite: api.rewrite,
+    context: api.context,
     answerHere: async (turnId: string, large: LargeModel) => {
       const answer = await api.answerHere(turnId, large);
       const decision = answer && (await api.decision(turnId).catch(() => null));

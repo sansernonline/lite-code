@@ -63,6 +63,8 @@ export interface FakeFile {
   refused?: string;
   /** Its folder is local-only: core gives it to no model elsewhere. */
   isLocalOnly?: boolean;
+  /** Reading it does not end. */
+  isHeld?: boolean;
 }
 
 export interface FakeTools {
@@ -119,6 +121,7 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   brain_run: ["turnId", "directSend"],
   brain_rewrite: ["turnId"],
   brain_answer_here: ["turnId", "large"],
+  brain_context: ["turnId", "offer"],
   brain_rewrite_decide: ["turnId", "editedText", "decision"],
   brain_rewrite_auto_set: ["conversationId", "isAuto"],
   brain_decision_get: ["turnId"],
@@ -219,8 +222,15 @@ export function fakeCore() {
     grants: [],
   };
   /** What `brain_run` and `brain_config_get` answer; `null` as a core without Mini Brain. */
-  const brain: { outcome: unknown; config: unknown; proposal: unknown; answer: LocalAnswer | null } = {
+  const brain: {
+    outcome: unknown;
+    config: unknown;
+    proposal: unknown;
+    answer: LocalAnswer | null;
+    context: string[] | null;
+  } = {
     answer: null,
+    context: null,
     outcome: null,
     config: null,
     proposal: null,
@@ -231,7 +241,8 @@ export function fakeCore() {
     imported: { added: number; skipped: number } | null;
     edited: { changed: number; refused: number } | null;
     refusal: TurnMemory["refusal"];
-  } = { items: [], imported: null, edited: null, refusal: null };
+    isMarkLost: boolean;
+  } = { items: [], imported: null, edited: null, refusal: null, isMarkLost: false };
   const connections: Record<string, unknown>[] = [];
   const conversations: { id: string; title: string; updatedAt: number }[] = [];
   const messages: Record<string, StoredMessage[]> = {};
@@ -395,6 +406,7 @@ export function fakeCore() {
     memory_for_turn: (a) => ({
       items: structuredClone(memoriesOf(turns[a.turnId].conversationId)),
       refusal: memory.refusal,
+      isMarkLost: memory.isMarkLost,
     }),
     plan_get: (a) => {
       const { shown } = pathOf(a.conversationId);
@@ -484,7 +496,8 @@ export function fakeCore() {
       return held && models.some(isAway) ? attachments[held].name : null;
     },
     attachment_content: ({ wanted }) => {
-      const { text, data } = attachments[wanted.attachmentId];
+      const { text, data, isHeld } = attachments[wanted.attachmentId];
+      if (isHeld) return new Promise(() => {});
       if (data !== undefined) return { text: null, data, isPartial: false, tokens: 1600 };
       const isPartial = wanted.maxTokens !== null && tokensIn(text!) > wanted.maxTokens;
       // Far simpler than core's retrieval, which its own tests cover.
@@ -629,6 +642,8 @@ export function fakeCore() {
     },
     brain_run: () => brain.outcome,
     brain_rewrite: () => brain.proposal,
+    brain_context: () => brain.context,
+    brain_decision_get: () => (brain.outcome as { decision?: unknown } | null)?.decision,
     brain_answer_here: ({ turnId }) => {
       if (!brain.answer) return null;
       const { turn, thread, at, last } = endOf(turnId);

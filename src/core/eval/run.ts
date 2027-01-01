@@ -1,5 +1,6 @@
 /** Asks the questions of an evaluation set, each in two ways, through the turns a chat has (FR-BRAIN-14, FR-CTX-19). */
 import type { Brain } from "../brain/brain";
+import { offerOf, type AddBack } from "../chat/add-back";
 import { assemble } from "../chat/assemble";
 import { runTurn, type ChatRoute, type TurnDeps } from "../chat/turn";
 import { planCompaction, tokensOfAll } from "../context/compaction/plan";
@@ -16,6 +17,8 @@ export interface EvalInput {
   dataset: Dataset;
   route: ChatRoute;
   signal: AbortSignal;
+  /** Of the set "context": what is selected holds the turns Mini Brain adds back, as in a chat. */
+  isBrainPicking?: boolean;
 }
 export interface EvalDeps extends Pick<TurnDeps, "client" | "log"> {
   evals: Evals;
@@ -31,9 +34,14 @@ export interface EvalDeps extends Pick<TurnDeps, "client" | "log"> {
 function sentOf(question: EvalQuestion, route: ChatRoute, isWhole: boolean) {
   const messages = messagesOf(question);
   const contextWindow = route.contextWindow ?? null;
-  if (isWhole) return { messages, plan: planCompaction(messages, contextWindow) };
-  return assemble(messages, { contextWindow, question: question.question, compactions: [], keep: [] });
+  if (isWhole) return { messages, plan: planCompaction(messages, contextWindow), offer: null };
+  const asking = { contextWindow, question: question.question, compactions: [], keep: [] };
+  const made = assemble(messages, asking);
+  return { ...made, offer: offerOf(messages, asking, made) };
 }
+/** The most it can add. */
+const extraOf = (offer: AddBack | null) =>
+  Math.min(offer?.budget ?? 0, offer?.turns.reduce((n, turn) => n + turn.tokens, 0) ?? 0);
 const isSentWhole = (suite: Suite, way: Way) => suite === "brain" || way === "base";
 const WAYS: readonly Way[] = ["base", "tested"];
 const OTHER_WAY_ROUND: readonly Way[] = ["tested", "base"];
@@ -46,9 +54,10 @@ const priceOf = ({ priceInMicros, priceOutMicros }: ChatRoute, tokensIn: number,
     ? null
     : Math.round((tokensIn * priceInMicros! + tokensOut * priceOutMicros!) / 1_000_000);
 
-export function estimateOf({ suite, dataset, route }: Omit<EvalInput, "signal">) {
+export function estimateOf({ suite, dataset, route, isBrainPicking }: Omit<EvalInput, "signal">) {
   const sent = dataset.cases.flatMap((q) => WAYS.map((way) => sentOf(q, route, isSentWhole(suite, way))));
-  const tokensIn = sent.reduce((n, { messages }) => n + tokensOfAll(messages), 0);
+  const added = isBrainPicking ? sent.reduce((n, { offer }) => n + extraOf(offer), 0) : 0;
+  const tokensIn = sent.reduce((n, { messages }) => n + tokensOfAll(messages), added);
   const tokensOut = sent.length * ANSWER_TOKENS;
   return {
     requestCount: sent.length,
@@ -72,10 +81,15 @@ const remembered = (text: string, at: number): MemoryItem => ({
 });
 
 async function ask(question: EvalQuestion, way: Way, input: EvalInput, deps: EvalDeps): Promise<EvalAnswer> {
-  const { suite, route, signal } = input;
+  const { suite, route, signal, isBrainPicking = false } = input;
   const { memory, before, question: text } = question;
-  const isWithBrain = suite === "brain" && way === "tested";
-  const turnId = isWithBrain ? await deps.evals.question({ memory, before, text }) : question.id;
+  const isAdjusting = suite === "brain" && way === "tested";
+  const { messages, offer } = sentOf(question, route, isSentWhole(suite, way));
+  const isPicking = isBrainPicking && !!offer;
+  const isWithBrain = isAdjusting || isPicking;
+  const turnId = isWithBrain
+    ? await deps.evals.question({ memory, before: isPicking ? [] : before, text })
+    : question.id;
   let [tokensIn, tokensOut] = [0, 0];
   let errorCode: string | null = null;
   const startedAt = performance.now();
@@ -83,12 +97,13 @@ async function ask(question: EvalQuestion, way: Way, input: EvalInput, deps: Eva
     {
       conversationId: "eval",
       turnId,
-      messages: sentOf(question, route, isSentWhole(suite, way)).messages,
+      messages,
+      ...(isPicking && { addBack: { ...offer, withTurns: async (ids) => offer.withTurns(ids) } }),
       route,
       signal,
       isToolless: true,
-      canRewrite: isWithBrain,
-      canAnswerHere: isWithBrain,
+      canRewrite: isAdjusting,
+      canAnswerHere: isAdjusting,
     },
     {
       // The core knows no such turn or chat, and would not send for one.
@@ -105,7 +120,7 @@ async function ask(question: EvalQuestion, way: Way, input: EvalInput, deps: Eva
       saveAnswer: async () => {},
       saveResult: async () => {},
       ...(isWithBrain && { brain: deps.brain }),
-      memory: { forTurn: async () => ({ items: memory.map(remembered), refusal: null }) },
+      memory: { forTurn: async () => ({ items: memory.map(remembered), refusal: null, isMarkLost: false }) },
       log: deps.log,
     },
     { onText: () => {}, onRewrite: async () => ({ decision: "accept" }) },
@@ -121,7 +136,9 @@ async function ask(question: EvalQuestion, way: Way, input: EvalInput, deps: Eva
     costUsdMicros: priceOf(route, tokensIn, tokensOut),
     totalMs: Math.round(performance.now() - startedAt),
     // Unsure of the intent, it may still have put the question more clearly.
-    isBrainUsed: result.brain?.state === "ran" || result.brain?.decision?.reason === "abstain",
+    isBrainUsed: isPicking
+      ? result.isContextRead
+      : result.brain?.state === "ran" || result.brain?.decision?.reason === "abstain",
   };
 }
 

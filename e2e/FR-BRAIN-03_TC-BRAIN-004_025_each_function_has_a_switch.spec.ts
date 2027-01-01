@@ -10,6 +10,8 @@ const FUNCTIONS = [
   "ประเมินความเสี่ยง (แนะนำเท่านั้น)",
 ] as const;
 const [INTENT, REWRITE, ROUTE, MEMORY, RISK] = FUNCTIONS;
+/** Off until the user turns it on: it has not been measured with a real model. */
+const CONTEXT = "ประกอบบริบท";
 
 const main = (page: Page) => page.getByRole("main");
 const sw = (page: Page, name: string) => main(page).getByRole("switch", { name, exact: true });
@@ -53,8 +55,10 @@ for (const width of [1440, 1024]) {
     await open(page);
 
     for (const name of FUNCTIONS) await isOn(page, name, true);
-    await expect(main(page).getByRole("switch")).toHaveCount(6);
-    await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(3);
+    await isOn(page, CONTEXT, false);
+    await expect(row(page, CONTEXT)).toContainText("ปิดไว้ตั้งแต่แรก เพราะยังไม่ได้วัดผลกับโมเดลจริง");
+    await expect(main(page).getByRole("switch")).toHaveCount(7);
+    await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(2);
     await expect(row(page, RISK)).toContainText("กฎตายตัวและหน้าขออนุมัติยังทำงานเหมือนเดิม");
     await row(page, INTENT).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `${SHOTS}/functions-on-${width}.png` });
@@ -68,19 +72,21 @@ for (const width of [1440, 1024]) {
   });
 }
 
-test("FR-BRAIN-03_TC-BRAIN-004_without_the_intent_the_two_that_need_it_show_that_they_stopped", async ({ page }) => {
+test("FR-BRAIN-03_TC-BRAIN-004_without_the_intent_those_that_need_it_show_that_they_stopped", async ({ page }) => {
   await open(page);
+  await sw(page, CONTEXT).click();
+  await isOn(page, CONTEXT, true);
 
   await sw(page, INTENT).click();
 
-  for (const name of [REWRITE, ROUTE]) {
+  for (const name of [REWRITE, ROUTE, CONTEXT]) {
     await isOn(page, name, false);
     await expect(sw(page, name)).toBeDisabled();
     await expect(row(page, name)).toContainText("หยุดอยู่ เพราะปิด “แยกแยะเจตนา” ไว้");
   }
   await isOn(page, RISK, true);
   await sw(page, INTENT).click();
-  for (const name of FUNCTIONS) await isOn(page, name, true);
+  for (const name of [...FUNCTIONS, CONTEXT]) await isOn(page, name, true);
 });
 
 test("FR-BRAIN-03_a_switch_is_kept_and_the_main_one_says_that_it_wins", async ({ page }) => {
@@ -212,6 +218,18 @@ test("FR-BRAIN-03_14_the_start_says_that_a_run_keeps_its_switches", async ({ pag
   await page.keyboard.press("Escape");
   await start("ผลประเมินการคัดบริบท");
   await expect(page.getByRole("dialog")).not.toContainText("มีผลตั้งแต่รอบถัดไป");
+  await page.keyboard.press("Escape");
+
+  // On, it has a part in what is selected.
+  await sw(page, CONTEXT).click();
+  await isOn(page, CONTEXT, true);
+  await start("ผลประเมินการคัดบริบท");
+  await expect(page.getByRole("dialog")).toContainText("แบบที่คัดแล้วจึงรวมช่วงที่ Mini Brain เพิ่มกลับด้วย");
+  await expect(page.getByRole("dialog")).toContainText("มีผลตั้งแต่รอบถัดไป");
+  for (const width of [1440, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.screenshot({ path: `${SHOTS}/22b-eval-start-${width}.png` });
+  }
 });
 
 test("FR-BRAIN-03_16_the_policy_page_follows_the_switch_of_the_risk_advice", async ({ page }) => {

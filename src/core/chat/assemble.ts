@@ -4,7 +4,7 @@ import { dropTurns, HISTORY_BUDGET, NOT_IN_SUMMARY, turnsOf, type DroppedTurn } 
 import type { CanonicalMessage } from "../schema/content";
 import { sized } from "./attachments";
 
-interface Asking {
+export interface Asking {
   contextWindow: number | null;
   /** The words the older turns are compared with. */
   question: string;
@@ -13,6 +13,8 @@ interface Asking {
   keep: readonly string[];
   /** A plan put in for this send only, which stays with the message after it. */
   insertedId?: string;
+  /** Turns that go although the code left them behind. */
+  addBack?: readonly string[];
 }
 export interface Assembled {
   /** Ends with the question; what a saved summary stands for is still among them. */
@@ -23,7 +25,7 @@ export interface Assembled {
 
 /** `whole` ends with the turn that is asked. Turns are chosen first; only what is left has to fit the window. */
 export function assemble(whole: readonly CanonicalMessage[], asking: Asking): Assembled {
-  const { contextWindow, question, compactions, keep, insertedId } = asking;
+  const { contextWindow, question, compactions, keep, insertedId, addBack = [] } = asking;
   const at = new Map(whole.map((m, i) => [m.id, i]));
   const covers = (c: Compaction, id: string) => at.get(id)! <= (at.get(c.throughMessageId) ?? -1);
   /** Not one made without a turn that has to be sent. */
@@ -43,7 +45,7 @@ export function assemble(whole: readonly CanonicalMessage[], asking: Asking): As
     budget: HISTORY_BUDGET - (start ? tokensIn(start.summary) : 0),
     keep: new Set(keep),
     hasFirst: !start,
-  });
+  }).filter((turn) => !addBack.includes(turn.id));
 
   const unsentIds = new Set(unsent.map((t) => t.id));
   const sentTurns = older.filter((t) => !unsentIds.has(t.id));

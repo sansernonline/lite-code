@@ -1,11 +1,20 @@
 /** The Mini Brain step of one turn's trace (FR-BRAIN-10). A turn that was off or raw has none. */
 import type { BrainDecision, BrainFunctions, BrainNotRun } from "../../core/brain/brain";
 import { useLoad } from "../obs/use-load";
-import { intentText, modelText, NOT_RUNNING, NOT_WAITED, REASONS, SENT_HERE, SKIPPED, wasSentHere } from "./brain-text";
+import {
+  contextLines,
+  intentText,
+  modelText,
+  NOT_RUNNING,
+  NOT_WAITED,
+  REASONS,
+  SENT_HERE,
+  SKIPPED,
+  wasSentHere,
+} from "./brain-text";
 
 const NOT_RUN: Record<BrainNotRun, string> = {
   skill: "Skill ที่จับคู่",
-  context: "บริบทที่ตัด",
 };
 
 function intentLines({ reason, intent }: BrainDecision) {
@@ -46,7 +55,7 @@ function routeLines(d: BrainDecision) {
 
 function facts(d: BrainDecision): [string, string[]][] {
   const where = wasSentHere(d) ? [SENT_HERE] : [];
-  const { intent, rewrite, route } = d.promptVersions;
+  const { intent, rewrite, route, context } = d.promptVersions;
   const wasOn = (name: keyof BrainFunctions) => name in d.promptVersions;
   const notSent = d.reason === "too_slow" ? NOT_WAITED : "ไม่ได้ส่งให้โมเดล";
   const lines: [string, string[], (keyof BrainFunctions)?][] = [
@@ -55,7 +64,8 @@ function facts(d: BrainDecision): [string, string[]][] {
     ["เวลาที่ใช้", [`${d.durationMs.toLocaleString("en-US")} มิลลิวินาที`]],
     ["ข้อความที่ปรับ", rewriteLines(d), "rewrite"],
     ["เส้นทาง", routeLines(d), "route"],
-    ["รุ่นของคำสั่ง", [intent ?? notSent, rewrite ?? "", route ?? ""].filter(Boolean)],
+    ["ช่วงเก่าที่เพิ่มกลับ", contextLines(d), "context"],
+    ["รุ่นของคำสั่ง", [intent ?? notSent, rewrite ?? "", route ?? "", context ?? ""].filter(Boolean)],
     // Judged for each command, not once a turn.
     ["ระดับความเสี่ยง", ["ประเมินทีละคำสั่งที่จะรัน ไม่ใช่ทีละข้อความ"], "risk"],
   ];

@@ -15,7 +15,7 @@ const config = (change: Partial<BrainConfig> = {}): BrainConfig => ({
   chatEnabled: null,
   isRewriteAuto: false,
   unconfirmedConnections: [],
-  functions: { intent: true, rewrite: true, route: true, memory: true, risk: true },
+  functions: { intent: true, rewrite: true, route: true, memory: true, risk: true, context: false },
   ...change,
 });
 const ready = (...ids: string[]): Models => ({ status: "ready", list: runsHere(...ids) });

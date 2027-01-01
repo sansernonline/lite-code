@@ -4,6 +4,7 @@ import { modelChoices } from "../../../core/chat/models";
 import type { MemoryItem } from "../../../core/memory/memory";
 import { storedConnection } from "../../../core/providers/connections/stored";
 import { runsHere } from "../../../core/providers/connections/test-helpers";
+import { appLog } from "../../app-log";
 import { createChats } from "./chat-store";
 
 const connection = storedConnection(
@@ -112,6 +113,21 @@ describe("FR-MEM-07_memory_goes_with_every_question", () => {
     await send("จำไว้ว่าฉันใช้ tab");
 
     expect(thread().notice).toContain("ความจำเต็มแล้ว");
+  });
+
+  it("FR-BRAIN-03_FR-MEM-02_a_mark_that_was_not_kept_is_a_line_in_the_log_without_the_message", async () => {
+    const error = vi.spyOn(appLog, "error").mockImplementation(() => {});
+    const { fake, send, thread } = setup([]);
+    fake.memory.isMarkLost = true;
+
+    await send("ฉันชื่อสมชาย");
+
+    expect(fake.named("provider_request")).toHaveLength(1);
+    expect(thread().notice).toBe("");
+    const lines = error.mock.calls.filter(([message]) => message.includes("no notes"));
+    expect(lines).toHaveLength(1);
+    expect(JSON.stringify(lines)).not.toContain("สมชาย");
+    error.mockRestore();
   });
 
   it("FR-MEM-02_asks_for_notes_after_the_turn_and_does_not_wait_for_them", async () => {

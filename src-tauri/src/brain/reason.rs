@@ -15,6 +15,14 @@ pub enum Reason {
     Timeout,
     /// Not asked: this computer has been slower than the wait time (D179).
     TooSlow,
+    /// Not asked: the steps before it took the wait time.
+    NoTime,
+    /// More older turns than there is room for.
+    OverBudget,
+    /// Not asked: late twice in a row.
+    Paused,
+    /// Answered after the user turned it off.
+    SwitchedOff,
     Cancelled,
 }
 
@@ -32,6 +40,10 @@ impl Reason {
             Self::Abstain => "abstain",
             Self::Timeout => "timeout",
             Self::TooSlow => "too_slow",
+            Self::NoTime => "no_time",
+            Self::OverBudget => "over_budget",
+            Self::Paused => "paused",
+            Self::SwitchedOff => "switched_off",
             Self::Cancelled => "cancelled",
         }
     }

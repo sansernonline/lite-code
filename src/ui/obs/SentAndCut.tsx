@@ -86,6 +86,7 @@ export function Lists({ items, canRestore, onRestore }: ListsProps) {
         {sent.map((item, i) => (
           <li key={item.itemRef ?? i}>
             {nameOf(item)} · {count(item.tokens)}
+            {item.reason && <small>{item.reason}</small>}
           </li>
         ))}
       </ul>

@@ -224,6 +224,7 @@ impl Store {
             "brain.functions.route",
             "brain.functions.memory",
             "brain.functions.risk",
+            "brain.functions.context",
             IMPORTED,
         ];
         for name in names {

@@ -58,7 +58,7 @@ fn system_text() -> &'static str {
 }
 
 /// Of a long message the start and the end: on a processor alone, 600 characters take 10 s (D177).
-fn excerpt(message: &str) -> Cow<'_, str> {
+pub(super) fn excerpt(message: &str) -> Cow<'_, str> {
     let start = message.char_indices().nth(START_CHARS);
     let end = message.char_indices().rev().nth(END_CHARS - 1);
     match (start, end) {

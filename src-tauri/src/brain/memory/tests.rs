@@ -288,6 +288,8 @@ fn fr_brain_03_fr_mem_02_a_mark_that_cannot_be_kept_does_not_stop_the_message() 
     let memory = for_turn(&store, &turn, true).unwrap();
 
     assert_eq!(memory.items.len(), 1);
+    // The app writes a line in its log.
+    assert!(memory.is_mark_lost);
 }
 
 #[test]

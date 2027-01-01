@@ -43,6 +43,18 @@ pub struct BrainDecision {
     pub rewrite_result: String,
     pub rewrite_ms: Option<i64>,
     pub route: BrainRoute,
+    pub context: BrainContext,
+}
+
+/// Which older turns the question needs besides those the app chose (FR-BRAIN-03, FR-CTX-17).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BrainContext {
+    /// Why nothing came of it, when it was tried.
+    pub reason: Option<String>,
+    /// `None`: no older turn was asked about.
+    pub took_ms: Option<i64>,
+    /// Turns that were named.
+    pub count: Option<i64>,
 }
 
 /// Whether what is remembered already answers the question (FR-BRAIN-13).
@@ -359,6 +371,25 @@ impl Store {
         Ok(())
     }
 
+    /// What came of asking about the older turns.
+    pub fn save_brain_context(
+        &self,
+        turn_id: &str,
+        context: &BrainContext,
+        version: Option<&str>,
+        usage: Option<&NewUsage>,
+    ) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        let _ = usage.map(|usage| self.add_usage(usage));
+        self.conn.execute(
+            "UPDATE brain_decisions SET context_reason = ?2, context_ms = ?3, context_count = ?4, \
+             prompt_versions_json = json_set(prompt_versions_json, '$.context', ?5) WHERE turn_id = ?1",
+            params![turn_id, context.reason, context.took_ms, context.count, version],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// A question is joined with the one its branch row names, one step only, when both stand at the same
     /// place of one chat. An answer cut short counts against Mini Brain when its request, or the one
     /// that shortened the history for it, was sent: it was paid for.
@@ -444,11 +475,21 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// What the model is given in place of the question of this turn, if anything.
+    pub fn sent_text(&self, turn_id: &str) -> Result<Option<String>> {
+        let sql = "SELECT conversation_id, user_message_id FROM turns WHERE id = ?1";
+        let (conversation_id, question): (String, String) =
+            self.conn
+                .query_row(sql, [turn_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(self.sent_texts(&conversation_id)?.remove(&question))
+    }
+
     pub fn brain_decision(&self, turn_id: &str) -> Result<Option<BrainDecision>> {
         let sql = "SELECT turn_id, intent, intent_confidence, original_text, duration_ms, \
                    schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device, \
                    rewrite_reason, rewritten_text, edited_text, rewrite_result, rewrite_ms, answered_by_brain, \
-                   route_reason, route_ms, route_confidence, route_min, route_tokens \
+                   route_reason, route_ms, route_confidence, route_min, route_tokens, \
+                   context_reason, context_ms, context_count \
                    FROM brain_decisions WHERE turn_id = ?1";
         let row = self.conn.query_row(sql, [turn_id], read_decision);
         Ok(row.optional()?)
@@ -459,7 +500,8 @@ impl Store {
         let sql = "SELECT turn_id, intent, intent_confidence, '', duration_ms, \
                    schema_valid, fallback, connection_id, model, prompt_versions_json, reason, is_on_device, \
                    rewrite_reason, NULL, NULL, rewrite_result, rewrite_ms, answered_by_brain, \
-                   route_reason, route_ms, route_confidence, route_min, route_tokens \
+                   route_reason, route_ms, route_confidence, route_min, route_tokens, \
+                   context_reason, context_ms, context_count \
                    FROM brain_decisions ORDER BY turn_id DESC LIMIT 1";
         Ok(self.conn.query_row(sql, [], read_decision).optional()?)
     }
@@ -505,6 +547,11 @@ fn read_decision(r: &Row) -> rusqlite::Result<BrainDecision> {
             confidence: r.get(20)?,
             min: r.get(21)?,
             tokens: r.get(22)?,
+        },
+        context: BrainContext {
+            reason: r.get(23)?,
+            took_ms: r.get(24)?,
+            count: r.get(25)?,
         },
     })
 }

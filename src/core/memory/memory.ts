@@ -21,6 +21,8 @@ export interface TurnMemory {
   items: MemoryItem[];
   /** Why what the user asked to remember was not kept. */
   refusal: "memory_key" | "memory_full" | "memory_too_long" | null;
+  /** That Mini Brain is to make no note of this turn could not be written down. */
+  isMarkLost: boolean;
 }
 
 /** What an outside edit of the memory file changed, and what could not be taken over. */

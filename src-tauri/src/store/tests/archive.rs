@@ -1,6 +1,7 @@
 use super::super::{ImportMode, Limit, ARCHIVE_TABLES};
 use super::usage::usage;
 use super::*;
+use crate::store::BrainContext;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -889,6 +890,47 @@ fn fr_brain_10_15f_a_decision_that_was_not_waited_for_travels() {
         (made.reason.as_deref(), made.fallback.as_str()),
         (Some("too_slow"), "timeout")
     );
+}
+
+#[test]
+fn fr_brain_10_what_was_added_back_travels_only_as_the_app_writes_it() {
+    use serde_json::json;
+    let sound = [("context_ms", json!(120)), ("context_count", json!(2))];
+    let import = |name: &str, change: &[(&str, serde_json::Value)]| {
+        let (_from, file) = export_with_decision(name, change);
+        let into = app(&format!("{name}-b"));
+        let result = into.store.import_archive(&file, ImportMode::Merge, &[]);
+        result.ok()?;
+        let made = into.store.newest_brain_decision().unwrap().unwrap();
+        Some(made.context)
+    };
+    let context = |reason: Option<&str>, took_ms, count| BrainContext {
+        reason: reason.map(String::from),
+        took_ms: Some(took_ms),
+        count,
+    };
+    let came = import("brain-context", &sound);
+    assert_eq!(came, Some(context(None, 120, Some(2))));
+    for reason in ["paused", "switched_off", "over_budget"] {
+        let trouble = [("context_ms", json!(7)), ("context_reason", json!(reason))];
+        let came = import(&format!("brain-context-{reason}"), &trouble);
+        assert_eq!(came, Some(context(Some(reason), 7, None)));
+    }
+    for (at, (column, wrong)) in [
+        ("context_ms", json!(null)),
+        ("context_ms", json!(-1)),
+        ("context_count", json!(4)),
+        ("context_reason", json!("timeout")),
+        ("context_reason", json!("whatever")),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut change = sound.to_vec();
+        change.push((column, wrong.clone()));
+        let name = format!("brain-context-bad{at}");
+        assert_eq!(import(&name, &change), None, "{column} {wrong}");
+    }
 }
 
 #[test]

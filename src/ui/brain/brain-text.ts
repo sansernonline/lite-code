@@ -18,6 +18,7 @@ export const FUNCTION_NAMES: Record<keyof BrainFunctions, string> = {
   route: "เลือกเส้นทาง",
   memory: "เขียนความจำ",
   risk: "ประเมินความเสี่ยง (แนะนำเท่านั้น)",
+  context: "ประกอบบริบท",
 };
 
 type Switches = Pick<BrainConfig, "enabled" | "functions">;
@@ -64,6 +65,10 @@ export const REASONS: Record<BrainReason, string> = {
   abstain: "โมเดลไม่แน่ใจ จึงไม่ตอบ",
   timeout: "ไม่ตอบทันเวลาที่ตั้งไว้",
   too_slow: "เครื่องนี้ตอบช้ากว่าเวลารอ จึงไม่รอ Mini Brain",
+  no_time: "ขั้นก่อนหน้าใช้เวลารอหมดแล้ว จึงไม่ได้ถาม",
+  over_budget: "ช่วงที่ Mini Brain เลือกรวมกันยาวเกินที่เพิ่มได้",
+  paused: "ตอบไม่ทันสองครั้งติดกัน จึงหยุดถามไว้ก่อน จะถามอีกเมื่อคุณบันทึกการตั้งค่า Mini Brain หรือเปิดแอปใหม่",
+  switched_off: "คุณปิดสวิตช์ระหว่างที่ถาม จึงไม่ใช้คำตอบ",
   cancelled: "คุณกดหยุดก่อน ข้อความนี้ยังไม่ได้ส่ง",
 };
 
@@ -79,3 +84,19 @@ const MAY_NOT_HAVE_ARRIVED: (BrainReason | null)[] = ["unreachable", "timeout", 
 /** The runtime on this machine has the message for certain. */
 export const wasSentHere = (d: BrainDecision) =>
   d.isOnDevice && !!d.promptVersions.intent && !MAY_NOT_HAVE_ARRIVED.includes(d.reason);
+
+const AS_CHOSEN = "ส่งตามที่ระบบเลือก";
+/** What the trace says of the older turns. */
+export function contextLines(d: BrainDecision) {
+  if (d.contextMs === null) return ["ไม่ได้ถาม Mini Brain ในรอบนี้"];
+  const took = `${d.contextMs.toLocaleString("en-US")} มิลลิวินาที`;
+  if (d.contextReason === "cancelled") return [REASONS.cancelled];
+  // Not asked, so no time.
+  if (d.contextReason === "paused") return [AS_CHOSEN, `สาเหตุ: ${REASONS.paused}`];
+  if (d.contextReason) return [AS_CHOSEN, `สาเหตุ: ${REASONS[d.contextReason]}`, took];
+  if (!d.contextCount) return [`${AS_CHOSEN} — Mini Brain ไม่พบช่วงที่ตัดออกซึ่งคำถามนี้ต้องใช้`, took];
+  return [
+    `Mini Brain เลือก ${d.contextCount} ช่วงที่ระบบตัดออก — ช่วงที่ส่งจริงดูที่ “รายการที่ส่ง / ที่ตัดออก”`,
+    took,
+  ];
+}

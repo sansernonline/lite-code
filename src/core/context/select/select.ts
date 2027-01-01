@@ -28,9 +28,10 @@ const NO_ROOM = "ใส่ไม่พอ: รวมกับรายการ�
 /** The core looks for these words to name the turn in the chat (`store/working_context.rs`). */
 export const CLOSEST_NO_ROOM = `ตรงกับคำถามที่สุด แต่${NO_ROOM}`;
 export const NOT_IN_SUMMARY = "ไม่ได้อยู่ในบทสรุปที่ส่งแทนข้อความเก่า";
+const ADDED_BY_BRAIN = "Mini Brain เห็นว่าคำถามนี้ใช้ช่วงนี้";
 
 const isQuestion = ({ role }: CanonicalMessage) => role === "user";
-const textOf = ({ blocks }: CanonicalMessage) =>
+export const textOf = ({ blocks }: CanonicalMessage) =>
   blocks.map((b) => (b.type === "attachment" ? b.name : wordsOf(b))).join("\n");
 /** "ลองต่อ" goes on with the answer before it. */
 const isContinuation = (m: CanonicalMessage) => isQuestion(m) && textOf(m) === RESUME_TEXT;
@@ -98,7 +99,7 @@ export interface Choice {
   hasFirst: boolean;
 }
 
-/** The turns before the question that stay behind, in their order. Mini Brain's own choice takes this one's place. */
+/** The turns before the question that stay behind, in their order. Mini Brain can only add some of them back. */
 export function dropTurns(older: readonly Turn[], { question, budget, keep, hasFirst }: Choice): DroppedTurn[] {
   const total = older.reduce((n, t) => n + t.tokens, 0);
   if (total <= budget) return [];
@@ -130,7 +131,11 @@ export function dropTurns(older: readonly Turn[], { question, budget, keep, hasF
 }
 
 /** What the core keeps of a request: every turn it holds, and those it does not (table `context_items`). */
-export function contextItems(sent: readonly CanonicalMessage[], dropped: readonly DroppedTurn[]): ContextItem[] {
+export function contextItems(
+  sent: readonly CanonicalMessage[],
+  dropped: readonly DroppedTurn[],
+  addedByBrain: readonly string[] = [],
+): ContextItem[] {
   const included = turnsOf(sent).map(({ id, messages, tokens }): ContextItem => {
     const isSummary = id === SUMMARY_ID;
     return {
@@ -139,7 +144,7 @@ export function contextItems(sent: readonly CanonicalMessage[], dropped: readonl
       category: "history",
       tokens,
       included: true,
-      exclusionReason: null,
+      exclusionReason: addedByBrain.includes(id) ? ADDED_BY_BRAIN : null,
     };
   });
   const left = dropped.map(({ id, tokens, reason }): ContextItem => ({

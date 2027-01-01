@@ -28,7 +28,7 @@ it("FR-MEM-04_says_what_came_in", () => {
 });
 
 it("FR-BRAIN-03_FR-MEM-02_claims_that_mini_brain_writes_only_while_it_does", () => {
-  const functions = { intent: true, rewrite: true, route: true, memory: true, risk: true };
+  const functions = { intent: true, rewrite: true, route: true, memory: true, risk: true, context: false };
   const said = (enabled: boolean, memory: boolean, chatEnabled: boolean | null = null) =>
     noteText({ enabled, functions: { ...functions, memory }, chatEnabled });
 

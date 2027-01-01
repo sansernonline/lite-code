@@ -81,13 +81,14 @@ test("FR-BRAIN-10_TC-BRAIN-013_what_has_not_run_says_so", async ({ page }) => {
 
   await expect(step(page)).toContainText("ไม่ได้ปรับ");
   await expect(step(page)).toContainText("ส่งให้โมเดลที่เลือกไว้");
-  for (const term of ["Skill ที่จับคู่", "บริบทที่ตัด"])
-    await expect(
-      step(page)
-        .locator("div")
-        .filter({ has: page.getByText(term, { exact: true }) })
-        .last(),
-    ).toContainText("ยังไม่ทำงาน");
+  await expect(
+    step(page)
+      .locator("div")
+      .filter({ has: page.getByText("Skill ที่จับคู่", { exact: true }) })
+      .last(),
+  ).toContainText("ยังไม่ทำงาน");
+  // It runs, but is off until the user turns it on.
+  await expect(step(page)).not.toContainText("ช่วงเก่าที่เพิ่มกลับ");
 });
 
 test("FR-BRAIN-02_TC-BRAIN-003_off_for_one_chat_leaves_the_others_on", async ({ page }) => {
@@ -197,9 +198,9 @@ test("FR-BRAIN-02_the_page_shows_what_works_and_no_sample_figure", async ({ page
   await expect(page.getByRole("switch", { name: "เปิด Mini Brain ทั้งระบบ" })).toHaveAttribute("aria-checked", "true");
   await advanced(page);
   await expect(main(page).getByText("ยังไม่มีข้อมูล")).toHaveCount(3);
-  await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(3);
-  // The five that run, and all of Mini Brain.
-  await expect(main(page).getByRole("switch")).toHaveCount(6);
+  await expect(main(page).getByText("ยังไม่ทำงาน", { exact: true })).toHaveCount(2);
+  // The six that run, and all of Mini Brain.
+  await expect(main(page).getByRole("switch")).toHaveCount(7);
   await expect(main(page)).toContainText("ยกระดับความเสี่ยงได้ ลดไม่ได้");
   for (const sample of ["412", "31%", "กฎเลือกเส้นทาง", "ทดลองเทียบ"])
     await expect(main(page)).not.toContainText(sample);

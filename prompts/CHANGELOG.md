@@ -30,3 +30,7 @@
   names one danger from a closed list, `none` or `unsure`. There is no word for safe or for a lower level, and no
   free text, which a command could write for it. The code raises the level by one step; `unsure`, a late or a
   malformed answer is the top level.
+- 2027-01-01 · PR-BRAIN-CONTEXT-001 v1 (draft), from docs/PROMPT-LIBRARY.md 3.5, cut down for a small model: it
+  only points at older turns the app has left out, by their number in the list, and cannot take one away. The
+  code checks the numbers, how many there are and their size. Not measured with a real model yet, so it is off
+  until the user turns it on.

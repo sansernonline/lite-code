@@ -1,7 +1,16 @@
 import { expect, test } from "vitest";
 import type { EvalAnswer, EvalRun } from "../../core/eval/evals";
 import { reportOf } from "../../core/eval/report";
-import { answerText, ASSUMED, lookedText, noBrainText, offFunctionsText, resultText } from "./eval-text";
+import {
+  answerText,
+  ASSUMED,
+  isBrainPicking,
+  lookedText,
+  noBrainText,
+  offFunctionsText,
+  pickedText,
+  resultText,
+} from "./eval-text";
 
 const answer = (score: number | null, isBrainUsed = false): EvalAnswer => ({
   score,
@@ -48,7 +57,7 @@ test("FR-BRAIN-14_without_a_usable_model_the_page_says_what_to_do", () => {
 });
 
 test("FR-BRAIN-03_14_a_comparison_needs_the_functions_that_look_at_a_question", () => {
-  const on = { intent: true, rewrite: true, route: true, memory: true, risk: true };
+  const on = { intent: true, rewrite: true, route: true, memory: true, risk: true, context: false };
 
   expect(offFunctionsText(on)).toBeNull();
   expect(offFunctionsText({ ...on, rewrite: false, route: false })).toContain("ปิด “เกลาคำถาม” และ “เลือกเส้นทาง” ไว้");
@@ -59,4 +68,14 @@ test("FR-BRAIN-03_14_a_comparison_needs_the_functions_that_look_at_a_question", 
 
 test("FR-BRAIN-14_the_estimate_says_that_a_question_may_be_asked_twice", () => {
   expect(ASSUMED).toContain("ถามซ้ำอีกหนึ่งครั้ง");
+});
+
+test("FR-BRAIN-03_FR-CTX-19_the_page_says_whether_mini_brain_had_a_part_in_the_selection", () => {
+  expect(pickedText(0, 35)).toContain("ระบบคัดเองทั้งหมด");
+  expect(pickedText(30, 35)).toContain("30 จาก 35 ข้อ");
+  const functions = { intent: true, rewrite: true, route: true, memory: true, risk: true, context: true };
+  expect(isBrainPicking({ enabled: true, functions })).toBe(true);
+  expect(isBrainPicking({ enabled: false, functions })).toBe(false);
+  expect(isBrainPicking({ enabled: true, functions: { ...functions, intent: false } })).toBe(false);
+  expect(isBrainPicking({ enabled: true, functions: { ...functions, context: false } })).toBe(false);
 });

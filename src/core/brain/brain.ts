@@ -14,10 +14,14 @@ export type BrainReason =
   | "abstain"
   | "timeout"
   | "too_slow"
+  | "no_time"
+  | "over_budget"
+  | "paused"
+  | "switched_off"
   | "cancelled";
 
 /** Functions that do not run yet. */
-export type BrainNotRun = "skill" | "context";
+export type BrainNotRun = "skill";
 
 export interface BrainDecision {
   turnId: string;
@@ -51,6 +55,18 @@ export interface BrainDecision {
   routeConfidence: number | null;
   /** The least the user had set. */
   routeMin: number | null;
+  /** Why no older turn came of it, when that was tried. */
+  contextReason: BrainReason | null;
+  /** `null`: no older turn was asked about. */
+  contextMs: number | null;
+  /** Older turns it named. */
+  contextCount: number | null;
+}
+
+/** The turns the code left behind, newest first, and how many tokens of them may still go. */
+export interface ContextOffer {
+  turns: { id: string; words: string; tokens: number }[];
+  budget: number;
 }
 
 /** Mini Brain's own answer (FR-BRAIN-13), already stored with its label. */
@@ -96,13 +112,14 @@ export interface BrainOutcome {
   decision: BrainDecision | null;
 }
 
-/** What Mini Brain does and can be switched off by itself; `rewrite` and `route` need what `intent` finds. */
+/** What Mini Brain does and can be switched off by itself; `rewrite`, `route` and `context` need what `intent` finds. */
 export interface BrainFunctions {
   intent: boolean;
   rewrite: boolean;
   route: boolean;
   memory: boolean;
   risk: boolean;
+  context: boolean;
 }
 
 export interface BrainConfig {
@@ -155,6 +172,9 @@ export function tauriBrain(invoke: Invoke) {
     /** `null`: the question goes to the model. */
     answerHere: (turnId: string, large: LargeModel) =>
       invoke("brain_answer_here", { turnId, large }) as Promise<LocalAnswer | null>,
+    /** Ids to send as well; `null`: what the code chose stands. */
+    context: (turnId: string, offer: ContextOffer) =>
+      invoke("brain_context", { turnId, offer }) as Promise<string[] | null>,
     decideRewrite: async (turnId: string, choice: RewriteChoice): Promise<void> =>
       void (await invoke("brain_rewrite_decide", { turnId, editedText: null, ...choice })),
     setRewriteAuto: async (conversationId: string, isAuto: boolean) =>

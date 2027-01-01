@@ -1,7 +1,7 @@
 //! The step beside a send, only to time it (D179): its answer is not used and not stored.
 //! Known limit: a local model that answers the send at the same time slows the measurement down.
 use super::pace::{idle_of, Choice, Timed};
-use super::{ask, hold_of, locked, usage_of, Asked, Brain, Hold, Reason, Settings};
+use super::{ask, hold_of, locked, usage_of, Asked, Brain, Caller, Hold, Reason, Settings};
 use crate::keychain::SecretStore;
 use crate::store::{BrainDecision, BrainTurn, Store};
 use std::sync::Mutex;
@@ -48,7 +48,8 @@ impl Measure {
             let _ = locked(store).add_usage(&usage);
         }
         self.count(brain, timed(&asked, config, started, took, reason), reason);
-        hold_of(config, &asked, reason)
+        let caller: Caller = (&turn.conversation_id, Settings::is_asking);
+        hold_of(config, &asked, reason, caller)
     }
 
     fn count(&self, brain: &Brain, step: Option<Timed>, reason: Option<Reason>) {

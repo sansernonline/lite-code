@@ -1,8 +1,9 @@
 //! Mini Brain: a small local model looks at the question before the turn is sent. It only advises:
 //! nothing here approves, lowers a level or skips a gate (CON-09). Of its functions the intent one, the
-//! rewriting of a short message (`rewrite.rs`), answering from memory (`route.rs`) and the notes for memory
-//! (`memory.rs`) run so far.
+//! rewriting of a short message (`rewrite.rs`), answering from memory (`route.rs`), adding older turns
+//! (`context.rs`) and the notes for memory (`memory.rs`) run so far.
 pub mod command;
+mod context;
 mod endpoint;
 mod intent;
 mod measure;
@@ -18,6 +19,7 @@ mod status;
 pub mod trial;
 
 pub use crate::providers::is_local_model;
+pub use context::{pick_turns, Offer};
 pub use intent::INTENTS;
 pub(crate) use memory::skip_while_off;
 pub use memory::{take_notes, Noted};
@@ -44,7 +46,7 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-const NOT_RUN: [&str; 2] = ["skill", "context"];
+const NOT_RUN: [&str; 1] = ["skill"];
 /// Of a step after the intent one, before this run of the app stops trying it: each timeout makes the
 /// user wait for nothing.
 const MAX_TIMEOUTS: u8 = 2;
@@ -81,7 +83,15 @@ impl Health {
                 true
             }
             // Says nothing about the runtime.
-            Some(Reason::Cancelled | Reason::NotLocal | Reason::TooSlow) => return false,
+            Some(
+                Reason::Cancelled
+                | Reason::NotLocal
+                | Reason::TooSlow
+                | Reason::NoTime
+                | Reason::OverBudget
+                | Reason::Paused
+                | Reason::SwitchedOff,
+            ) => return false,
             // D171: one timeout is a model still loading, and turns that ran beside it waited for
             // the same load.
             Some(Reason::Timeout) => {
@@ -143,6 +153,7 @@ pub struct Brain {
     memory_timeouts: AtomicU8,
     rewrite_timeouts: AtomicU8,
     route_timeouts: AtomicU8,
+    context_timeouts: AtomicU8,
 }
 
 impl Brain {
@@ -249,7 +260,7 @@ pub struct DecisionView {
     pub duration_ms: i64,
     pub prompt_versions: Value,
     /// Functions that do not run yet.
-    pub not_run: [&'static str; 2],
+    pub not_run: [&'static str; 1],
     /// Why the message was not looked at, when that was tried.
     pub rewrite_reason: Option<String>,
     /// What was offered instead of the message, and what the user did with it.
@@ -264,6 +275,11 @@ pub struct DecisionView {
     pub route_ms: Option<i64>,
     pub route_confidence: Option<f64>,
     pub route_min: Option<f64>,
+    pub context_reason: Option<String>,
+    /// `null`: no older turn was asked about.
+    pub context_ms: Option<i64>,
+    /// Older turns it named.
+    pub context_count: Option<i64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -329,6 +345,9 @@ impl From<BrainDecision> for DecisionView {
             route_ms: d.route.took_ms,
             route_confidence: d.route.confidence,
             route_min: d.route.min,
+            context_reason: d.context.reason,
+            context_ms: d.context.took_ms,
+            context_count: d.context.count,
         }
     }
 }
@@ -364,6 +383,8 @@ pub struct Hold {
     choice: Choice,
     is_ollama: bool,
     keep_alive_secs: u64,
+    conversation_id: String,
+    is_on: fn(&Settings, Option<bool>) -> bool,
 }
 
 impl Hold {
@@ -374,6 +395,9 @@ impl Hold {
         secrets: &(dyn SecretStore + Sync),
         brain: &Brain,
     ) {
+        if !is_still_on(store, (&self.conversation_id, self.is_on)) {
+            return;
+        }
         let target = local_target(store, secrets, &self.choice.connection_id).ok();
         let Some(target) = target.and_then(|target| target.at_origin()) else {
             return;
@@ -447,7 +471,7 @@ pub async fn run(
             return Ok((Outcome::off(), After::default()));
         }
         // Again with the memory of the turn: the user may take long to choose between two wordings first.
-        skip_while_off(&store, &turn.conversation_id, turn_id);
+        let _ = skip_while_off(&store, &turn.conversation_id, turn_id);
         (turn, settings::load(&store).map_err(db_failed)?)
     };
     if !config.is_asking(turn.is_chat_enabled) {
@@ -495,7 +519,8 @@ pub async fn run(
     let is_key_unreadable = reason == Some(Reason::NoConnection)
         && chosen.is_some_and(|id| is_key_unreadable(store, secrets, id));
     let step = timed(&asked, &config, started, took, reason);
-    let is_on = is_still_asking(store, &turn.conversation_id);
+    let conversation_id = turn.conversation_id.as_str();
+    let is_on = is_still_on(store, (conversation_id, Settings::is_asking));
     let step = step.filter(|_| is_on);
     let is_pausing = step.is_some_and(|step| locked(&brain.pace).count(&config, step));
     let (is_second_timeout, is_notice_due) = if !is_on {
@@ -521,7 +546,13 @@ pub async fn run(
     let usage = usage_of(&turn.conversation_id, &asked, &decision);
     let saved = locked(store).save_brain_decision(&decision, usage.as_ref());
     saved.map_err(db_failed)?;
-    let hold = hold_of(&config, &asked, reason).filter(|_| is_on);
+    let hold = hold_of(
+        &config,
+        &asked,
+        reason,
+        (conversation_id, Settings::is_asking),
+    );
+    let hold = hold.filter(|_| is_on);
     let outcome = Outcome {
         is_key_unreadable,
         ..Outcome::of(decision, is_notice_due)
@@ -533,11 +564,15 @@ pub async fn run(
     Ok((outcome, after))
 }
 
-/// Switched off while the model was asked: it is not kept loaded, and its trouble is no news.
-fn is_still_asking(store: &Mutex<Store>, conversation_id: &str) -> bool {
+/// The chat, and the switches of the function that asked.
+type Caller<'a> = (&'a str, fn(&Settings, Option<bool>) -> bool);
+
+/// Switched off while the model was asked: its answer is not used, it is not kept loaded, and its trouble
+/// is no news.
+fn is_still_on(store: &Mutex<Store>, (conversation_id, is_on): Caller) -> bool {
     let store = locked(store);
     let chat = store.chat_brain_enabled(conversation_id);
-    matches!((settings::load(&store), chat), (Ok(config), Ok(chat)) if config.is_asking(chat))
+    matches!((settings::load(&store), chat), (Ok(config), Ok(chat)) if is_on(&config, chat))
 }
 
 /// `null` for a function that has not run; one that is switched off is left out, and so is its line in
@@ -545,12 +580,13 @@ fn is_still_asking(store: &Mutex<Store>, conversation_id: &str) -> bool {
 fn prompt_versions(config: &Settings, is_sent: bool) -> String {
     let mut versions = json!({
         "intent": is_sent.then_some(intent::PROMPT_ID),
-        "skill": null, "context": null,
+        "skill": null,
     });
     let switches = [
         ("rewrite", config.functions.rewrite),
         ("route", config.functions.route),
         ("risk", config.functions.risk),
+        ("context", config.functions.context),
     ];
     for (name, _) in switches.iter().filter(|(_, is_on)| *is_on) {
         versions[*name] = Value::Null;
@@ -713,7 +749,12 @@ fn count_timeouts(in_a_row: &AtomicU8, reason: Option<Reason>) {
 
 /// Ollama needs a call of its own; LM Studio takes the time with the request (`ttl`), and after a
 /// timeout only it can tell whether the model was loaded.
-fn hold_of(config: &Settings, asked: &Asked, reason: Option<Reason>) -> Option<Hold> {
+fn hold_of(
+    config: &Settings,
+    asked: &Asked,
+    reason: Option<Reason>,
+    (conversation_id, is_on): Caller,
+) -> Option<Hold> {
     let found = asked
         .pick
         .as_ref()
@@ -728,6 +769,8 @@ fn hold_of(config: &Settings, asked: &Asked, reason: Option<Reason>) -> Option<H
         },
         is_ollama: found.is_ollama(),
         keep_alive_secs: config.idle_unload_min * 60,
+        conversation_id: conversation_id.into(),
+        is_on,
     })
 }
 

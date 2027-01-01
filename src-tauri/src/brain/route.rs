@@ -3,8 +3,8 @@
 //! can be made up. Which model gets the question otherwise stays the user's choice.
 use super::endpoint::Call;
 use super::{
-    ask_model, count_timeouts, db_failed, hold_of, locked, settings, side_usage, Asked, Brain,
-    Hold, Reason, MAX_TIMEOUTS,
+    ask_model, count_timeouts, db_failed, hold_of, is_still_on, locked, settings, side_usage,
+    Asked, Brain, Caller, Hold, Reason, Settings, MAX_TIMEOUTS,
 };
 use crate::attachments::tokens_in;
 use crate::keychain::SecretStore;
@@ -453,8 +453,7 @@ pub async fn answer_here(
                 && d.route.took_ms.is_none()
         };
         let is_open = turn.is_running
-            && config.is_routing()
-            && turn.is_chat_enabled != Some(false)
+            && config.is_routing(turn.is_chat_enabled)
             && is_worth_asking(&turn.text)
             && decision.is_some_and(is_question);
         if !is_open || brain.route_timeouts.load(Ordering::Relaxed) >= MAX_TIMEOUTS {
@@ -488,6 +487,12 @@ pub async fn answer_here(
     let reason = result.as_ref().err().copied();
     count_timeouts(&brain.route_timeouts, reason);
     let usage = side_usage(&turn.conversation_id, &asked, took, reason);
+    let caller: Caller = (&turn.conversation_id, Settings::is_routing);
+    if !is_still_on(store, caller) {
+        // As if it had not been asked, except for the call.
+        let _ = usage.map(|usage| locked(store).add_usage(&usage));
+        return nothing;
+    }
     let confidence = result.as_ref().ok().map(|(_, confidence)| *confidence);
     // The code decides, not the model: below what the user set, the large model is asked.
     let is_sure = confidence.is_some_and(|confidence| confidence >= config.answer_min);
@@ -512,7 +517,7 @@ pub async fn answer_here(
         confidence: confidence.unwrap_or_default(),
         min: config.answer_min,
     });
-    Ok((answer, hold_of(&config, &asked, reason)))
+    Ok((answer, hold_of(&config, &asked, reason, caller)))
 }
 
 #[cfg(test)]

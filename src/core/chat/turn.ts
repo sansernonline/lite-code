@@ -1,5 +1,12 @@
 /** One question to one model: streamed, traced, recorded, and stored as it happens. */
-import { BRAIN_LABEL, type Brain, type BrainOutcome, type LargeModel, type LocalAnswer } from "../brain/brain";
+import {
+  BRAIN_LABEL,
+  type Brain,
+  type BrainOutcome,
+  type ContextOffer,
+  type LargeModel,
+  type LocalAnswer,
+} from "../brain/brain";
 import type { RewriteChoice, RewriteProposal } from "../brain/brain";
 import type { createLogger } from "../log";
 import type { UsageRecord } from "../obs/record";
@@ -89,7 +96,13 @@ export interface TurnInput {
   compaction?: CompactionPlan & { summarizer: ChatRoute };
   /** Older turns that are not among `messages` (FR-CTX-18). */
   dropped?: readonly DroppedTurn[];
+  /** Those of them Mini Brain may add back. */
+  addBack?: ContextOffer & { withTurns: (ids: readonly string[]) => Promise<Wider | null> };
+  /** Those it did. */
+  added?: readonly string[];
 }
+/** The same question with more of the chat before it. */
+export type Wider = Pick<TurnInput, "messages" | "blobs" | "compaction" | "dropped">;
 
 export interface TurnDeps {
   client: ProviderClient;
@@ -103,7 +116,7 @@ export interface TurnDeps {
   saveCompaction?: History["saveCompaction"];
   useCompaction?: History["useCompaction"];
   /** The step before the turn; left out where there is no Mini Brain. */
-  brain?: Pick<Brain, "run" | "cancel"> & Partial<Pick<Brain, "rewrite" | "decideRewrite" | "answerHere">>;
+  brain?: Pick<Brain, "run" | "cancel"> & Partial<Pick<Brain, "rewrite" | "decideRewrite" | "answerHere" | "context">>;
   /** What the app remembers; left out where there is none. */
   memory?: Pick<Memory, "forTurn">;
   /** Left out where there are no tools. */
@@ -177,7 +190,7 @@ function plan(input: TurnInput, deps: TurnDeps, memory: MemoryText | null) {
       const sent = await compacted(input, deps, onSend);
       // The answer does not depend on this record.
       await deps.obs
-        .saveItems?.(turnId, contextItems(sent, input.dropped ?? []))
+        .saveItems?.(turnId, contextItems(sent, input.dropped ?? [], input.added))
         .catch((error) => deps.log.error("context items not saved", { code: String(error) }));
       return { ...request, messages: sent };
     },
@@ -328,6 +341,41 @@ async function answeredHere(
   }
 }
 
+/** With the older turns Mini Brain named; `null`: what the code chose stands, which is also what any trouble means. */
+async function widened(
+  { turnId, isDirect, addBack, signal }: TurnInput,
+  { brain, log }: TurnDeps,
+  outcome: BrainOutcome | null,
+): Promise<{ added: string[]; wider: Wider | null } | null> {
+  const isAnswered = outcome?.state === "ran" || outcome?.decision?.reason === "abstain";
+  if (!addBack || isDirect || !isAnswered || !brain?.context || signal.aborted) return null;
+  let endReading = () => {};
+  const stopped = new Promise<null>((resolve) => (endReading = () => resolve(null)));
+  const stop = () => {
+    void brain.cancel(turnId).catch((error) => log.error("mini brain not cancelled", { code: String(error) }));
+    endReading();
+  };
+  signal.addEventListener("abort", stop);
+  try {
+    const { turns, budget, withTurns } = addBack;
+    // Waited for also after a stop, which ends the call: the turn is closed only after the core is done with it.
+    const added = await brain.context(turnId, { turns, budget });
+    return (
+      added && {
+        added,
+        wider: added.length && !signal.aborted ? await Promise.race([withTurns(added), stopped]) : null,
+      }
+    );
+  } catch (error) {
+    // The message of a file that cannot be read has the file's name.
+    const code = error instanceof Error ? String(error.cause ?? error.name) : String(error);
+    log.error("older turns not looked at", { code });
+    return null;
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
 const ON_DEVICE = "ในเครื่อง · ไม่ใช้บัญชี";
 const answerTrace = ({ confidence, min }: LocalAnswer): TraceInput => ({
   routingRule: `Mini Brain ตอบเอง (ความมั่นใจ ${confidence.toFixed(2)} ≥ เกณฑ์ ${min.toFixed(2)})`,
@@ -351,6 +399,7 @@ async function recall({ turnId, isTyped = false, route }: TurnInput, deps: TurnD
   try {
     const found = await deps.memory.forTurn(turnId, isTyped);
     if (found?.refusal) warn(NOT_KEPT[found.refusal]);
+    if (found?.isMarkLost) deps.log.error("turn not marked as one to make no notes of", { turnId });
     const memory = memoryText(found?.items ?? [], route.contextWindow ?? null);
     if (memory?.dropped) warn(memoryCut(memory.dropped));
     return memory;
@@ -380,6 +429,7 @@ export async function runTurn(
   const steps: Step[] = [{ kind: "answer", round: 1, blocks: [], status: "streaming" }];
   const warnings = new Set(input.warnings);
   let brain: BrainOutcome | null = null;
+  let isContextRead = false;
   let isSummaryFailed = false;
   let label = modelLabel;
   let brainAnswer: BrainAnswer | null = null;
@@ -394,6 +444,8 @@ export async function runTurn(
     brainAnswer,
     /** The oldest messages could not be summed up, so nothing went to the model. */
     isSummaryFailed,
+    /** Mini Brain said which older turns the question needs, if any. */
+    isContextRead,
     warnings: [...warnings],
     saveAgain: log.flush,
   });
@@ -420,6 +472,13 @@ export async function runTurn(
       .saveTrace(turnId, answerTrace(local))
       .catch((error) => deps.log.error("turn trace not saved", { code: String(error) }));
     return outcome(true, true, null);
+  }
+  const picked = await widened(input, deps, brain);
+  isContextRead = !!picked;
+  if (picked?.wider) {
+    const { added, wider } = picked;
+    const messages = text ? withText(wider.messages, text) : wider.messages;
+    input = { ...input, ...wider, messages, added };
   }
   if (signal.aborted) {
     // Nothing will be sent, so nothing else closes the answer's place.
