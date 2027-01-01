@@ -32,6 +32,8 @@ pub const ARCHIVE_TABLES: &[&str] = &[
     "context_compactions",
     "turns",
     "context_items",
+    "prompt_queue",
+    "queue_state",
     "memory_items",
     "drafts",
     "context_ledger_entries",

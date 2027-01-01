@@ -12,6 +12,7 @@ mod memory;
 mod obs;
 pub mod policy;
 pub mod proc;
+mod prompt_queue;
 pub mod providers;
 pub mod sandbox;
 mod sandbox_setup;
@@ -137,6 +138,14 @@ pub fn run() {
             chat::plan_approve,
             chat::plan_comment_add,
             chat::plan_comment_delete,
+            prompt_queue::queue_list,
+            prompt_queue::queue_add,
+            prompt_queue::queue_update,
+            prompt_queue::queue_reorder,
+            prompt_queue::queue_remove,
+            prompt_queue::queue_pause,
+            prompt_queue::queue_resume,
+            prompt_queue::queue_send,
             data::data_export_all,
             data::data_import_archive
         ])

@@ -1,4 +1,8 @@
 /** The app's chats: what is stored, and what is arriving right now. */
+import { CUT_SHORT } from "../../../core/obs/turn";
+import type { ModelChoice } from "../../../core/chat/models";
+import { choicesOf } from "./model-choice";
+import { createQueueStore } from "../queue/queue-store";
 import {
   attachmentsOf,
   contentsOf,
@@ -148,6 +152,8 @@ export interface PlanInput {
 
 export interface SendInput {
   chatId: string | null;
+  /** The waiting item of the queue this turn is. */
+  queued?: { itemId: string; isRaw: boolean };
   text: string;
   route: ChatRoute;
   chosenBy?: Chooser;
@@ -398,6 +404,7 @@ export function createChats(
   core: TauriCore,
   reread: (connectionId: string) => void = () => {},
   onStatus: () => void = () => {},
+  choiceOf: (modelChoiceId: string) => ModelChoice | undefined = () => undefined,
 ) {
   const store = createStore<ChatsState>({
     list: { load: "loading", items: [] },
@@ -413,6 +420,35 @@ export function createChats(
   const files = tauriAttachments(core.invoke);
   const toolStore = createToolStore(core);
   const brain = createBrainStore(core);
+  /** Queues that wait for another chat to open its turn. */
+  const afterStart: (() => void)[] = [];
+  const queue = createQueueStore(core.invoke, {
+    choiceOf,
+    otherStart: (chatId) =>
+      starting && starting.input.chatId !== chatId ? new Promise<void>((done) => afterStart.push(done)) : undefined,
+    isRaw: (chatId) => !!brain.store.get().raw[chatId],
+    usedRaw: (chatId) => void brain.takeRaw(chatId),
+    isBusy: (chatId) => {
+      const thread = store.get().threads[chatId];
+      const isAnswering = running.has(chatId) || starting?.input.chatId === chatId || switching.has(chatId);
+      return isPaused || isAnswering || thread?.load !== "ready" || !!thread.live || !!thread.isCompacting;
+    },
+    refusalOf: async (chatId, route) => {
+      const why = await refusalOf({ chatId, text: "", route });
+      if (why) setNotice(chatId, why);
+      return why;
+    },
+    needsSummary: (chatId, text, route) => {
+      const room = roomFor({ chatId, text, route });
+      return !!room && !room.saved;
+    },
+    send: (chatId, { itemId, text, mode, isRaw }, route, summarizer) => {
+      const job: Job | undefined = mode === "agent" ? { kind: "plan" } : undefined;
+      const queued = { itemId, isRaw };
+      return send({ chatId, text, route, chosenBy: "user", job, summarizer, queued }, () => {});
+    },
+    onError: (error) => appLog.error("queue not changed", { code: String(error) }),
+  });
   const memory = tauriMemory(core.invoke);
   const deps = {
     client: tauriClient(core),
@@ -626,9 +662,10 @@ export function createChats(
   }
 
   /** What goes with the words: those waiting in the box, or those of the question asked again. */
-  function filesFor({ chatId, job, isRetry, isResume, noticeKey }: SendInput): AttachmentBlock[] {
+  function filesFor({ chatId, job, isRetry, isResume, noticeKey, queued }: SendInput): AttachmentBlock[] {
     const rows = chatId ? (store.get().threads[chatId]?.rows ?? []) : [];
-    if (isResume) return [];
+    // A queued message is its words only; what waits in the box stays there.
+    if (isResume || queued) return [];
     if (job?.kind === "regenerate" || isRetry) {
       const isAsked = (m: StoredMessage) =>
         job?.kind === "regenerate" ? m.id === job.questionId : m.role === "user" && textOf(m) !== RESUME_TEXT;
@@ -668,7 +705,12 @@ export function createChats(
         setNotice(key, refusal);
         return null;
       }
-      const turn = await beginTurn(id, terms.text, terms.job, attached);
+      // Core opens a queued turn with the words it holds, which are the ones to send.
+      const turn = input.queued
+        ? await queue.send(input.queued.itemId)
+        : await beginTurn(id, terms.text, terms.job, attached);
+      // Shows the item as being sent, and so locked, while its round runs.
+      if (input.queued) void queue.load(id);
       if (!chatId) emptyIds.delete(key);
       // They are the question's now.
       const isTaken = (a: AttachmentBlock) => attached.some((b) => b.attachmentId === a.attachmentId);
@@ -676,6 +718,8 @@ export function createChats(
       return { id, ...terms, ...turn, attached };
     } catch (error) {
       appLog.error("message not stored", { code: String(error) });
+      // The queue says why it held.
+      if (input.queued) return null;
       if (input.job?.kind === "regenerate") {
         setNotice(key, NOT_REMADE);
         return null;
@@ -787,6 +831,7 @@ export function createChats(
     if (chatId) setThread(chatId, { isStarting: true });
     const turn = await start({ ...input, text: input.isResume ? RESUME_TEXT : input.text.trim() }, controller);
     starting = undefined;
+    afterStart.splice(0).forEach((done) => done());
     // An import may have cleared the thread meanwhile.
     if (chatId && store.get().threads[chatId]) setThread(chatId, { isStarting: false });
     if (!turn) return;
@@ -814,7 +859,8 @@ export function createChats(
     };
     const key = keyFor(input);
     const isAgain = job?.kind === "regenerate";
-    const isRaw = !isResume && !isApproval && !isAgain && brain.takeRaw(key);
+    // A queued message has its own press; the box's is for the words still in the box.
+    const isRaw = input.queued?.isRaw ?? (!isResume && !isApproval && !isAgain && brain.takeRaw(key));
     setThread(id, {
       load: "ready",
       rows: [...before.rows, question],
@@ -823,7 +869,8 @@ export function createChats(
       notice: "",
     });
     // Whatever was typed while the question was being stored stays.
-    if (!isResume && !isAgain && store.get().drafts[key]?.trim() === text) setDraft(key, "");
+    const isTyped = !isResume && !isAgain && !input.queued;
+    if (isTyped && store.get().drafts[key]?.trim() === text) setDraft(key, "");
     // Another screen's message leaves the way of working picked on the new chat for the new chat.
     if (!chatId && !input.noticeKey) takeMode(id);
     if (!chatId) onCreated(id);
@@ -914,6 +961,7 @@ export function createChats(
     if (!result.isSent && isApproval) unbegun.set(job.planId, { turnId, modelLabel: route.modelLabel });
     const turnIds = { chatId: id, turnId, questionId: messageId };
     const isStopped = controller.signal.aborted;
+    if (!isStopped) queue.expect(id);
     // A turn that never began still has to end, or it stays in the place of the answer there was.
     let isClosed = true;
     if (isAgain && !result.isSent)
@@ -931,6 +979,11 @@ export function createChats(
     const { modelLabel, brainAnswer } = result;
     const by = { modelLabel, account: brainAnswer ? "ในเครื่อง" : round.account };
     patchOwnRound({ ...ending, ...by, endedAt: Date.now(), isDeciding: false, isSeen: viewed === id });
+    // FR-QUEUE-02, 04: only a whole answer lets the next item go; a cut one did not end well.
+    const isWell = ending.state === "done" && !ending.storeNotice && !CUT_SHORT.includes(result.stopReason ?? "");
+    if (isWell && !isStopped) void queue.next(id);
+    // The stop button and the emergency stop have said their own reason already.
+    else void queue.pause(id, "turn_failed");
     // Beside the chat: the next message does not wait for it.
     if (!isPaused)
       void memory.write(turnId).catch((error) => appLog.error("memory not written", { code: String(error) }));
@@ -1264,7 +1317,11 @@ export function createChats(
 
   const stop = (id: string, now = Date.now()) => {
     const startedAt = store.get().threads[id]?.live?.startedAt ?? 0;
-    if (now - startedAt >= STOP_GUARD_MS) running.get(id)?.abort();
+    const controller = running.get(id);
+    if (now - startedAt < STOP_GUARD_MS || !controller) return;
+    // Before the abort: the next item must not go in between.
+    if (!store.get().threads[id]?.isCompacting) void queue.pause(id, "user_stopped");
+    controller.abort();
   };
   const stopAll = () => {
     starting?.controller.abort();
@@ -1277,7 +1334,8 @@ export function createChats(
     void core
       .invoke("emergency_stop", {})
       .catch((error) => appLog.error("stop not recorded", { code: String(error) }))
-      .then(toolStore.refresh);
+      .then(toolStore.refresh)
+      .then(queue.reloadAll);
   };
   /** Before an import, which ends unfinished turns: all answers are stopped and stored; no sends until `resume`. */
   const pause = async () => {
@@ -1298,6 +1356,7 @@ export function createChats(
     emptyIds.clear();
     unbegun.clear();
     store.set({ threads: {}, rounds: {}, attachments: {} });
+    queue.clear();
     await loadList();
     const ids = new Set(store.get().list.items.map((c) => c.id));
     store.set((s) => ({ unsaved: s.unsaved.filter((u) => ids.has(u.chatId)) }));
@@ -1307,6 +1366,7 @@ export function createChats(
   return {
     store,
     tools: toolStore,
+    queue,
     memory,
     brain,
     evals,
@@ -1349,4 +1409,8 @@ export const appChats = () =>
     liveCore()!,
     (id) => void appConnections().discover(id),
     () => appConnections().refresh(),
+    (modelChoiceId) => {
+      const { items, models } = appConnections().store.get();
+      return choicesOf(items, models).find((c) => c.id === modelChoiceId);
+    },
   ));

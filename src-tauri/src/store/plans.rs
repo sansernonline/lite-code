@@ -129,7 +129,11 @@ impl Store {
     }
 
     /// Opens a planning turn. It revises the latest plan, unless there is none or that was approved.
-    fn open_planning_turn(&self, conversation_id: &str, content_json: &str) -> Result<TurnStarted> {
+    pub(super) fn open_planning_turn(
+        &self,
+        conversation_id: &str,
+        content_json: &str,
+    ) -> Result<TurnStarted> {
         let latest = self
             .plans(conversation_id)?
             .into_iter()

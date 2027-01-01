@@ -40,6 +40,10 @@ fn seed(store: &Store) {
              INSERT INTO plan_docs (id, conversation_id, turn_id, created_at) VALUES ('p1', '{conv}', '{turn}', 1);
              INSERT INTO plan_comments (id, plan_doc_id, rev, quote, text) VALUES ('k1', 'p1', 1, 'ก', 'ข');
              UPDATE turns SET memory_read_at = started_at;
+             INSERT INTO prompt_queue (id, owner_kind, owner_id, position, text, model_choice_id,
+                 model_label, is_local, caution_level, status, created_at, updated_at)
+               VALUES ('q1', 'chat', '{conv}', 1, 'รอส่ง', 'c', 'm', 1, 'balanced', 'cancelled', 1, 1);
+             INSERT INTO queue_state VALUES ('chat', '{conv}', 1, 'user', 1);
              INSERT INTO attachments (id, conversation_id, message_id, kind, path, mime, size_bytes,
                  token_estimate, created_at)
                SELECT 'at1', '{conv}', user_message_id, 'path', 'a.txt', 'text/plain', 2, 1, 1

@@ -48,6 +48,13 @@ pub(crate) fn stop_everything(
 ) -> Result<StopReport, String> {
     let cancelled = tools.map(|t| t.on_emergency_stop(runner));
     let report = stop_all(runner, providers, audit);
+    // After the stop, which never waits on the store.
+    if let Some(store) = audit {
+        let store = store.lock().unwrap_or_else(|e| e.into_inner());
+        if store.queue_hold_all().is_err() {
+            eprintln!("queues not held");
+        }
+    }
     report_cancelled(audit, &cancelled.unwrap_or_default(), emit);
     report
 }

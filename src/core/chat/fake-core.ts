@@ -1,4 +1,5 @@
 /** Test stand-in for the Rust core: a tiny in-memory database and a provider that streams what it is told. */
+import { fakeQueue } from "./fake-queue";
 import type { EvalRun } from "../eval/evals";
 import type { LocalAnswer } from "../brain/brain";
 import { tokensIn } from "../context/compaction/plan";
@@ -171,6 +172,14 @@ export const COMMAND_ARGS: Record<string, string[]> = {
   memory_for_turn: ["turnId", "isTyped"],
   memory_write: ["turnId"],
   emergency_stop: [],
+  queue_list: ["conversationId"],
+  queue_add: ["item"],
+  queue_update: ["itemId", "text", "expectedRevision"],
+  queue_reorder: ["conversationId", "itemIds"],
+  queue_remove: ["itemId"],
+  queue_pause: ["conversationId", "reason"],
+  queue_resume: ["conversationId"],
+  queue_send: ["itemId"],
   sandbox_setup_info: [],
   sandbox_setup: [],
 };
@@ -386,6 +395,14 @@ export function fakeCore() {
 
   const memoriesOf = (chat: string | null) =>
     memory.items.filter((m) => m.tier !== "session" || m.conversationId === chat);
+  const queued = fakeQueue({
+    turnsOf: (chat) => Object.values(turns).filter((t) => t.conversationId === chat),
+    statusOf: (turnId) => turns[turnId]?.status,
+    begin: ({ conversationId, contentJson, mode }) => {
+      const begin = handlers[mode === "agent" ? "plan_begin" : "turn_begin"];
+      return begin({ conversationId, contentJson }) as { turnId: string; messageId: string };
+    },
+  });
   const handlers: Record<string, (args: Args) => unknown> = {
     memory_list: (a) => structuredClone(memoriesOf(a.conversationId)),
     memory_create: (a) => {
@@ -717,15 +734,21 @@ export function fakeCore() {
       ),
     // As the core: what waits is cancelled, and can no longer be decided.
     emergency_stop: () => {
+      queued.holdAll();
       for (const { pendingId } of tools.pending.splice(0))
         emit("pending:resolved", { pendingId, resolution: "cancelled" });
     },
   };
 
+  Object.assign(handlers, queued.handlers);
+
   const listeners: Record<string, ((event: { payload: unknown }) => void)[]> = {};
   const emit = (event: string, payload: unknown) => listeners[event]?.forEach((handler) => handler({ payload }));
 
   const cancels = new Map<string, () => void>();
+  /** Ends the answers that are held, as the model would. */
+  const releases: (() => void)[] = [];
+  const release = () => releases.splice(0).forEach((finish) => finish());
   function stream({ request, onEvent }: Args) {
     const send = (message: unknown) => onEvent.onmessage(message);
     const hold = () => void cancels.set(request.requestId, () => send({ type: "error", kind: "cancelled" }));
@@ -773,7 +796,14 @@ export function fakeCore() {
     if (provider.isFinished && !provider.isHeld)
       chunks.push(sse({ choices: [{ delta: {}, finish_reason: finish }] }), sse("[DONE]"));
     for (const chunk of chunks) send(new TextEncoder().encode(chunk).buffer);
-    if (provider.isHeld) return hold();
+    if (provider.isHeld) {
+      releases.push(() => {
+        const end = [sse({ choices: [{ delta: {}, finish_reason: finish }] }), sse("[DONE]")];
+        for (const chunk of end) send(new TextEncoder().encode(chunk).buffer);
+        send({ type: "end" });
+      });
+      return hold();
+    }
     send({ type: "end" });
   }
 
@@ -807,6 +837,7 @@ export function fakeCore() {
     brain,
     memory,
     provider,
+    queues: queued.queues,
     connections,
     conversations,
     messages,
@@ -815,6 +846,7 @@ export function fakeCore() {
     picks,
     tools,
     emit,
+    release,
     endTurns,
   };
 }

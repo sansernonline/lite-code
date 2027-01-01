@@ -686,7 +686,9 @@ impl Store {
     /// At start, before anything is sent: what a crash or a closed window cut off is over.
     pub fn recover_interrupted(&self) -> Result<()> {
         let tx = self.conn.unchecked_transaction()?;
+        let interrupted = self.sending_chats()?;
         end_interrupted(&tx, Interrupted::Here)?;
+        self.recover_queue(&interrupted)?;
         // Files that were waiting on screen: what showed them is gone.
         tx.execute("DELETE FROM attachments WHERE message_id IS NULL", [])?;
         tx.commit()?;

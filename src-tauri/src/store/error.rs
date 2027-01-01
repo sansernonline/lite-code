@@ -26,6 +26,13 @@ pub enum StoreError {
     /// Keys live in the OS keychain only.
     MemoryKey,
     MemoryFull,
+    /// A chat has its 20 waiting messages.
+    QueueFull,
+    /// The item is being sent.
+    QueueItemLocked,
+    QueueTextTooLong,
+    /// Nothing was sent: the queue is held, or it is not this item's turn.
+    QueueHeld,
     /// The file to import is not a whole, well-formed archive.
     InvalidArchive,
     ArchiveVersion,
@@ -49,6 +56,10 @@ impl StoreError {
             Self::MemoryConflict => "memory_conflict",
             Self::MemoryKey => "memory_key",
             Self::MemoryFull => "memory_full",
+            Self::QueueFull => "queue_full",
+            Self::QueueItemLocked => "queue_item_locked",
+            Self::QueueTextTooLong => "queue_text_too_long",
+            Self::QueueHeld => "queue_held",
             Self::InvalidArchive => "invalid_archive",
             Self::ArchiveVersion => "archive_version",
             Self::ArchiveTooLarge(Limit::File) => "archive_too_large",

@@ -166,11 +166,14 @@ test("D4_a_grant_that_ends_with_a_chat_names_that_chat_also_in_the_tables_choice
 
 test("D6_the_still_answering_note_goes_when_the_answer_ends", async ({ page }) => {
   await toolCore(page);
-  await page.evaluate(() => void (window.__fake.provider.isHeld = true));
   await input(page).fill("หนึ่ง");
   await send(page).click();
+  await expect(page.getByRole("button", { name: "ลองใหม่" })).toBeVisible();
+  await page.evaluate(() => void (window.__fake.provider.isHeld = true));
   await input(page).fill("สอง");
-  await input(page).press("Control+Enter");
+  await send(page).click();
+  // Typed words now join the queue; asking an earlier answer again is still refused.
+  await page.getByRole("button", { name: "ลองใหม่" }).first().click();
   const note = page.getByText("กำลังตอบอยู่");
   await expect(note).toBeVisible();
 

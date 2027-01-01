@@ -130,6 +130,14 @@ impl Importer<'_> {
                     return Ok(());
                 }
             },
+            // Its turn may not come with it, and nothing is being sent here.
+            // One being sent when the file was written is in its chat already.
+            "prompt_queue" => {
+                drop_value(columns, &mut values, "turn_id");
+                if text_of(columns, &values, "status") == Some("sending") {
+                    set_text(columns, &mut values, "status", "done".into());
+                }
+            }
             "brain_decisions" => {
                 check_decision(columns, &values)?;
             }
@@ -144,6 +152,8 @@ impl Importer<'_> {
             "attachments" => Some(("message_id", &self.new_questions)),
             "attachment_chunks" => Some(("attachment_id", &self.new_attachments)),
             "eval_answers" => Some(("run_id", &self.new_evals)),
+            // A chat that was here keeps its own queue.
+            "prompt_queue" | "queue_state" => Some(("owner_id", &self.new_chats)),
             _ => None,
         };
         let is_foreign = owners.is_some_and(|(column, brought)| {
@@ -164,9 +174,10 @@ impl Importer<'_> {
         let id = text_of(columns, &values, "id").map(String::from);
         let inserted = insert(self.conn, table, columns, &values).map_err(|e| match (table, e) {
             // The table's own bounds.
-            ("model_prices" | "eval_runs" | "eval_answers", StoreError::InvalidRecord) => {
-                StoreError::InvalidArchive
-            }
+            (
+                "model_prices" | "eval_runs" | "eval_answers" | "prompt_queue" | "queue_state",
+                StoreError::InvalidRecord,
+            ) => StoreError::InvalidArchive,
             (_, e) => e,
         });
         match inserted? {
@@ -496,6 +507,7 @@ impl Store {
         let last_turn = last_row(&tx, "turns")?;
         let last_attachment = last_row(&tx, "attachments")?;
         let last_eval = last_row(&tx, "eval_runs")?;
+        let last_queued = last_row(&tx, "prompt_queue")?;
         let mut importer = Importer {
             conn: &tx,
             columns: ARCHIVE_TABLES
@@ -552,6 +564,14 @@ impl Store {
         }
         // Nothing that was mid-answer when the file was written is still arriving here.
         end_interrupted(&tx, Interrupted::InAnArchive)?;
+        // What a file brings waits until the user says to send it.
+        tx.execute(
+            "INSERT INTO queue_state (owner_kind, owner_id, paused, pause_reason, updated_at) \
+             SELECT DISTINCT owner_kind, owner_id, 1, 'imported', created_at FROM prompt_queue \
+             WHERE rowid > ?1 AND status = 'queued' GROUP BY owner_kind, owner_id \
+             ON CONFLICT (owner_kind, owner_id) DO UPDATE SET paused = 1, pause_reason = 'imported'",
+            [last_queued],
+        )?;
         self.restore_audit(&tx, path, &chain, &mut report)?;
         let is_broken = tx
             .query_row("SELECT 1 FROM pragma_foreign_key_check", [], |_| Ok(()))

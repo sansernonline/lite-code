@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { StoredMessage } from "../../../core/chat/history";
-import { modelChoices, type ModelChoice } from "../../../core/chat/models";
+import type { ModelChoice } from "../../../core/chat/models";
 import { switchRefusal } from "../../../core/context/switch/refusal";
 import { appConnections, type Models } from "../../connections/connections-store";
 import { useStore } from "../../store";
@@ -12,6 +12,7 @@ import {
   createModelMemory,
   isWrittenHere,
   lastOfModel,
+  choicesOf,
   missingNote,
   summarizerOf,
 } from "./model-choice";
@@ -20,10 +21,7 @@ import {
 export function useModels(chatId: string | null, rows: readonly StoredMessage[] | undefined) {
   const connections = appConnections();
   const state = useStore(connections.store);
-  const choices = useMemo(() => {
-    const lists = Object.entries(state.models).map(([id, m]) => [id, m.status === "ready" ? m.list : []]);
-    return modelChoices(state.items, Object.fromEntries(lists));
-  }, [state.items, state.models]);
+  const choices = useMemo(() => choicesOf(state.items, state.models), [state.items, state.models]);
   const memory = useMemo(() => createModelMemory(localStorage), []);
   const [, setPickCount] = useState(0);
 

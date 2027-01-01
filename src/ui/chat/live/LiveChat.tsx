@@ -12,6 +12,7 @@ import { RoomDialog } from "../RoomDialog";
 import { newComposer, NOT_AVAILABLE, type ComposerState, type Mode } from "../logic/composer";
 import { ToolsNotice } from "../../tools/ToolsNotice";
 import { ChatBanner } from "./ChatBanner";
+import { QueuePanel } from "../queue/QueuePanel";
 import { PlanDrawer } from "../plan/PlanDrawer";
 import { focusBranch, type AgainActions } from "../AnswerActions";
 import type { PlanActions } from "../plan/PlanCard";
@@ -29,6 +30,7 @@ let shownKey: string | undefined;
 
 const NO_FILES: AttachmentBlock[] = [];
 const EDITING = "แก้ในช่องพิมพ์ได้เลย แล้วส่งอีกครั้ง";
+const NO_FILES_IN_QUEUE = "ยังเข้าคิวพร้อมไฟล์แนบไม่ได้ — เอาไฟล์ออก หรือรอรอบนี้จบแล้วส่ง";
 const STILL_ANSWERING = "กำลังตอบอยู่ — รอให้จบ หรือกดหยุดก่อน";
 
 export function LiveChat(props: ChatPageProps) {
@@ -148,10 +150,56 @@ export function LiveChat(props: ChatPageProps) {
   };
 
   const rewrite = thread?.rewrite;
+  const queues = useStore(chats.queue.store);
+  const queue = queues.byChat[chatId ?? ""];
+  const isRunning = !!live || !!thread?.isStarting;
+  // The words of a round that waits for a choice are that round's, not the queue's.
+  const isQueueing = !!chatId && isRunning && !rewrite?.isEditing;
+  useEffect(() => {
+    if (chatId) void chats.queue.load(chatId);
+  }, [chatId, isRunning]);
+
+  const enqueue = async (chat: string, text: string) => {
+    if (!isAvailable) return refuse(NOT_AVAILABLE);
+    if (attached.length) return refuse(NO_FILES_IN_QUEUE);
+    if (!models.choice) return refuse(models.missingNote ?? NO_MODEL);
+    if (!text.trim()) return refuse("พิมพ์ข้อความก่อนเข้าคิว");
+    const { id: modelChoiceId, route } = models.choice;
+    const refused = await chats.queue.add(chat, {
+      text,
+      modelChoiceId,
+      modelLabel: route.modelLabel,
+      isLocal: route.dataRoute === "on_device",
+      mode: composer.mode === "agent" ? "agent" : "chat",
+      permission: "ask",
+    });
+    // A second press while the first was on its way.
+    if (refused === undefined) return;
+    if (refused) return refuse(refused);
+    // Whatever was typed meanwhile stays.
+    if (chats.store.get().drafts[chat] === text) chats.setDraft(chat, "");
+    setNotice("");
+  };
+
+  const resumeQueue = async () => {
+    const head = queue?.items.find((i) => i.status === "queued");
+    const model = models.choices.find((c) => c.id === head?.modelChoiceId);
+    let summarizer;
+    if (head && model) {
+      const job = head.mode === "agent" ? ({ kind: "plan" } as const) : undefined;
+      const room = await makeRoom(model, { text: head.text, job });
+      if (!room) return;
+      summarizer = room.summarizer;
+      agreed.current = undefined;
+    }
+    const refused = await chats.queue.resume(chatId!, summarizer);
+    if (refused) setNotice(refused);
+  };
   const send = async (text: string, isResume?: boolean, isRetry?: boolean) => {
     if (rewrite?.isEditing && chatId) {
       return chats.sendWords(chatId, text) ? setNotice("") : refuse("พิมพ์ข้อความก่อนส่ง");
     }
+    if (isQueueing && !isResume && !isRetry) return enqueue(chatId, text);
     const why = whyNot();
     if (why) return refuse(why);
     if (!isResume && text.trim() === "") return refuse("พิมพ์ข้อความก่อนส่ง");
@@ -315,24 +363,43 @@ export function LiveChat(props: ChatPageProps) {
         fileTokens,
       })}
       banner={
-        <ChatBanner
-          models={models}
-          missingNote={models.missing && models.searching.length === 0 ? noModel : undefined}
-          onSaveAgain={
-            state.unsaved.some((u) => u.chatId === chatId) ? () => chatId && void chats.saveAgain(chatId) : undefined
-          }
-          threadLoad={threadLoad}
-          onReopen={() => chatId && void chats.open(chatId)}
-          onGo={onGo}
-          tools={
-            <>
-              <ToolsNotice chatId={chatId} onGo={onGo} />
-              <BrainNotice brain={chats.brain} chatId={chatId} onGo={onGo} />
-            </>
-          }
-        />
+        <>
+          <ChatBanner
+            models={models}
+            missingNote={models.missing && models.searching.length === 0 ? noModel : undefined}
+            onSaveAgain={
+              state.unsaved.some((u) => u.chatId === chatId) ? () => chatId && void chats.saveAgain(chatId) : undefined
+            }
+            threadLoad={threadLoad}
+            onReopen={() => chatId && void chats.open(chatId)}
+            onGo={onGo}
+            tools={
+              <>
+                <ToolsNotice chatId={chatId} onGo={onGo} />
+                <BrainNotice brain={chats.brain} chatId={chatId} onGo={onGo} />
+              </>
+            }
+          />
+          {chatId && (
+            <QueuePanel
+              key={chatId}
+              queue={queue}
+              isAnswering={isRunning}
+              isGoing={!!queues.going[chatId]}
+              waitingFor={
+                rewrite ? "words" : live && pending.some((p) => p.conversationId === chatId) ? "approval" : undefined
+              }
+              onEdit={(item, text) => chats.queue.update(chatId, item, text)}
+              onRemove={(itemId) => chats.queue.remove(chatId, itemId)}
+              onMove={(itemId, to) => chats.queue.move(chatId, itemId, to)}
+              onPause={() => chats.queue.pause(chatId, "user")}
+              onResume={() => void resumeQueue()}
+            />
+          )}
+        </>
       }
       composer={{
+        isQueueing,
         composer,
         onComposer: (next) => change(next, permId),
         draft,

@@ -1,6 +1,7 @@
 /** Which model a chat goes to. It never moves to another one by itself (NFR-SEC). */
 import type { StoredMessage } from "../../../core/chat/history";
-import type { ModelChoice } from "../../../core/chat/models";
+import { modelChoices, type ModelChoice } from "../../../core/chat/models";
+import type { ConnectionsState } from "../../connections/connections-store";
 import type { Chooser, ChatRoute } from "../../../core/chat/turn";
 import { createStore } from "../../store";
 
@@ -34,6 +35,12 @@ const isLocal = (c: ModelChoice) => c.route.dataRoute === "on_device";
  * unknown price may be of a local connection that could not be confirmed, also one removed since.
  */
 export const isWrittenHere = (costUsdMicros: number | null | undefined) => (costUsdMicros ? false : undefined);
+
+/** What the picker offers; a connection whose list is not read offers nothing yet. */
+export function choicesOf(items: ConnectionsState["items"], models: ConnectionsState["models"]) {
+  const lists = Object.entries(models).map(([id, m]) => [id, m.status === "ready" ? m.list : []]);
+  return modelChoices(items, Object.fromEntries(lists));
+}
 
 /** The first model only when nothing is known; `missing` names the one that is not there. */
 export function chooseModel(choices: readonly ModelChoice[], { own, picked, lastLabel, isLastLocal }: Known) {

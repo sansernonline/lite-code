@@ -42,6 +42,8 @@ type Props = {
   onSend: () => void;
   /** Given while an answer is arriving. */
   onStop?: () => void;
+  /** A turn is running: sending puts the words in the queue (FR-QUEUE-01). */
+  isQueueing?: boolean;
   /** The round waits for the words in the box, so they can be sent beside stopping it. */
   isAwaited?: boolean;
   /** The preview shows what loop mode will say; the app has no engine for it yet. */
@@ -122,7 +124,11 @@ export function Composer(p: Props) {
           ref={p.inputRef}
           rows={2}
           value={p.draft}
-          placeholder="สั่งงานหรือถามอะไรก็ได้ · Ctrl + Enter ส่ง"
+          placeholder={
+            p.isQueueing
+              ? "งานกำลังทำอยู่ — พิมพ์ต่อได้ · Ctrl + Enter เพื่อเข้าคิว"
+              : "สั่งงานหรือถามอะไรก็ได้ · Ctrl + Enter ส่ง"
+          }
           onChange={(e) => p.onDraft(e.target.value)}
           onKeyDown={onKeyDown}
         />
@@ -168,7 +174,19 @@ export function Composer(p: Props) {
               <Icon name="stop" />
             </button>
           )}
-          {(!p.onStop || p.isAwaited) && (
+          {p.isQueueing && (
+            <button
+              key="queue"
+              type="button"
+              className="btn sm r12-enq"
+              title="เข้าคิว (Ctrl + Enter) — ส่งเองเมื่อรอบนี้จบ"
+              onClick={p.onSend}
+            >
+              <ChatIcon name="queue" />
+              เข้าคิว
+            </button>
+          )}
+          {(!p.onStop || p.isAwaited) && !p.isQueueing && (
             <button key="send" type="button" className="btn pri sendbtn" aria-label="ส่ง" onClick={p.onSend}>
               <ChatIcon name="send" />
             </button>
